@@ -1,0 +1,3 @@
+BLOCKED by guard-dangerous.sh: Bash command is a recursive rm on a broad, wildcard, variable, or top-level path
+Route: the owning agent deletes specific files it owns; broad deletion needs the human
+This is executable policy (CLAUDE.md, docs/agents.md). Do not retry with a rephrased command; report BLOCKED-ON with this message instead.

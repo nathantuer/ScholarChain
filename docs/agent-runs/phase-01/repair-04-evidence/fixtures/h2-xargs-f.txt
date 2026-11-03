@@ -1,0 +1,1 @@
+echo -f | xargs git push origin main

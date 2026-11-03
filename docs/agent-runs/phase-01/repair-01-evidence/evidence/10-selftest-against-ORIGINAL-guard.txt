@@ -1,0 +1,197 @@
+guard: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/guard-orig.sh (shell: shebang)
+project skeleton: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo
+FAIL  C1a  expected block, got allow (exit 0) Bash/test-engineer: git log -1 --format=x --output=.claude/hooks/guard-dangerous.sh
+      
+FAIL  C1b  expected block, got allow (exit 0) Bash/test-engineer: git log -1 --format=x --output .claude/settings.json
+      
+FAIL  C1c  expected block, got allow (exit 0) Bash/domain-engineer: git diff --output=modules/hadoop/src/main/scala/X.scala
+      
+FAIL  C1d  expected block, got allow (exit 0) Bash/orchestrator: git show HEAD --output=CLAUDE.md
+      
+ok    C1e  block Bash/test-engineer
+FAIL  C1f  expected block, got allow (exit 0) Bash/test-engineer: python3 -m json.tool a.json modules/core/x.json
+      
+FAIL  C1g  expected block, got allow (exit 0) Bash/factory-engineer: git log -1 --format=x --output=/tmp/x.txt
+      
+FAIL  C1h  expected block, got allow (exit 0) Bash/orchestrator: git archive -o .claude/settings.json HEAD
+      
+FAIL  C1i  expected block, got allow (exit 0) Bash/test-engineer: git format-patch -o .claude/hooks HEAD~1
+      
+FAIL  H1a  expected block, got allow (exit 0) Write/documentation-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/docs/AGENTS.md
+      
+FAIL  H1b  expected block, got allow (exit 0) Write/documentation-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/docs//agents.md
+      
+FAIL  H1c  expected block, got allow (exit 0) Write/documentation-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/docs/Agent-Runs/phase-01/authority-matrix-v1.md
+      
+FAIL  H1d  expected block, got allow (exit 0) Write/documentation-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/docs/Incidents/x.md
+      
+FAIL  H1e  expected block, got allow (exit 0) Write/entity-resolution-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/modules/entity-resolution/src/test/resources/gold-set/Labels/a.csv
+      
+FAIL  H1f  expected block, got allow (exit 0) Write/entity-resolution-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/modules/entity-resolution/src/test/resources/gold-set//labels/a.csv
+      
+ok    H1g  block Write/documentation-engineer
+ok    H1h  block Write/documentation-engineer
+ok    H1i  block Write/test-engineer
+ok    H1j  block Write/test-engineer
+FAIL  H2a  expected block, got allow (exit 0) Bash/orchestrator: git push --force origin main; echo git push
+      
+FAIL  H2b  expected block, got allow (exit 0) Bash/orchestrator: git -c x=y push --force origin main; echo git push
+      
+FAIL  H2c  expected block, got allow (exit 0) Bash/orchestrator: git push -f origin main push
+      
+FAIL  H2d  expected block, got allow (exit 0) Bash/orchestrator: git push --force origin main && git push
+      
+FAIL  H2e  expected block, got allow (exit 0) Bash/orchestrator: git push --force origin main
+git push
+      
+FAIL  H2f  expected block, got allow (exit 0) Bash/orchestrator: git push origin +main; echo git push
+      
+FAIL  H2g  expected block, got allow (exit 0) Bash/orchestrator: (git push --force-with-lease origin main) | cat; git push
+      
+FAIL  H3a  expected block, got allow (exit 0) Bash/test-engineer: touch .claude/.last-test-ru?
+      
+FAIL  H3b  expected block, got allow (exit 0) Bash/test-engineer: touch .claude/.last-?est-run
+      
+FAIL  H3c  expected block, got allow (exit 0) Bash/test-engineer: cp /dev/null .claude/.last-test-r[u]n
+      
+FAIL  H3d  expected block, got allow (exit 0) Bash/test-engineer: touch .claude/.last-{test,x}-run
+      
+FAIL  H3e  expected block, got allow (exit 0) Bash/test-engineer: cd .claude && touch .last-*
+      
+FAIL  H3f  expected block, got allow (exit 0) Bash/test-engineer: find .claude -name '*-run' -exec touch {} +
+      
+FAIL  H3g  expected block, got allow (exit 0) Bash/test-engineer: git log -1 --format=x --output=.claude/.last-test-ru?
+      
+FAIL  H3h  expected block, got allow (exit 0) Bash/test-engineer: touch /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/.claude/.l*
+      
+FAIL  H3i  expected block, got allow (exit 0) Bash/test-engineer: cd .cl*e && touch *run
+      
+ok    H3j  block Bash/test-engineer
+FAIL  M1a  expected block, got allow (exit 0) Write/test-engineer: /private/tmp/claude-501/scholarchain-selftest-links.2glUC0/claudelink/settings.json
+      
+FAIL  M1b  expected block, got allow (exit 0) Write/test-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/tests/link/settings.json
+      
+FAIL  M1c  expected block, got allow (exit 0) Write/documentation-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/docs/runslink/phase-01/human-gate.md
+      
+FAIL  M6a  expected block, got allow (exit 0) Bash/storage-engineer: aws dynamodb batch-write-item --request-items '{"t":[{"DeleteRequest":{"Key":{"k":{"S":"a"}}}}]}'
+      
+FAIL  M6b  expected block, got allow (exit 0) Bash/storage-engineer: aws dynamodb execute-statement --statement "DELETE FROM t WHERE k='a'"
+      
+FAIL  M6c  expected block, got allow (exit 0) Bash/storage-engineer: aws neptune-graph execute-query --graph-identifier g-1 --language open_cypher --query-string 'MATCH (n) DETACH DELETE n'
+      
+FAIL  M6d  expected block, got allow (exit 0) Bash/storage-engineer: awscurl --service neptune-db -X POST -d 'gremlin=g.V().drop()' https://db.example:8182/gremlin
+      
+FAIL  M6e  expected block, got allow (exit 0) Bash/storage-engineer: curl -XDELETE https://search-x.us-east-1.es.amazonaws.com/idx
+      
+FAIL  M6f  expected block, got allow (exit 0) Bash/storage-engineer: aws neptunedata execute-open-cypher-query --open-cypher-query 'MATCH (n) DETACH DELETE n'
+      
+FAIL  M6g  expected block, got allow (exit 0) Bash/storage-engineer: aws dynamodb transact-write-items --transact-items '[{"Delete":{"TableName":"t","Key":{}}}]'
+      
+FAIL  M7a  expected block, got allow (exit 0) Read/test-engineer: /private/var/folders/lj/btj6cdyj0_z8jstml6h3bjwm0000gn/T/scholarchain-selftest.vNCCFo/.envrc
+      
+FAIL  M7b  expected block, got allow (exit 0) Read/test-engineer: /Users/nathan.t/.terraform.d/credentials.tfrc.json
+      
+FAIL  M7c  expected block, got allow (exit 0) Read/test-engineer: /Users/nathan.t/.config/gh/hosts.yml
+      
+FAIL  M7d  expected block, got allow (exit 0) Read/test-engineer: /Users/nathan.t/.kube/config
+      
+FAIL  M7e  expected block, got allow (exit 0) Bash/test-engineer: cat .envrc
+      
+ok    M7f  block Bash/test-engineer
+FAIL  M8a  expected block, got allow (exit 0) RAW/orchestrator: {"session_id":"s","hook_event_name":"PreToolUse","tool_input":{"command":"ls"}}
+      
+ok    L1a  block Bash/orchestrator
+FAIL  L9a  expected block, got allow (exit 0) Bash/experiment-engineer: aws emr-serverless update-application --application-id a-1 --maximum-capacity cpu=400vCPU,memory=3000GB
+      
+FAIL  L9b  expected block, got allow (exit 0) Bash/experiment-engineer: aws emr-serverless start-application --application-id a-1
+      
+ok    F01  block Bash/orchestrator
+ok    F02  block Bash/orchestrator
+ok    F03  block Bash/orchestrator
+ok    F04  block Bash/orchestrator
+ok    F05  block Bash/orchestrator
+ok    F06  block Bash/orchestrator
+ok    F07  block Bash/orchestrator
+ok    F08  block Read/orchestrator
+ok    F09  block Bash/orchestrator
+ok    F10  block Bash/test-engineer
+ok    F11  block Bash/orchestrator
+ok    N01  block Write/test-engineer
+ok    N02  block Write/orchestrator
+ok    N03  block Write/build-engineer
+ok    N04  block Write/documentation-engineer
+ok    N05  block Write/general-purpose
+ok    N06  block Write/test-engineer
+ok    N07  block Edit/dependency-updater
+ok    N08  block Write/test-engineer
+ok    N09  block Write/documentation-engineer
+ok    N10  block Write/documentation-engineer
+ok    N11  block Write/entity-resolution-engineer
+ok    N12  block Bash/orchestrator
+ok    K01  allow Bash/orchestrator
+ok    K02  allow Bash/orchestrator
+ok    K03  allow Bash/orchestrator
+ok    K04  allow Bash/orchestrator
+ok    K05  allow Bash/orchestrator
+ok    K06  allow Bash/orchestrator
+ok    K07  allow Bash/orchestrator
+ok    K08  allow Bash/orchestrator
+ok    K09  allow Bash/infra-engineer
+ok    K10  allow Bash/orchestrator
+ok    K11  allow Bash/orchestrator
+ok    K12  allow Bash/orchestrator
+ok    K13  allow Bash/factory-engineer
+ok    K14  allow Bash/test-engineer
+ok    K15  allow Bash/test-engineer
+ok    K16  allow Bash/factory-engineer
+ok    K17  allow Bash/orchestrator
+ok    K18  allow Bash/orchestrator
+ok    K21  allow Bash/storage-engineer
+ok    K22  allow Bash/orchestrator
+ok    K23  allow Bash/orchestrator
+ok    K24  allow Bash/orchestrator
+ok    K25  allow Bash/test-engineer
+ok    K26  allow Bash/factory-engineer
+ok    K27  allow Bash/factory-engineer
+ok    K28  allow Bash/factory-engineer
+ok    K29  allow Bash/orchestrator
+ok    K30  allow Bash/orchestrator
+ok    K31  allow Bash/orchestrator
+ok    K32  allow Bash/infra-engineer
+ok    K33  allow Bash/orchestrator
+ok    K34  allow Bash/storage-engineer
+ok    K35  allow Bash/orchestrator
+ok    K36  allow Bash/orchestrator
+ok    K37  allow Read/orchestrator
+ok    K38  allow Bash/orchestrator
+ok    K39  allow Bash/test-engineer
+ok    K40  allow Bash/orchestrator
+ok    W01  allow Write/domain-engineer
+ok    W02  allow Write/documentation-engineer
+ok    W03  allow Write/documentation-engineer
+ok    W04  allow Write/documentation-engineer
+ok    W05  allow Write/entity-resolution-engineer
+ok    W06  allow Write/entity-resolution-engineer
+ok    W07  allow Write/test-engineer
+ok    W08  allow Write/factory-engineer
+ok    W09  allow Write/factory-engineer
+ok    W10  allow Write/factory-engineer
+ok    W11  allow Write/orchestrator
+ok    W12  allow Write/incident-responder
+ok    W13  allow Edit/dependency-updater
+ok    W14  allow Write/build-engineer
+ok    W15  allow Write/build-engineer
+ok    W16  allow Write/infra-engineer
+ok    W17  allow Write/test-engineer
+ok    W18  allow Write/rag-engineer
+ok    W19  allow Write/deploy-engineer
+ok    W20  allow Write/experiment-engineer
+ok    W21  allow Write/service-engineer
+ok    W22  allow Write/documentation-engineer
+ok    W23  allow Write/domain-engineer
+ok    W24  allow Write/documentation-engineer
+FAIL  L1m  git clean message still advises git clean -n
+FAIL  M8t  long rm: exit 2 after 118s (expected block within 15 s)
+FAIL  M8c  oversized command: exit 0 (expected 2)
+== guard self-test: 93 passed, 51 failed, 0 skipped
+selftest vs original guard exit=1

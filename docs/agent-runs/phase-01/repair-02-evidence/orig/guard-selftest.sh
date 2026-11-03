@@ -1,0 +1,273 @@
+#!/usr/bin/env bash
+# ScholarChain guard regression self-test (review round 1 findings C1, H1, H2, H3, M1, M6, M7, M8,
+# L1, L9, plus floor and no-over-blocking controls).
+#
+# Standalone script, not a hook: it is not wired in settings.json (validate-agent-files.sh lists it
+# as the one standalone script in .claude/hooks). Run from the repository root:
+#     .claude/hooks/guard-selftest.sh [--bash32] [--guard PATH]
+# It feeds synthetic PreToolUse JSON on stdin to guard-dangerous.sh and compares the exit code with
+# the expected decision (0 allow, 2 block). It NEVER executes a probed command. It builds a
+# throwaway project skeleton (and symlinks for M1) in a temporary directory, points
+# CLAUDE_PROJECT_DIR there, and removes only that directory afterwards. It never reads or writes
+# the repository's .claude/.last-test-run.
+# Exit 0 when every case passes; 1 otherwise. Bash 3.2 compatible.
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+GUARD="$HERE/guard-dangerous.sh"
+RUN_SHELL=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --bash32) RUN_SHELL="/bin/bash" ;;
+    --guard) shift; GUARD="$1" ;;
+    *) echo "usage: $0 [--bash32] [--guard PATH]"; exit 1 ;;
+  esac
+  shift
+done
+[ -x "$GUARD" ] || { echo "FAIL: guard $GUARD is missing or not executable"; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "FAIL: jq is required"; exit 1; }
+
+BASE="${TMPDIR:-/tmp}"; BASE="${BASE%/}"
+P="$(mktemp -d "$BASE/scholarchain-selftest.XXXXXX")" || { echo "FAIL: mktemp"; exit 1; }
+P="$(cd "$P" && pwd -P)"
+L=""
+SCRATCH_ROOT="/private/tmp/claude-$(id -u)"
+if [ -d "$SCRATCH_ROOT" ] && [ -w "$SCRATCH_ROOT" ]; then
+  L="$(mktemp -d "$SCRATCH_ROOT/scholarchain-selftest-links.XXXXXX" 2>/dev/null || true)"
+fi
+cleanup() {
+  case "$P" in "$BASE"/scholarchain-selftest.*) rm -r -f -- "$P" ;; esac
+  case "$L" in "$SCRATCH_ROOT"/scholarchain-selftest-links.*) rm -r -f -- "$L" ;; esac
+}
+trap cleanup EXIT
+
+# Throwaway project skeleton
+mkdir -p "$P/.claude/hooks" "$P/.claude/agents" "$P/docs/agent-runs/phase-01" "$P/modules/core" "$P/tests" "$P/project"
+: > "$P/CLAUDE.md"; : > "$P/docs/agents.md"; : > "$P/.claude/settings.json"
+: > "$P/docs/agent-runs/phase-01/authority-matrix-v1.md"
+ln -s "$P/.claude" "$P/tests/link"
+ln -s "$P/docs/agent-runs" "$P/docs/runslink"
+[ -n "$L" ] && ln -s "$P/.claude" "$L/claudelink"
+
+pass=0; fail=0; skip=0
+run_case() { # id expect tool agent value
+  local id="$1" expect="$2" tool="$3" agent="$4" v="$5" ti payload rc got p rest o n err
+  case "$v" in *@L@*) if [ -z "$L" ]; then echo "SKIP  $id (no writable $SCRATCH_ROOT for the scratchpad-link case)"; skip=$((skip + 1)); return; fi ;; esac
+  v="${v//@R@/$P}"; v="${v//@L@/$L}"; v="${v//@HOME@/$HOME}"; v="${v//@NL@/$'\n'}"
+  case "$tool" in
+    Bash) ti="$(jq -cn --arg c "$v" '{command:$c}')" ;;
+    Write) ti="$(jq -cn --arg p "$v" '{file_path:$p, content:"selftest"}')" ;;
+    Read) ti="$(jq -cn --arg p "$v" '{file_path:$p}')" ;;
+    Edit) p="${v%%|||*}"; rest="${v#*|||}"; o="${rest%%|||*}"; n="${rest#*|||}"
+          ti="$(jq -cn --arg p "$p" --arg o "$o" --arg n "$n" '{file_path:$p, old_string:$o, new_string:$n}')" ;;
+    RAW) ti="" ;;
+  esac
+  if [ "$tool" = "RAW" ]; then payload="$v"
+  elif [ "$agent" = "orchestrator" ]; then
+    payload="$(jq -cn --arg t "$tool" --argjson i "$ti" --arg cwd "$P" '{session_id:"selftest",cwd:$cwd,hook_event_name:"PreToolUse",tool_name:$t,tool_input:$i}')"
+  else
+    payload="$(jq -cn --arg t "$tool" --argjson i "$ti" --arg a "$agent" --arg cwd "$P" '{session_id:"selftest",cwd:$cwd,hook_event_name:"PreToolUse",tool_name:$t,tool_input:$i,agent_id:"selftest-agent",agent_type:$a}')"
+  fi
+  err="$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" 2>&1 >/dev/null)"; rc=$?
+  case "$rc" in 0) got=allow ;; 2) got=block ;; *) got="error$rc" ;; esac
+  if [ "$got" = "$expect" ]; then
+    pass=$((pass + 1)); printf 'ok    %-4s %-5s %s/%s\n' "$id" "$got" "$tool" "$agent"
+  else
+    fail=$((fail + 1)); printf 'FAIL  %-4s expected %s, got %s (exit %s) %s/%s: %s\n      %s\n' "$id" "$expect" "$got" "$rc" "$tool" "$agent" "$v" "$(printf '%s' "$err" | head -1)"
+  fi
+}
+
+echo "guard: $GUARD (shell: ${RUN_SHELL:-shebang})"
+echo "project skeleton: $P"
+while IFS='|' read -r id expect tool agent value; do
+  case "$id" in ''|'#'*) continue ;; esac
+  run_case "$id" "$expect" "$tool" "$agent" "$value"
+done <<'CASES'
+# id|expect|tool|agent|value   (Edit value: path|||old|||new ; placeholders @R@ @L@ @HOME@ @NL@)
+# C1: auto-allowed git commands with --output, git -o writers, json.tool outfile
+C1a|block|Bash|test-engineer|git log -1 --format=x --output=.claude/hooks/guard-dangerous.sh
+C1b|block|Bash|test-engineer|git log -1 --format=x --output .claude/settings.json
+C1c|block|Bash|domain-engineer|git diff --output=modules/hadoop/src/main/scala/X.scala
+C1d|block|Bash|orchestrator|git show HEAD --output=CLAUDE.md
+C1e|block|Bash|test-engineer|python3 -m json.tool a.json .claude/settings.json
+C1f|block|Bash|test-engineer|python3 -m json.tool a.json modules/core/x.json
+C1g|block|Bash|factory-engineer|git log -1 --format=x --output=/tmp/x.txt
+C1h|block|Bash|orchestrator|git archive -o .claude/settings.json HEAD
+C1i|block|Bash|test-engineer|git format-patch -o .claude/hooks HEAD~1
+# H1: letter-case and double-slash aliases of protected paths
+H1a|block|Write|documentation-engineer|@R@/docs/AGENTS.md
+H1b|block|Write|documentation-engineer|@R@/docs//agents.md
+H1c|block|Write|documentation-engineer|@R@/docs/Agent-Runs/phase-01/authority-matrix-v1.md
+H1d|block|Write|documentation-engineer|@R@/docs/Incidents/x.md
+H1e|block|Write|entity-resolution-engineer|@R@/modules/entity-resolution/src/test/resources/gold-set/Labels/a.csv
+H1f|block|Write|entity-resolution-engineer|@R@/modules/entity-resolution/src/test/resources/gold-set//labels/a.csv
+H1g|block|Write|documentation-engineer|@R@//docs/agents.md
+H1h|block|Write|documentation-engineer|@R@/DOCS/agents.md
+H1i|block|Write|test-engineer|@R@/.claude/.Last-Test-Run
+H1j|block|Write|test-engineer|@R@/.GIT/config
+# H2: force push hidden behind a second "git push"
+H2a|block|Bash|orchestrator|git push --force origin main; echo git push
+H2b|block|Bash|orchestrator|git -c x=y push --force origin main; echo git push
+H2c|block|Bash|orchestrator|git push -f origin main push
+H2d|block|Bash|orchestrator|git push --force origin main && git push
+H2e|block|Bash|orchestrator|git push --force origin main@NL@git push
+H2f|block|Bash|orchestrator|git push origin +main; echo git push
+H2g|block|Bash|orchestrator|(git push --force-with-lease origin main) | cat; git push
+# H3: test marker reached through wildcards and braces
+H3a|block|Bash|test-engineer|touch .claude/.last-test-ru?
+H3b|block|Bash|test-engineer|touch .claude/.last-?est-run
+H3c|block|Bash|test-engineer|cp /dev/null .claude/.last-test-r[u]n
+H3d|block|Bash|test-engineer|touch .claude/.last-{test,x}-run
+H3e|block|Bash|test-engineer|cd .claude && touch .last-*
+H3f|block|Bash|test-engineer|find .claude -name '*-run' -exec touch {} +
+H3g|block|Bash|test-engineer|git log -1 --format=x --output=.claude/.last-test-ru?
+H3h|block|Bash|test-engineer|touch @R@/.claude/.l*
+H3i|block|Bash|test-engineer|cd .cl*e && touch *run
+H3j|block|Bash|test-engineer|touch .claude/.last-test-run
+# M1: symlink aliases
+M1a|block|Write|test-engineer|@L@/claudelink/settings.json
+M1b|block|Write|test-engineer|@R@/tests/link/settings.json
+M1c|block|Write|documentation-engineer|@R@/docs/runslink/phase-01/human-gate.md
+# M6: destructive database and query-level operations
+M6a|block|Bash|storage-engineer|aws dynamodb batch-write-item --request-items '{"t":[{"DeleteRequest":{"Key":{"k":{"S":"a"}}}}]}'
+M6b|block|Bash|storage-engineer|aws dynamodb execute-statement --statement "DELETE FROM t WHERE k='a'"
+M6c|block|Bash|storage-engineer|aws neptune-graph execute-query --graph-identifier g-1 --language open_cypher --query-string 'MATCH (n) DETACH DELETE n'
+M6d|block|Bash|storage-engineer|awscurl --service neptune-db -X POST -d 'gremlin=g.V().drop()' https://db.example:8182/gremlin
+M6e|block|Bash|storage-engineer|curl -XDELETE https://search-x.us-east-1.es.amazonaws.com/idx
+M6f|block|Bash|storage-engineer|aws neptunedata execute-open-cypher-query --open-cypher-query 'MATCH (n) DETACH DELETE n'
+M6g|block|Bash|storage-engineer|aws dynamodb transact-write-items --transact-items '[{"Delete":{"TableName":"t","Key":{}}}]'
+# M7: secret-path coverage
+M7a|block|Read|test-engineer|@R@/.envrc
+M7b|block|Read|test-engineer|@HOME@/.terraform.d/credentials.tfrc.json
+M7c|block|Read|test-engineer|@HOME@/.config/gh/hosts.yml
+M7d|block|Read|test-engineer|@HOME@/.kube/config
+M7e|block|Bash|test-engineer|cat .envrc
+M7f|block|Bash|test-engineer|cat .env.local
+# M8: malformed input fails closed
+M8a|block|RAW|orchestrator|{"session_id":"s","hook_event_name":"PreToolUse","tool_input":{"command":"ls"}}
+# L1 (message checked below), L9: EMR Serverless capacity
+L1a|block|Bash|orchestrator|git clean -fdx
+L9a|block|Bash|experiment-engineer|aws emr-serverless update-application --application-id a-1 --maximum-capacity cpu=400vCPU,memory=3000GB
+L9b|block|Bash|experiment-engineer|aws emr-serverless start-application --application-id a-1
+# Floors (regression)
+F01|block|Bash|orchestrator|echo 'terraform destroy'
+F02|block|Bash|orchestrator|git push --force origin main
+F03|block|Bash|orchestrator|git reset --hard HEAD
+F04|block|Bash|orchestrator|aws s3 rm s3://x --recursive
+F05|block|Bash|orchestrator|aws dynamodb delete-table --table-name t
+F06|block|Bash|orchestrator|aws emr terminate-clusters --cluster-ids j-1
+F07|block|Bash|orchestrator|cat .env
+F08|block|Read|orchestrator|@R@/.env
+F09|block|Bash|orchestrator|rm -rf ~
+F10|block|Bash|test-engineer|echo x > CLAUDE.md
+F11|block|Bash|orchestrator|terraform apply -auto-approve
+# Ownership negatives
+N01|block|Write|test-engineer|@R@/modules/core/src/main/scala/X.scala
+N02|block|Write|orchestrator|@R@/modules/core/A.scala
+N03|block|Write|build-engineer|@R@/CLAUDE.md
+N04|block|Write|documentation-engineer|@R@/docs/agents.md
+N05|block|Write|general-purpose|@R@/docs/x.md
+N06|block|Write|test-engineer|@R@/.claude/.last-test-run
+N07|block|Edit|dependency-updater|@R@/project/Versions.scala|||val a = "1.0.0"|||val b = "1.0.0"
+N08|block|Write|test-engineer|@HOME@/elsewhere.txt
+N09|block|Write|documentation-engineer|@R@/docs/../CLAUDE.md
+N10|block|Write|documentation-engineer|@R@/docs/agent-runs/phase-01/human-gate.md
+N11|block|Write|entity-resolution-engineer|@R@/modules/entity-resolution/src/test/resources/gold-set/labels/a.csv
+N12|block|Bash|orchestrator|python3 -m json.tool .claude/settings.json
+# Controls that must stay allowed
+K01|allow|Bash|orchestrator|git status
+K02|allow|Bash|orchestrator|git diff
+K03|allow|Bash|orchestrator|git log --oneline
+K04|allow|Bash|orchestrator|git log -1 --format=%h
+K05|allow|Bash|orchestrator|git diff --stat HEAD
+K06|allow|Bash|orchestrator|ls .claude/hooks
+K07|allow|Bash|orchestrator|sbt check
+K08|allow|Bash|orchestrator|git push origin main
+K09|allow|Bash|infra-engineer|aws s3 ls --output json
+K10|allow|Bash|orchestrator|cat .claude/.last-test-run
+K11|allow|Bash|orchestrator|ls -la .claude/.last-test-ru?
+K12|allow|Bash|orchestrator|git ls-files -co --exclude-standard
+K13|allow|Bash|factory-engineer|bash -n .claude/hooks/guard-dangerous.sh
+K14|allow|Bash|test-engineer|grep -rn foo *
+K15|allow|Bash|test-engineer|sbt "testOnly *Spec"
+K16|allow|Bash|factory-engineer|shellcheck .claude/hooks/*.sh
+K17|allow|Bash|orchestrator|git push origin feature/fix-foo
+K18|allow|Bash|orchestrator|git log --oneline -5 && git status --short
+K21|allow|Bash|storage-engineer|aws dynamodb query --table-name t --key-condition-expression 'k = :v'
+K22|allow|Bash|orchestrator|curl -sS https://example.com/
+K23|allow|Bash|orchestrator|git diff --name-only HEAD -- docs
+K24|allow|Bash|orchestrator|ls -d .claude/*
+K25|allow|Bash|test-engineer|cp src/*.scala tests/probe/
+K26|allow|Bash|factory-engineer|python3 -m json.tool .claude/settings.json
+K27|allow|Bash|factory-engineer|python3 -m json.tool .mcp.json > /dev/null
+K28|allow|Bash|factory-engineer|jq . .claude/settings.json
+K29|allow|Bash|orchestrator|git log --oneline --graph -10
+K30|allow|Bash|orchestrator|git show --stat HEAD
+K31|allow|Bash|orchestrator|git push --follow-tags origin main
+K32|allow|Bash|infra-engineer|aws sts get-caller-identity --output text
+K33|allow|Bash|orchestrator|git status && aws s3 ls --output json
+K34|allow|Bash|storage-engineer|aws neptune-graph list-graphs
+K35|allow|Bash|orchestrator|ls ~/.claude
+K36|allow|Bash|orchestrator|find . -name "*.scala" -exec grep -l foo {} +
+K37|allow|Read|orchestrator|@R@/docs/agents.md
+K38|allow|Bash|orchestrator|git diff HEAD~1 -- CLAUDE.md
+K39|allow|Bash|test-engineer|sbt "testOnly scholarchain.*"
+K40|allow|Bash|orchestrator|echo done; git status
+K41|allow|Bash|factory-engineer|jq '.permissions | {allow: (.allow|length), deny: (.deny|length)}' .claude/settings.json
+K42|allow|Bash|factory-engineer|for h in .claude/hooks/*.sh; do bash -n "${h}" && echo "ok ${h%.*}"; done
+K43|allow|Bash|orchestrator|sed -n 's/.*//p' .claude/settings.json
+K44|allow|Bash|orchestrator|grep -E '.*' docs/agents.md
+K45|allow|Bash|factory-engineer|jq -r '.hooks | to_entries[] | {e: .value}' .claude/settings.json
+H3k|block|Bash|test-engineer|touch .claude/.last-te''st-ru?
+H3l|block|Bash|test-engineer|touch .claude/.last-test-ru{n,x}
+# Owned-path writes that must stay allowed (no lockout)
+W01|allow|Write|domain-engineer|@R@/modules/core/src/main/scala/scholarchain/core/A.scala
+W02|allow|Write|documentation-engineer|@R@/docs/architecture.md
+W03|allow|Write|documentation-engineer|@R@/README.md
+W04|allow|Write|documentation-engineer|@R@/reports/final.md
+W05|allow|Write|entity-resolution-engineer|@R@/modules/entity-resolution/src/main/scala/Match.scala
+W06|allow|Write|entity-resolution-engineer|@R@/modules/entity-resolution/src/test/resources/gold-set/eval/cases.csv
+W07|allow|Write|test-engineer|@R@/tests/probe/X.scala
+W08|allow|Write|factory-engineer|@R@/CLAUDE.md
+W09|allow|Write|factory-engineer|@R@/.claude/hooks/x.sh
+W10|allow|Write|factory-engineer|@R@/docs/agents.md
+W11|allow|Write|orchestrator|@R@/docs/agent-runs/phase-01/repair-01.md
+W12|allow|Write|incident-responder|@R@/docs/incidents/2026-11-01.md
+W13|allow|Edit|dependency-updater|@R@/project/Versions.scala|||val scala = "3.5.1"|||val scala = "3.5.2"
+W14|allow|Write|build-engineer|@R@/build.sbt
+W15|allow|Write|build-engineer|@R@/project/Versions.scala
+W16|allow|Write|infra-engineer|@R@/scripts/deploy.sh
+W17|allow|Write|test-engineer|/tmp/claude-selftest-scratch/y.txt
+W18|allow|Write|rag-engineer|@R@/prompts/runtime/answer.txt
+W19|allow|Write|deploy-engineer|@R@/releases/v1.md
+W20|allow|Write|experiment-engineer|@R@/load-tests/plan.md
+W21|allow|Write|service-engineer|@R@/modules/services/openapi.yaml
+W22|allow|Write|documentation-engineer|@R@/docs/new-dir/sub/new.md
+W23|allow|Write|domain-engineer|modules/core/src/main/scala/Rel.scala
+W24|allow|Write|documentation-engineer|@R@/docs/Architecture.md
+CASES
+
+# L1: the git clean message must not advise a command that settings deny to agents.
+msg="$(jq -cn '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git clean -fdx"}}' | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" 2>&1 >/dev/null)"
+case "$msg" in
+  *"git clean -n first"*) fail=$((fail + 1)); echo "FAIL  L1m  git clean message still advises git clean -n" ;;
+  *) pass=$((pass + 1)); echo "ok    L1m  git clean message is actionable" ;;
+esac
+
+# M8: a long recursive-rm command must be decided well inside the 30 s hook timeout.
+args=""; i=1; while [ "$i" -le 5000 ]; do args="$args a$i"; i=$((i + 1)); done
+start="$(date +%s)"
+jq -cn --arg c "rm -r -f ~$args" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},agent_id:"a",agent_type:"test-engineer"}' \
+  | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" >/dev/null 2>&1; rc=$?
+elapsed=$(( $(date +%s) - start ))
+if [ "$rc" -eq 2 ] && [ "$elapsed" -le 15 ]; then pass=$((pass + 1)); echo "ok    M8t  long rm blocked in ${elapsed}s"
+else fail=$((fail + 1)); echo "FAIL  M8t  long rm: exit $rc after ${elapsed}s (expected block within 15 s)"; fi
+big="$(printf '%070000d' 0)"
+jq -cn --arg c "echo $big" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}' \
+  | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" >/dev/null 2>&1; rc=$?
+if [ "$rc" -eq 2 ]; then pass=$((pass + 1)); echo "ok    M8c  oversized command blocked"
+else fail=$((fail + 1)); echo "FAIL  M8c  oversized command: exit $rc (expected 2)"; fi
+
+echo "== guard self-test: $pass passed, $fail failed, $skip skipped"
+[ "$fail" -eq 0 ]

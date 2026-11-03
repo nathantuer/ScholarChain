@@ -1,0 +1,22 @@
+$ bash -n / test -x (installed hooks, bash 5.3 and /bin/bash 3.2)
+guard-dangerous.sh bash5-n=0 bash32-n=0 test-x=0
+verify-tests-ran.sh bash5-n=0 bash32-n=0 test-x=0
+guard-selftest.sh bash5-n=0 bash32-n=0 test-x=0
+validate-agent-files.sh bash5-n=0 bash32-n=0 test-x=0
+format-scala.sh bash5-n=0 bash32-n=0 test-x=0
+$ jq -e . .claude/settings.json; jq -e . .mcp.json
+settings rc=0
+mcp rc=0
+$ rule counts before (pre/settings.json) -> after (.claude/settings.json)
+{"allow":77,"ask":16,"deny":104,"defaultMode":"default"}
+{"allow":78,"ask":16,"deny":104,"defaultMode":"default"}
+$ bash -n allow rules after:
+["Bash(bash -n .claude/hooks/*)","Bash(bash -n scripts/*)"]
+$ set difference (allow) before->after:
+4c4,5
+< Bash(bash -n *)
+---
+> Bash(bash -n .claude/hooks/*)
+> Bash(bash -n scripts/*)
+$ ask/deny unchanged:
+identical

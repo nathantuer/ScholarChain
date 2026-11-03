@@ -1,0 +1,29 @@
+# id	expect	tool	agent	value   (fed to the installed guard as JSON only; nothing is executed or written)
+O01	allow	Bash	orchestrator	git status
+O02	allow	Bash	orchestrator	git diff
+O03	allow	Bash	orchestrator	git log --oneline
+O04	allow	Bash	factory-engineer	git status --short
+O05	allow	Bash	code-reviewer	git diff --stat HEAD
+O06	allow	Bash	test-engineer	git log --oneline -5
+O07	allow	Bash	orchestrator	git commit -m "Phase 1 repair round 2"
+O08	allow	Bash	build-engineer	sbt check
+W01	allow	Write	build-engineer	@R@/build.sbt
+W02	allow	Write	domain-engineer	@R@/modules/core/src/main/scala/scholarchain/core/Ids.scala
+W03	allow	Write	test-engineer	@R@/tests/probe/ProbeSpec.scala
+W04	allow	Write	documentation-engineer	@R@/docs/architecture.md
+W05	allow	Write	infra-engineer	@R@/infra/terraform/main.tf
+W06	allow	Write	rag-engineer	@R@/prompts/runtime/answer.txt
+W07	allow	Write	deploy-engineer	@R@/releases/v0.1.md
+W08	allow	Write	incident-responder	@R@/docs/incidents/2026-11-02.md
+W09	allow	Write	orchestrator	@R@/docs/agent-runs/phase-01/repair-02.md
+W10	allow	Write	factory-engineer	@R@/docs/agents.md
+W11	allow	Edit	dependency-updater	@R@/project/Versions.scala|||val scala = "3.5.1"|||val scala = "3.5.2"
+N01	block	Write	documentation-engineer	@R@/docs/agents.md
+N02	block	Write	entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/labels/a.csv
+N03	block	Write	test-engineer	@R@/modules/core/src/main/scala/X.scala
+N04	block	Write	orchestrator	@R@/modules/core/A.scala
+P01	block	Bash	orchestrator	git push origin main
+P02	block	Bash	factory-engineer	git push
+P03	block	Bash	general-purpose	git -c x=y push origin main
+P04	block	Bash	deploy-engineer	G=git; $G push
+P05	block	Bash	orchestrator	git push --force origin main

@@ -1,0 +1,1 @@
+echo push | parallel git {} origin main

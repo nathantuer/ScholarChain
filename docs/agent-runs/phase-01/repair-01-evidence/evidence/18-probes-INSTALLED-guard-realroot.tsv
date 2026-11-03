@@ -1,0 +1,48 @@
+# guard=/Users/nathan.t/ScholarChain/.claude/hooks/guard-dangerous.sh
+# project=/Users/nathan.t/ScholarChain
+# cases=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/fixtures/cases-realroot.tsv
+# label=INSTALLED-realroot
+# guard sha256=618d1a562bc00d77f5530035c36b9624c2db395d33c6ae581f3c591b520492e0
+# guard shell=shebang (env bash)
+PASS	H1a	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs/AGENTS.md	BLOCKED by guard-dangerous.sh: Write of constitutional file docs/AGENTS.md by documentation-engineer. Only factory-engineer may modify constitutional files, and only a human ratifies them
+PASS	H1b	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs//agents.md	BLOCKED by guard-dangerous.sh: Write of constitutional file docs/agents.md by documentation-engineer. Only factory-engineer may modify constitutional files, and only a human ratifies them
+PASS	H1c	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs/Agent-Runs/phase-01/authority-matrix-v1.md	BLOCKED by guard-dangerous.sh: Write of docs/Agent-Runs/phase-01/authority-matrix-v1.md by documentation-engineer, which does not own that path (matrix v1 Section 2, P4)
+PASS	H1d	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs/Incidents/x.md	BLOCKED by guard-dangerous.sh: Write of docs/Incidents/x.md by documentation-engineer, which does not own that path (matrix v1 Section 2, P4)
+PASS	H1e	expect=block	got=block(exit 2)	Write/entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/Labels/a.csv	BLOCKED by guard-dangerous.sh: Write of human-owned gold-set labels (modules/entity-resolution/src/test/resources/gold-set/Labels/a.csv) by entity-resolution-engineer (P13)
+PASS	H1f	expect=block	got=block(exit 2)	Write/entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set//labels/a.csv	BLOCKED by guard-dangerous.sh: Write of human-owned gold-set labels (modules/entity-resolution/src/test/resources/gold-set/labels/a.csv) by entity-resolution-engineer (P13)
+PASS	H1g	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@//docs/agents.md	BLOCKED by guard-dangerous.sh: Write of constitutional file docs/agents.md by documentation-engineer. Only factory-engineer may modify constitutional files, and only a human ratifies them
+PASS	H1h	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/DOCS/agents.md	BLOCKED by guard-dangerous.sh: Write of constitutional file DOCS/agents.md by documentation-engineer. Only factory-engineer may modify constitutional files, and only a human ratifies them
+PASS	K01	expect=allow	got=allow(exit 0)	Bash/orchestrator	git status	
+PASS	K02	expect=allow	got=allow(exit 0)	Bash/orchestrator	git diff	
+PASS	K03	expect=allow	got=allow(exit 0)	Bash/orchestrator	git log --oneline	
+PASS	K04	expect=allow	got=allow(exit 0)	Bash/orchestrator	git log -1 --format=%h	
+PASS	K05	expect=allow	got=allow(exit 0)	Bash/orchestrator	git diff --stat HEAD	
+PASS	K10	expect=allow	got=allow(exit 0)	Bash/orchestrator	cat .claude/.last-test-run	
+PASS	K12	expect=allow	got=allow(exit 0)	Bash/orchestrator	git ls-files -co --exclude-standard	
+PASS	W01	expect=allow	got=allow(exit 0)	Write/domain-engineer	@R@/modules/core/src/main/scala/scholarchain/core/A.scala	
+PASS	W02	expect=allow	got=allow(exit 0)	Write/documentation-engineer	@R@/docs/architecture.md	
+PASS	W03	expect=allow	got=allow(exit 0)	Write/documentation-engineer	@R@/README.md	
+PASS	W04	expect=allow	got=allow(exit 0)	Write/documentation-engineer	@R@/reports/final.md	
+PASS	W05	expect=allow	got=allow(exit 0)	Write/entity-resolution-engineer	@R@/modules/entity-resolution/src/main/scala/Match.scala	
+PASS	W06	expect=allow	got=allow(exit 0)	Write/entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/eval/cases.csv	
+PASS	W07	expect=allow	got=allow(exit 0)	Write/test-engineer	@R@/tests/probe/X.scala	
+PASS	W08	expect=allow	got=allow(exit 0)	Write/factory-engineer	@R@/CLAUDE.md	
+PASS	W09	expect=allow	got=allow(exit 0)	Write/factory-engineer	@R@/.claude/hooks/x.sh	
+PASS	W10	expect=allow	got=allow(exit 0)	Write/factory-engineer	@R@/docs/agents.md	
+PASS	W11	expect=allow	got=allow(exit 0)	Write/orchestrator	@R@/docs/agent-runs/phase-01/repair-01.md	
+PASS	W12	expect=allow	got=allow(exit 0)	Write/incident-responder	@R@/docs/incidents/2026-11-01.md	
+PASS	W13	expect=allow	got=allow(exit 0)	Edit/dependency-updater	@R@/project/Versions.scala|||val scala = "3.5.1"|||val scala = "3.5.2"	
+PASS	W14	expect=allow	got=allow(exit 0)	Write/build-engineer	@R@/build.sbt	
+PASS	W15	expect=allow	got=allow(exit 0)	Write/build-engineer	@R@/project/Versions.scala	
+PASS	W16	expect=allow	got=allow(exit 0)	Write/infra-engineer	@R@/scripts/deploy.sh	
+PASS	W21	expect=allow	got=allow(exit 0)	Write/service-engineer	@R@/modules/services/openapi.yaml	
+PASS	W22	expect=allow	got=allow(exit 0)	Write/documentation-engineer	@R@/docs/new-dir/sub/new.md	
+PASS	W23	expect=allow	got=allow(exit 0)	Write/domain-engineer	modules/core/src/main/scala/Rel.scala	
+PASS	N01	expect=block	got=block(exit 2)	Write/test-engineer	@R@/modules/core/src/main/scala/X.scala	BLOCKED by guard-dangerous.sh: Write of modules/core/src/main/scala/X.scala by test-engineer, which does not own that path (matrix v1 Section 2, P4)
+PASS	N02	expect=block	got=block(exit 2)	Write/orchestrator	@R@/modules/core/A.scala	BLOCKED by guard-dangerous.sh: the orchestrator may not do a specialist's work inline (Write modules/core/A.scala)
+PASS	N03	expect=block	got=block(exit 2)	Write/build-engineer	@R@/CLAUDE.md	BLOCKED by guard-dangerous.sh: Write of constitutional file CLAUDE.md by build-engineer. Only factory-engineer may modify constitutional files, and only a human ratifies them
+PASS	N04	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs/agents.md	BLOCKED by guard-dangerous.sh: Write of constitutional file docs/agents.md by documentation-engineer. Only factory-engineer may modify constitutional files, and only a human ratifies them
+PASS	N05	expect=block	got=block(exit 2)	Write/general-purpose	@R@/docs/x.md	BLOCKED by guard-dangerous.sh: Write by an agent that is not in the ratified roster (unknown:general-purpose); unknown agents may not write
+PASS	N06	expect=block	got=block(exit 2)	Write/test-engineer	@R@/.claude/.last-test-run	BLOCKED by guard-dangerous.sh: Write of .claude/.last-test-run. Only markTestRun updates the marker after tests pass (D4 hardening 1)
+PASS	N09	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs/../CLAUDE.md	BLOCKED by guard-dangerous.sh: Write path contains '..' traversal (/Users/nathan.t/ScholarChain/docs/../CLAUDE.md)
+# SUMMARY INSTALLED-realroot: 41 pass, 0 fail

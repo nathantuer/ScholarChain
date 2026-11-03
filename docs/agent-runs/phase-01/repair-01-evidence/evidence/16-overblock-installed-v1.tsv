@@ -1,0 +1,9 @@
+# guard=/Users/nathan.t/ScholarChain/.claude/hooks/guard-dangerous.sh
+# project=/Users/nathan.t/ScholarChain
+# cases=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/fixtures/cases-overblock.tsv
+# label=installed-v1
+# guard sha256=e9756d807ce717f5982d846df331a98f3cd1e33e81c50b43ee97d00a367e8f96
+# guard shell=shebang (env bash)
+FAIL	OB1	expect=allow	got=block(exit 2)	Bash/factory-engineer	S=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair; R	BLOCKED by guard-dangerous.sh: Bash command could write, move, or delete .claude/.last-test-run. Only the build task markTestRun may update it after tests pass (D4)
+FAIL	OB2	expect=allow	got=block(exit 2)	Bash/factory-engineer	S=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair; R	BLOCKED by guard-dangerous.sh: Bash command could write, move, or delete .claude/.last-test-run. Only the build task markTestRun may update it after tests pass (D4)
+# SUMMARY installed-v1: 0 pass, 2 fail

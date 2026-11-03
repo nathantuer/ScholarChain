@@ -1,0 +1,4 @@
+h2-xargs-force.txt           agent=orchestrator     exit=2  BLOCKED by guard-dangerous.sh: Bash command invokes git push: it runs git push. git push is human-only; push from your own terminal
+h2-xargs-f.txt               agent=orchestrator     exit=2  BLOCKED by guard-dangerous.sh: Bash command invokes git push: it runs git push. git push is human-only; push from your own terminal
+h2-xargs-force.txt           agent=test-engineer    exit=2  BLOCKED by guard-dangerous.sh: Bash command invokes git push: it runs git push. git push is human-only; push from your own terminal
+h2-xargs-f.txt               agent=test-engineer    exit=2  BLOCKED by guard-dangerous.sh: Bash command invokes git push: it runs git push. git push is human-only; push from your own terminal

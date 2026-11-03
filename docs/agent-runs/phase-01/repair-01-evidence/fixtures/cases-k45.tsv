@@ -1,0 +1,4 @@
+# Pre-existing false positive: the private-key pattern \.key($|[^a-z0-9_-]) matches jq's ".key}".
+# Expectation recorded as the ORIGINAL guard's behaviour (block); not changed by this repair.
+K45	block	Bash	factory-engineer	jq -r '.hooks | to_entries[] | {e: .key}' .claude/settings.json
+K45b	allow	Bash	factory-engineer	jq -r '.hooks | to_entries[] | {e: .value}' .claude/settings.json

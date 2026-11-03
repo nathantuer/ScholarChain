@@ -1,0 +1,3 @@
+BLOCKED by guard-dangerous.sh: Bash command is 70000 characters, above the guard's 65536-character evaluation limit
+Route: split the work into smaller commands, or put reviewed logic in an owned, reviewed script
+This is executable policy (CLAUDE.md, docs/agents.md). Do not retry with a rephrased command; report BLOCKED-ON with this message instead.

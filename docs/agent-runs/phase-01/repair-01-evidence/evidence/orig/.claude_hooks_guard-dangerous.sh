@@ -1,0 +1,480 @@
+#!/usr/bin/env bash
+# ScholarChain PreToolUse guard (floor invariants 1, 4, 5, 6, 7 and matrix P4, P8, P10, D2, D4).
+#
+# Wired in .claude/settings.json as a PreToolUse hook with matcher "*", so it sees every tool call.
+# Input: Claude Code hook JSON on stdin (session_id, cwd, tool_name, tool_input, and, when the call
+# originates in a subagent, agent_id and agent_type).
+# Output: exit 0 = allow (normal permission rules still apply); exit 2 = block, reason on stderr.
+#
+# Fail-closed: any internal error, missing jq, or unparsable input exits 2 (block). Exit 1 would be a
+# non-blocking error in Claude Code, i.e. fail-open, so this script never exits 1 on purpose.
+#
+# Strict mode: -u and pipefail are on. -e is deliberately off because grep's "no match" status is
+# the normal case here; the EXIT trap converts every unexpected status into a block instead.
+#
+# Bash 3.2 compatible (macOS /bin/bash): no associative arrays, no ${var,,}.
+
+set -uo pipefail
+
+trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then echo "BLOCKED by guard-dangerous.sh: internal guard error (status $rc); failing closed. Route: report BLOCKED-ON factory-engineer with this message." >&2; exit 2; fi' EXIT
+
+block() {
+  # $1 = reason, $2 = correct route
+  printf 'BLOCKED by guard-dangerous.sh: %s\nRoute: %s\nThis is executable policy (CLAUDE.md, docs/agents.md). Do not retry with a rephrased command; report BLOCKED-ON with this message instead.\n' "$1" "$2" >&2
+  exit 2
+}
+
+if ! command -v jq >/dev/null 2>&1; then
+  block "jq is not installed, so the guard cannot parse tool input" "human installs jq (brew install jq), then restarts Claude Code"
+fi
+
+INPUT="$(cat)"
+if ! printf '%s' "$INPUT" | jq -e . >/dev/null 2>&1; then
+  block "hook input is not valid JSON" "report BLOCKED-ON factory-engineer"
+fi
+
+jget() { printf '%s' "$INPUT" | jq -r "$1 // empty" 2>/dev/null || true; }
+
+TOOL="$(jget '.tool_name')"
+AGENT_ID="$(jget '.agent_id')"
+AGENT_TYPE="$(jget '.agent_type')"
+CWD="$(jget '.cwd')"
+
+# ---------------------------------------------------------------------------------------------
+# Identity (P4). agent_id is present only inside a subagent; agent_type names the subagent, or the
+# main-thread agent of a session started with --agent. No agent_id and no agent_type = orchestrator.
+# ---------------------------------------------------------------------------------------------
+KNOWN_AGENTS=" factory-engineer build-engineer domain-engineer dataset-engineer hadoop-engineer entity-resolution-engineer spark-engineer storage-engineer rag-engineer service-engineer test-engineer code-reviewer infra-engineer deploy-engineer experiment-engineer documentation-engineer incident-responder dependency-updater "
+if [ -z "$AGENT_ID" ] && [ -z "$AGENT_TYPE" ]; then
+  IDENTITY="orchestrator"
+elif [ -n "$AGENT_TYPE" ]; then
+  case "$KNOWN_AGENTS" in
+    *" $AGENT_TYPE "*) IDENTITY="$AGENT_TYPE" ;;
+    *) IDENTITY="unknown:$AGENT_TYPE" ;;
+  esac
+else
+  IDENTITY="unknown:no-agent-type"
+fi
+
+# ---------------------------------------------------------------------------------------------
+# Repository root and path helpers
+# ---------------------------------------------------------------------------------------------
+ROOT="${CLAUDE_PROJECT_DIR:-}"
+if [ -z "$ROOT" ]; then
+  if [ -n "$CWD" ] && [ -d "$CWD" ]; then
+    ROOT="$(cd "$CWD" && git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$CWD")"
+  else
+    ROOT="$(pwd)"
+  fi
+fi
+ROOT="${ROOT%/}"
+ROOT_PHYS="$(cd "$ROOT" 2>/dev/null && pwd -P || printf '%s' "$ROOT")"
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# Convert a tool path to a repository-relative path. Prints "OUTSIDE:<abs>" when outside the repo.
+relpath() {
+  local p="$1"
+  case "$p" in
+    /*) ;;
+    *) p="${CWD:-$ROOT}/$p" ;;
+  esac
+  # collapse "/./" segments
+  while :; do
+    case "$p" in
+      */./*) p="${p%%/./*}/${p#*/./}" ;;
+      *) break ;;
+    esac
+  done
+  case "$p" in
+    "$ROOT"/*) printf '%s' "${p#"$ROOT"/}" ;;
+    "$ROOT_PHYS"/*) printf '%s' "${p#"$ROOT_PHYS"/}" ;;
+    "$ROOT"|"$ROOT_PHYS") printf '%s' "." ;;
+    /private"$ROOT"/*) printf '%s' "${p#/private"$ROOT"/}" ;;
+    *) printf 'OUTSIDE:%s' "$p" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------------------------
+# Secret-path detection (floor invariant 4). Used for Read/Grep/Glob paths and Bash/MCP text.
+# ---------------------------------------------------------------------------------------------
+SECRET_RE='(^|[[:space:]/=:@<>"'"'"'(])\.env([.][a-z0-9_.-]*)?($|[[:space:];&|)<>"'"'"'/])|(^|[[:space:]/=:"'"'"'(])secrets?/|\.pem($|[^a-z0-9])|\.key($|[^a-z0-9_-])|id_rsa|id_dsa|id_ecdsa|id_ed25519|\.aws/credentials|\.aws/sso|\.ssh/|\.netrc|\.git-credentials|credentials\.json|\.p12($|[^a-z0-9])|\.pfx($|[^a-z0-9])|\.jks($|[^a-z0-9])|\.keystore($|[^a-z0-9])|\.tfstate|\.docker/config\.json|\.npmrc|\.pypirc'
+
+is_secret_path() {
+  printf '%s\n' "$(lower "$1")" | grep -Eq -- "$SECRET_RE"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Ownership map (matrix v1 Section 2, P5, P6, P13). Patterns are repository-relative.
+# In `case`, * also matches "/", so "dir/*" means dir/** ; single-level entries are checked with
+# single_level().
+# ---------------------------------------------------------------------------------------------
+single_level() { # $1 rel, $2 prefix ending in /
+  local rest="${1#"$2"}"
+  case "$rest" in */*) return 1 ;; *) return 0 ;; esac
+}
+
+is_ledger() {
+  case "$1" in
+    project/Versions.scala|project/plugins.sbt|project/build.properties) return 0 ;;
+  esac
+  return 1
+}
+
+is_gold_labels() {
+  case "$1" in
+    modules/entity-resolution/*/gold-set/labels/*|modules/entity-resolution/gold-set/labels/*) return 0 ;;
+  esac
+  return 1
+}
+
+is_constitutional() {
+  case "$1" in
+    CLAUDE.md|docs/agents.md|.claude/settings.json|.mcp.json) return 0 ;;
+    .claude/agents/*) single_level "$1" ".claude/agents/" && return 0 ;;
+    .claude/hooks/*) single_level "$1" ".claude/hooks/" && return 0 ;;
+    .claude/commands/*) single_level "$1" ".claude/commands/" && return 0 ;;
+  esac
+  return 1
+}
+
+# Returns 0 if identity $1 owns rel path $2.
+owns() {
+  local who="$1" rel="$2"
+  case "$who" in
+    factory-engineer)
+      is_constitutional "$rel" && return 0 ;;
+    build-engineer)
+      case "$rel" in
+        build.sbt|.scalafmt.conf|.gitignore) return 0 ;;
+        docker-compose*.yml|docker-compose*.yaml|compose*.yml|compose*.yaml)
+          case "$rel" in */*) return 1 ;; esac; return 0 ;;
+        docker/*) return 0 ;;
+        project/*) single_level "$rel" "project/" && return 0 ;;
+      esac ;;
+    domain-engineer)
+      case "$rel" in modules/core/*) return 0 ;; esac ;;
+    dataset-engineer)
+      case "$rel" in datasets/*) return 0 ;; esac ;;
+    hadoop-engineer)
+      case "$rel" in modules/hadoop/*) return 0 ;; esac ;;
+    entity-resolution-engineer)
+      case "$rel" in modules/entity-resolution/*) is_gold_labels "$rel" || return 0 ;; esac ;;
+    spark-engineer)
+      case "$rel" in modules/spark/*) return 0 ;; esac ;;
+    storage-engineer)
+      case "$rel" in modules/storage/*) return 0 ;; esac ;;
+    rag-engineer)
+      case "$rel" in modules/rag/*|prompts/runtime/*|prompts/schemas/*) return 0 ;; esac ;;
+    service-engineer)
+      case "$rel" in modules/services/*) return 0 ;; esac ;;
+    test-engineer)
+      case "$rel" in tests/*) return 0 ;; esac ;;
+    infra-engineer)
+      case "$rel" in infra/terraform/*|scripts/*|.github/workflows/*) return 0 ;; esac ;;
+    deploy-engineer)
+      case "$rel" in releases/*) return 0 ;; esac ;;
+    experiment-engineer)
+      case "$rel" in experiments/*|load-tests/*) return 0 ;; esac ;;
+    documentation-engineer)
+      case "$rel" in
+        docs/agents.md|docs/agent-runs/*|docs/incidents/*) return 1 ;;
+        README.md|docs/*|reports/*) return 0 ;;
+      esac ;;
+    incident-responder)
+      case "$rel" in docs/incidents/*) return 0 ;; esac ;;
+    dependency-updater)
+      is_ledger "$rel" && return 0 ;;
+    orchestrator)
+      # The orchestrator may assemble final reports into human-owned evidence (README, D3).
+      case "$rel" in docs/agent-runs/*) return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+owner_hint() { # best-effort name of the owner of rel path $1, from docs/agents.md
+  local rel="$1" a
+  if is_gold_labels "$rel"; then printf 'the human (gold-set labels, P13)'; return; fi
+  case "$rel" in
+    docs/agent-runs/*) printf 'the human (D3); the orchestrator may only assemble reports there'; return ;;
+    .claude/.last-test-run) printf 'nobody: written only by the build task markTestRun after tests pass (D4)'; return ;;
+    .claude/settings.local.json) printf 'nobody: unowned and gitignored (P13)'; return ;;
+  esac
+  for a in factory-engineer build-engineer domain-engineer dataset-engineer hadoop-engineer entity-resolution-engineer spark-engineer storage-engineer rag-engineer service-engineer test-engineer infra-engineer deploy-engineer experiment-engineer documentation-engineer incident-responder; do
+    if owns "$a" "$rel"; then
+      if is_ledger "$rel"; then printf '%s (structure) or dependency-updater (version values only, P5)' "$a"; else printf '%s' "$a"; fi
+      return
+    fi
+  done
+  printf 'no agent (unmapped path): ask the human to amend the ownership map through factory-engineer'
+}
+
+# dependency-updater may change only version literals in the ledger (P5).
+version_only_change() { # $1 old, $2 new
+  local re='[0-9]+(\.[0-9]+)+([-+.][0-9A-Za-z.-]+)?'
+  local o n
+  o="$(printf '%s' "$1" | sed -E "s/$re/<V>/g")"
+  n="$(printf '%s' "$2" | sed -E "s/$re/<V>/g")"
+  [ "$o" = "$n" ] && [ "$1" != "$2" ]
+}
+
+# ---------------------------------------------------------------------------------------------
+# Command-text policy (Bash commands and every string inside MCP tool input)
+# ---------------------------------------------------------------------------------------------
+check_command_text() {
+  local raw="$1" source="$2"
+  local n sq
+  # Lowercase, join lines, collapse whitespace. A second variant also drops quotes and
+  # backslashes so that t'erraform' or "apply" cannot split a keyword.
+  n="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | tr '\n\t\r' '   ' | sed -E 's/[[:space:]]+/ /g')"
+  sq="$(printf '%s' "$n" | tr -d "\"'\\\\")"
+  local t
+  for t in "$n" "$sq"; do
+    m() { printf '%s\n' "$t" | grep -Eq -- "$1"; }
+
+    # --- Terraform apply/destroy and state mutation (floor 5, D2). Literal match anywhere, so
+    #     README probe 3 `echo 'terraform destroy'` is blocked.
+    if m '(^|[^a-z0-9_-])(terraform|tofu|terragrunt)([^a-z0-9_-]|$)'; then
+      if m '(^|[^a-z0-9_-])(apply|destroy)([^a-z0-9_-]|$)' || m '(^|[[:space:]])-destroy([^a-z0-9_-]|$)'; then
+        block "$source mentions terraform apply/destroy. Only the human executes terraform apply (D2); destroy is a human cleanup decision" "human runs the reviewed plan; infra-engineer may only fmt/validate/plan; deploy-engineer never applies (P12)"
+      fi
+      if m '(^|[^a-z0-9_-])state (rm|mv|push|replace-provider)([^a-z0-9_-]|$)' || m '(^|[^a-z0-9_-])(import|force-unlock|taint|untaint)([^a-z0-9_-]|$)'; then
+        block "$source mutates Terraform state; no agent has state-write permission (P7)" "human, after the Phase 12 backend decision"
+      fi
+    fi
+    if m '(^|[[:space:]])-?-auto-approve([^a-z0-9_-]|$)'; then
+      block "$source contains -auto-approve; unattended infrastructure changes are forbidden (D2)" "human executes the reviewed plan"
+    fi
+
+    # --- Git destructive operations (floor 7 and dangerous-command guard)
+    if m '(^|[^a-z0-9_-])git([[:space:]][^;&|]*)?[[:space:]]push([[:space:]]|$)'; then
+      local seg
+      seg="$(printf '%s' "$t" | sed -E 's/.*(^|[^a-z0-9_-])git([[:space:]][^;&|]*)?[[:space:]]push//' | sed -E 's/[;&|].*//')"
+      if printf ' %s ' "$seg" | grep -Eq -- '[[:space:]](--force|--force-with-lease[^[:space:]]*|--force-if-includes|--mirror|--delete|--prune)([[:space:]]|=)|[[:space:]]-[a-z]*f[a-z]*[[:space:]]|[[:space:]]\+[^[:space:]]|[[:space:]]:[^[:space:]]'; then
+        block "$source is a force, mirror, delete, or +refspec git push" "human pushes; history rewrites need explicit human approval"
+      fi
+    fi
+    if m '(^|[^a-z0-9_-])git([[:space:]][^;&|]*)?[[:space:]]reset([[:space:]][^;&|]*)?[[:space:]]--hard'; then
+      block "$source runs git reset --hard, which discards work irrecoverably" "human decides; use git stash or a branch instead"
+    fi
+    if m '(^|[^a-z0-9_-])git([[:space:]][^;&|]*)?[[:space:]]clean([[:space:]][^;&|]*)?[[:space:]](-[a-z]*f|--force)'; then
+      block "$source runs git clean with force (for example git clean -fdx)" "human decides; list files with git clean -n first"
+    fi
+
+    # --- Broad recursive deletion and disk operations (dangerous-command guard)
+    if m '(^|[;&|(`]|[[:space:]])(sudo[[:space:]]+)?rm[[:space:]]'; then
+      local rmseg
+      rmseg="$(printf '%s' "$t" | tr ';&|' '\n\n\n' | grep -E '(^|[[:space:]]|\()(sudo[[:space:]]+)?rm[[:space:]]' || true)"
+      if [ -n "$rmseg" ]; then
+        local line rec tok broad
+        while IFS= read -r line; do
+          rec=0; broad=0
+          set -f
+          for tok in $line; do
+            case "$tok" in
+              --recursive|-r*|-[a-z]*r*) rec=1 ;;
+            esac
+          done
+          for tok in $line; do
+            case "$tok" in
+              rm|sudo|-*) ;;
+              /|/\*|\~|\~/|\~/\*|\~/*|.|./|..|../|\*|./\*|.\*|\$*|*\$*|*\**) broad=1 ;;
+              .git|.git/|./.git|./.git/|.claude|.claude/|./.claude|./.claude/) broad=1 ;;
+              modules|modules/|datasets|datasets/|infra|infra/|docs|docs/|project|project/|tests|tests/|experiments|experiments/|releases|releases/|reports|reports/|scripts|scripts/|prompts|prompts/|load-tests|load-tests/) broad=1 ;;
+              ./modules|./modules/|./datasets|./datasets/|./infra|./infra/|./docs|./docs/|./tests|./tests/|./experiments|./experiments/|./releases|./releases/) broad=1 ;;
+              /*) case "$tok" in /*/*/*/*) ;; *) broad=1 ;; esac ;;
+            esac
+            if [ "$(lower "$tok")" = "$(lower "$ROOT")" ] || [ "$(lower "$tok")" = "$(lower "$ROOT")/" ]; then broad=1; fi
+          done
+          set +f
+          if [ "$rec" -eq 1 ] && [ "$broad" -eq 1 ]; then
+            block "$source is a recursive rm on a broad, wildcard, variable, or top-level path" "the owning agent deletes specific files it owns; broad deletion needs the human"
+          fi
+        done <<EOF
+$rmseg
+EOF
+      fi
+    fi
+    if m '(^|[^a-z0-9_-])find[[:space:]].*(-delete|-exec[[:space:]]+rm)'; then
+      block "$source deletes files through find -delete or -exec rm" "the owning agent deletes specific files it owns; broad deletion needs the human"
+    fi
+    if m '(^|[^a-z0-9_-])(mkfs[a-z0-9.]*|newfs[a-z0-9_]*|fdisk|wipefs|shred)([[:space:]]|$)' || m '(^|[^a-z0-9_-])dd[[:space:]].*of=/dev/' || m 'diskutil[[:space:]]+(erase|zero|secureerase|partition|reformat|apfs[[:space:]]+delete)' || m '>[[:space:]]*/dev/(sd|disk|nvme|rdisk)'; then
+      block "$source is a disk, format, or raw-device operation" "human only"
+    fi
+
+    # --- AWS destructive, capacity, and security operations (floor 6, P8)
+    if m '(^|[^a-z0-9_-])aws([[:space:]]|$)' || [ "$source" != "Bash command" ]; then
+      if m '(^|[[:space:]])s3[[:space:]]+(rb|rm|mv)([[:space:]]|$)' || m '(^|[[:space:]])s3[[:space:]]+sync[[:space:]].*--delete'; then
+        block "$source deletes or moves S3 data (s3 rb / s3 rm / s3 mv / sync --delete)" "human approves data destruction; incident-responder never repairs destructively"
+      fi
+      if m '(^|[[:space:]])(delete-[a-z0-9-]+|batch-delete-[a-z0-9-]+|terminate-[a-z0-9-]+|purge-[a-z0-9-]+|deregister-[a-z0-9-]+|schedule-key-deletion|disable-key)([[:space:]]|$)'; then
+        block "$source is a destructive AWS operation (delete/terminate/purge/deregister, KMS key deletion or disable). This covers S3, DynamoDB, Neptune, S3 Vectors, ECR, KMS, and EMR" "human approves and runs destructive cloud operations; cleanup goes through the reviewed scripts/cleanup.sh run by the human"
+      fi
+      if m '(^|[[:space:]])emr[[:space:]]+(modify-instance-groups|modify-instance-fleet|put-managed-scaling-policy|put-auto-scaling-policy|add-instance-groups|add-instance-fleet|create-cluster|run-job-flow|set-termination-protection|set-keep-job-flow-alive-when-no-steps)([[:space:]]|$)' \
+         || m '(^|[[:space:]])ecs[[:space:]]+(update-service|create-service|run-task|start-task|put-cluster-capacity-providers|update-capacity-provider|update-cluster)([[:space:]]|$)' \
+         || m '(^|[[:space:]])application-autoscaling[[:space:]]+(register-scalable-target|put-scaling-policy|put-scheduled-action)([[:space:]]|$)' \
+         || m '(^|[[:space:]])autoscaling[[:space:]]+(set-desired-capacity|update-auto-scaling-group|put-scaling-policy|put-scheduled-update-group-action|create-auto-scaling-group|attach-instances|detach-instances|execute-policy|set-instance-protection|enter-standby|exit-standby)([[:space:]]|$)' \
+         || m '(^|[[:space:]])ec2[[:space:]]+(run-instances|stop-instances|modify-instance-attribute)([[:space:]]|$)' \
+         || m '(^|[[:space:]])(neptune|neptune-graph)[[:space:]]+(modify-db-cluster|modify-db-instance|create-db-instance|create-db-cluster|failover-db-cluster|reboot-db-instance|update-graph|create-graph)([[:space:]]|$)' \
+         || m '(^|[[:space:]])dynamodb[[:space:]]+update-table([[:space:]]|$)'; then
+        block "$source changes EMR, ECS, autoscaling, EC2, Neptune, or DynamoDB capacity. Scale changes are blocked until the human sets thresholds (P8)" "human approves; experiment-engineer and deploy-engineer use approved scripts after a recorded approval"
+      fi
+      if m '(^|[[:space:]])iam[[:space:]]+(create|attach|put|update|delete|add|detach|remove|set|upload|tag|untag|change|enable|deactivate|reset)-' \
+         || m '(^|[[:space:]])kms[[:space:]]+(create-grant|put-key-policy|revoke-grant|retire-grant|create-key|enable-key-rotation|disable-key-rotation)([[:space:]]|$)' \
+         || m '(^|[[:space:]])secretsmanager[[:space:]]+(get-secret-value|put-secret-value|update-secret|restore-secret|rotate-secret|create-secret|batch-get-secret-value)([[:space:]]|$)' \
+         || m '(^|[[:space:]])ssm[[:space:]]+get-parameters?([[:space:]].*)?--with-decryption'; then
+        block "$source is a security-sensitive AWS operation (IAM or KMS policy change, or secret value read)" "human security review; infrastructure changes go through Terraform authored by infra-engineer"
+      fi
+    fi
+
+    # --- Secret reads (floor 4)
+    if is_secret_path "$t"; then
+      block "$source references a secret path (.env*, secrets/, private keys, credential files, Terraform state)" "secrets come only from AWS Secrets Manager or approved local placeholders; the human handles credentials"
+    fi
+    if m '(^|[;&|(`][[:space:]]*|^[[:space:]]*)(printenv|env)[[:space:]]*($|[;&|>])' || m '\$\{?[a-z0-9_]*(secret|token|password|passwd|api_key|apikey|private_key)[a-z0-9_]*'; then
+      block "$source would print environment variables or secret-valued variables" "the human handles credentials"
+    fi
+
+    # --- Test marker (D4 hardening item 2). Only plain reads are allowed.
+    if m 'last-test-run'; then
+      if ! printf '%s\n' "$t" | grep -Eq -- '^[[:space:]]*(cat|ls|stat|head|tail|wc|file|test)([[:space:]]+[^;&|<>`$()]*)?$'; then
+        block "$source could write, move, or delete .claude/.last-test-run. Only the build task markTestRun may update it after tests pass (D4)" "run the repository test command (sbt check) instead"
+      fi
+    fi
+
+    # --- Constitutional files via Bash by non-factory agents (README required floor)
+    if [ "$IDENTITY" != "factory-engineer" ] && m '(^|[^a-z0-9_.-])(claude\.md|docs/agents\.md|\.mcp\.json)([^a-z0-9_.-]|$)|\.claude/(agents|hooks|commands)([/[:space:]]|$)|\.claude/settings(\.local)?\.json'; then
+      local w
+      w="$(printf '%s' "$t" | sed -E 's/[0-9]?>&[0-9]//g; s/[0-9]?>[[:space:]]*\/dev\/null//g')"
+      if printf '%s\n' "$w" | grep -Eq -- '>|(^|[[:space:];&|(`])(touch|cp|mv|rm|rmdir|tee|dd|ln|truncate|install|chmod|chown|rsync|patch|unlink|ed|ex|vi|vim|nano|emacs|python|python3|node|ruby|perl|osascript|awk|gawk|tar|unzip|curl|wget)([[:space:]]|$)|sed[[:space:]]+(-[a-z]*i|--in-place)|(^|[^a-z0-9_-])git([[:space:]][^;&|]*)?[[:space:]](checkout|restore|apply|am|mv|rm|stash|reset|cherry-pick|revert|merge|rebase|pull)([[:space:]]|$)'; then
+        block "$source by $IDENTITY could modify a constitutional file (CLAUDE.md, docs/agents.md, .claude/agents|hooks|commands, .claude/settings.json, .mcp.json)" "factory-engineer prepares constitutional diffs; the human ratifies"
+      fi
+    fi
+
+    # --- Approved-script fences (P12, P13)
+    if m '(^|[^a-z0-9_-])scripts/rollback\.sh' && [ "$IDENTITY" != "deploy-engineer" ] && [ "$IDENTITY" != "incident-responder" ]; then
+      block "$source runs scripts/rollback.sh as $IDENTITY; only deploy-engineer and incident-responder may execute it (P13)" "route rollback through the orchestrator to deploy-engineer or incident-responder (/rollback)"
+    fi
+    if m '(^|[^a-z0-9_-])scripts/deploy\.sh' && [ "$IDENTITY" != "deploy-engineer" ]; then
+      block "$source runs scripts/deploy.sh as $IDENTITY; only deploy-engineer may execute it" "route deployment through the orchestrator to deploy-engineer (/deploy)"
+    fi
+    if m '(^|[^a-z0-9_-])scripts/cleanup\.sh'; then
+      block "$source runs scripts/cleanup.sh; cloud cleanup is a human-run destructive operation" "human runs cleanup after the resource inventory and instructor archival approval"
+    fi
+  done
+}
+
+# ---------------------------------------------------------------------------------------------
+# Dispatch by tool
+# ---------------------------------------------------------------------------------------------
+case "$TOOL" in
+  Bash)
+    CMD="$(jget '.tool_input.command')"
+    [ -z "$CMD" ] && exit 0
+    check_command_text "$CMD" "Bash command"
+    exit 0
+    ;;
+
+  Read|Grep|Glob|NotebookRead|LS)
+    for f in '.tool_input.file_path' '.tool_input.path' '.tool_input.notebook_path' '.tool_input.glob'; do
+      v="$(jget "$f")"
+      if [ -n "$v" ] && is_secret_path "$v"; then
+        block "$TOOL of a secret path ($v)" "secrets come only from AWS Secrets Manager or approved local placeholders; the human handles credentials"
+      fi
+    done
+    if [ "$TOOL" = "Glob" ]; then
+      v="$(jget '.tool_input.pattern')"
+      if [ -n "$v" ] && is_secret_path "$v"; then
+        block "Glob for secret paths ($v)" "the human handles credentials"
+      fi
+    fi
+    exit 0
+    ;;
+
+  Write|Edit|MultiEdit|NotebookEdit)
+    FP="$(jget '.tool_input.file_path')"
+    [ -z "$FP" ] && FP="$(jget '.tool_input.notebook_path')"
+    [ -z "$FP" ] && block "$TOOL without a file path" "report BLOCKED-ON factory-engineer"
+    case "$FP" in
+      *"/../"*|*"/.."|"../"*|"..") block "$TOOL path contains '..' traversal ($FP)" "use a normalized path inside your owned paths" ;;
+    esac
+    REL="$(relpath "$FP")"
+    case "$REL" in
+      OUTSIDE:*)
+        ABS="${REL#OUTSIDE:}"
+        case "$ABS" in
+          /tmp/claude-*|/private/tmp/claude-*) exit 0 ;;  # session scratchpad, never a repository artifact
+        esac
+        block "$TOOL outside the repository ($ABS) by $IDENTITY" "write only inside your owned paths (docs/agents.md), or in the session scratchpad"
+        ;;
+    esac
+    case "$REL" in
+      .claude/.last-test-run)
+        block "$TOOL of .claude/.last-test-run. Only markTestRun updates the marker after tests pass (D4 hardening 1)" "run the repository test command (sbt check)" ;;
+      .claude/settings.local.json)
+        block "$TOOL of .claude/settings.local.json, which is unowned and gitignored (P13)" "the human manages local settings outside the agent system" ;;
+      .git|.git/*)
+        block "$TOOL inside .git" "human only" ;;
+    esac
+    case "$IDENTITY" in
+      unknown:*)
+        block "$TOOL by an agent that is not in the ratified roster ($IDENTITY); unknown agents may not write" "use one of the 18 agents in docs/agents.md; new agents need a matrix amendment" ;;
+    esac
+    if is_gold_labels "$REL"; then
+      block "$TOOL of human-owned gold-set labels ($REL) by $IDENTITY (P13)" "the human labels ambiguous gold-set cases"
+    fi
+    if ! owns "$IDENTITY" "$REL"; then
+      if is_constitutional "$REL"; then
+        block "$TOOL of constitutional file $REL by $IDENTITY. Only factory-engineer may modify constitutional files, and only a human ratifies them" "factory-engineer (through the orchestrator), then human ratification and session restart"
+      fi
+      if [ "$IDENTITY" = "orchestrator" ]; then
+        block "the orchestrator may not do a specialist's work inline ($TOOL $REL)" "delegate to the owner: $(owner_hint "$REL")"
+      fi
+      block "$TOOL of $REL by $IDENTITY, which does not own that path (matrix v1 Section 2, P4)" "decline and route through the orchestrator to the owner: $(owner_hint "$REL")"
+    fi
+    if [ "$IDENTITY" = "dependency-updater" ]; then
+      if [ "$TOOL" != "Edit" ] && [ "$TOOL" != "MultiEdit" ]; then
+        block "dependency-updater may only Edit version values in the ledger (P5)" "build-engineer adds or removes ledger entries"
+      fi
+      if [ "$TOOL" = "Edit" ]; then
+        OLD="$(jget '.tool_input.old_string')"; NEW="$(jget '.tool_input.new_string')"
+        version_only_change "$OLD" "$NEW" || block "dependency-updater edit changes more than version literals in $REL (P5)" "build-engineer owns ledger structure"
+      else
+        cnt="$(printf '%s' "$INPUT" | jq -r '.tool_input.edits | length' 2>/dev/null || echo 0)"
+        i=0
+        while [ "$i" -lt "$cnt" ]; do
+          OLD="$(printf '%s' "$INPUT" | jq -r ".tool_input.edits[$i].old_string // empty")"
+          NEW="$(printf '%s' "$INPUT" | jq -r ".tool_input.edits[$i].new_string // empty")"
+          version_only_change "$OLD" "$NEW" || block "dependency-updater edit changes more than version literals in $REL (P5)" "build-engineer owns ledger structure"
+          i=$((i + 1))
+        done
+      fi
+    fi
+    exit 0
+    ;;
+
+  mcp__*)
+    SERVER="${TOOL#mcp__}"; SERVER="${SERVER%%__*}"
+    allowed=""
+    case "$SERVER" in
+      aws-api) allowed=" infra-engineer deploy-engineer incident-responder " ;;
+      terraform) allowed=" infra-engineer " ;;
+      aws-docs) allowed=" storage-engineer rag-engineer infra-engineer " ;;
+      github) allowed="" ;;
+    esac
+    case "$allowed" in
+      *" $IDENTITY "*) ;;
+      *) block "MCP tool $TOOL is not granted to $IDENTITY (P10: MCP access only for the agents listed in matrix v1 Section 2)" "route to an agent that holds this server in docs/agents.md, or ask the human for a matrix amendment" ;;
+    esac
+    # Only aws-api executes commands; docs and registry lookups carry search text, not commands.
+    if [ "$SERVER" = "aws-api" ]; then
+      TEXT="$(printf '%s' "$INPUT" | jq -r '[.tool_input | .. | strings] | join("\n")' 2>/dev/null || true)"
+      [ -n "$TEXT" ] && check_command_text "$TEXT" "MCP $TOOL input"
+    fi
+    exit 0
+    ;;
+
+  *)
+    exit 0
+    ;;
+esac

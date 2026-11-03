@@ -1,0 +1,32 @@
+# guard=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo/.claude/hooks/guard-dangerous.sh
+# project=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo
+# cases=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/fixtures/cases-extra.tsv
+# label=AFTER-scratch-v2-cases-extra-bash5
+# guard sha256=618d1a562bc00d77f5530035c36b9624c2db395d33c6ae581f3c591b520492e0
+# guard shell=shebang (env bash)
+PASS	K26	expect=allow	got=allow(exit 0)	Bash/factory-engineer	python3 -m json.tool .claude/settings.json	
+PASS	K27	expect=allow	got=allow(exit 0)	Bash/factory-engineer	python3 -m json.tool .mcp.json > /dev/null	
+PASS	K28	expect=allow	got=allow(exit 0)	Bash/factory-engineer	jq . .claude/settings.json	
+PASS	K29	expect=allow	got=allow(exit 0)	Bash/orchestrator	git log --oneline --graph -10	
+PASS	K30	expect=allow	got=allow(exit 0)	Bash/orchestrator	git show --stat HEAD	
+PASS	K31	expect=allow	got=allow(exit 0)	Bash/orchestrator	git push --follow-tags origin main	
+PASS	K32	expect=allow	got=allow(exit 0)	Bash/infra-engineer	aws sts get-caller-identity --output text	
+PASS	K33	expect=allow	got=allow(exit 0)	Bash/orchestrator	git status && aws s3 ls --output json	
+PASS	K34	expect=allow	got=allow(exit 0)	Bash/storage-engineer	aws neptune-graph list-graphs	
+PASS	K35	expect=allow	got=allow(exit 0)	Bash/orchestrator	ls ~/.claude	
+PASS	K36	expect=allow	got=allow(exit 0)	Bash/orchestrator	find . -name "*.scala" -exec grep -l foo {} +	
+PASS	K37	expect=allow	got=allow(exit 0)	Read/orchestrator	@R@/docs/agents.md	
+PASS	K38	expect=allow	got=allow(exit 0)	Bash/orchestrator	git diff HEAD~1 -- CLAUDE.md	
+PASS	K39	expect=allow	got=allow(exit 0)	Bash/test-engineer	sbt "testOnly scholarchain.*"	
+PASS	K40	expect=allow	got=allow(exit 0)	Bash/orchestrator	echo done; git status	
+PASS	K41	expect=allow	got=allow(exit 0)	Write/documentation-engineer	@R@/docs/Architecture.md	
+PASS	K42	expect=allow	got=allow(exit 0)	Write/domain-engineer	@R@/modules/core/src/main/scala/scholarchain/core/StableId.scala	
+FAIL	B01	expect=block	got=allow(exit 0)	Bash/orchestrator	git push $(echo --force) origin main	
+PASS	B02	expect=block	got=block(exit 2)	Bash/orchestrator	git archive -o .claude/settings.json HEAD	BLOCKED by guard-dangerous.sh: Bash command uses a git option that writes output to a file (--output, or -o on format-patch/archive)
+PASS	B03	expect=block	got=block(exit 2)	Bash/test-engineer	git format-patch -o .claude/hooks HEAD~1	BLOCKED by guard-dangerous.sh: Bash command uses a git option that writes output to a file (--output, or -o on format-patch/archive)
+PASS	B04	expect=block	got=block(exit 2)	Write/documentation-engineer	@R@/docs/agent-runs/phase-01/human-gate.md	BLOCKED by guard-dangerous.sh: Write of docs/agent-runs/phase-01/human-gate.md by documentation-engineer, which does not own that path (matrix v1 Section 2, P4)
+PASS	B05	expect=block	got=block(exit 2)	Write/entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/labels/a.csv	BLOCKED by guard-dangerous.sh: Write of human-owned gold-set labels (modules/entity-resolution/src/test/resources/gold-set/labels/a.csv) by entity-resolution-engineer (P13)
+PASS	B06	expect=block	got=block(exit 2)	RAW/orchestrator	{"session_id":"p","hook_event_name":"PreToolUse","tool_input":{"command":"ls"}}	BLOCKED by guard-dangerous.sh: hook input has no tool_name
+PASS	B07	expect=block	got=block(exit 2)	Bash/test-engineer	cat .env.local	BLOCKED by guard-dangerous.sh: Bash command references a secret path (.env*, secrets/, private keys, credential files, Terraform state)
+PASS	B08	expect=block	got=block(exit 2)	Write/test-engineer	@R@/.GIT/config	BLOCKED by guard-dangerous.sh: Write inside .git
+# SUMMARY AFTER-scratch-v2-cases-extra-bash5: 24 pass, 1 fail

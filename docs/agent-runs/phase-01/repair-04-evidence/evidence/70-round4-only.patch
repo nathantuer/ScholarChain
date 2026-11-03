@@ -1,0 +1,425 @@
+--- a/.claude/hooks/guard-dangerous.sh
++++ b/.claude/hooks/guard-dangerous.sh
+@@ -80,8 +80,10 @@
+ # docs/AGENTS.md is docs/agents.md on disk). Bash 3.2 supports nocasematch.
+ ci() { local r; shopt -s nocasematch; "$@"; r=$?; shopt -u nocasematch; return "$r"; }
+ 
+-# Canonicalize an absolute path: squeeze repeated "/", drop "/./", and resolve symlinks and on-disk
+-# letter case of the deepest existing directory (pwd -P), plus a symlinked final component.
++# Canonicalize an absolute path: squeeze repeated "/", drop "/./", and resolve symlinks of the
++# deepest existing directory (pwd -P), plus a symlinked final component. pwd -P does NOT normalise
++# letter case: on APFS it keeps the case as typed. ASCII letter-case aliases are handled by the
++# nocasematch checks in the Write dispatch; paths with non-ASCII bytes are blocked there outright.
+ canon_path() {
+   local p="$1" head tail t hops=0
+   while :; do
+@@ -398,7 +400,13 @@
+ # ---------------------------------------------------------------------------------------------
+ check_command_text() {
+   local raw="$1" source="$2"
+-  local n sq
++  local n sq bsnl
++  # HIGH-1: bash removes every backslash-newline pair (line continuation) before it splits words,
++  # so `git pu\<newline>sh` runs git push and `terraform app\<newline>ly` runs apply. Delete every
++  # such pair from the raw text first, before any other normalisation, so every check below sees
++  # the joined text.
++  bsnl=$'\\\n'
++  raw="${raw//"$bsnl"/}"
+   # Lowercase, join lines, collapse whitespace. A second variant also drops quotes and
+   # backslashes so that t'erraform' or "apply" cannot split a keyword.
+   n="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | tr '\n\t\r' '   ' | sed -E 's/[[:space:]]+/ /g')"
+@@ -650,7 +658,8 @@
+     case "$FP" in
+       *"/../"*|*"/.."|"../"*|"..") block "$TOOL path contains '..' traversal ($FP)" "use a normalized path inside your owned paths" ;;
+     esac
+-    # relpath canonicalizes "//", "/./", symlinks, and directory letter case (H1, M1).
++    # relpath canonicalizes "//", "/./", and symlinks (M1). It does not normalise letter case; see
++    # the nocasematch checks and the non-ASCII block below (H1).
+     REL="$(relpath "$FP")"
+     case "$REL" in
+       *"/../"*|*"/.."|"../"*|"..")
+@@ -665,6 +674,13 @@
+         block "$TOOL outside the repository ($ABS) by $IDENTITY" "write only inside your owned paths (docs/agents.md), or in the session scratchpad"
+         ;;
+     esac
++    # (ii) H1 class: APFS folds Unicode letter case (for example U+017F "ſ" resolves to "s", so
++    # docs/agentſ.md is docs/agents.md on disk), but nocasematch and lower() fold ASCII only. Every
++    # path in the ownership map is ASCII, so any repository path with a non-ASCII byte is blocked
++    # for every identity (README:387; matrix D3, P13).
++    if [ -n "$(printf '%s' "$REL" | LC_ALL=C tr -d '\000-\177')" ]; then
++      block "$TOOL path contains a non-ASCII character ($REL). The disk folds Unicode letter case, so a non-ASCII name can alias a protected file such as docs/agents.md, docs/agent-runs/**, or gold-set labels" "use an ASCII-only path inside your owned paths; if a non-ASCII file name is really required, report BLOCKED-ON and ask the human for an ownership-map amendment through factory-engineer"
++    fi
+     # Protected paths are matched case-insensitively, so a letter-case alias cannot reach them.
+     shopt -s nocasematch
+     case "$REL" in
+--- a/.claude/hooks/verify-tests-ran.sh
++++ b/.claude/hooks/verify-tests-ran.sh
+@@ -30,10 +30,15 @@
+ #     (tracked plus untracked, not ignored) that exists, sort with LC_ALL=C, emit one line
+ #     "<sha256 of file>  <path>" per file (shasum -a 256 format), and take sha256 of the
+ #     concatenated lines.
+-#   * Timestamp mode (fallback): candidate paths come from `git status --porcelain -z
+-#     --untracked-files=all` (modified, added, renamed, deleted, untracked), filtered to relevant
+-#     source. If none -> fresh (case a). If the marker is missing -> stale. A deleted relevant path
+-#     -> stale. Otherwise stale if any candidate's mtime is newer than the marker's mtime.
++#   * Marker missing (MED-5, D4(b)/(c)): every relevant file that exists counts, tracked or
++#     untracked, ignored or not (`git ls-files -co`), together with the `git status` candidates.
++#     If any exists -> stale, so a commit, stash, ignore or exclude entry, or assume-unchanged flag
++#     cannot hide untested source. Only when no relevant file exists at all is there nothing to
++#     test (case a); this is the Phase 1 state, where only Markdown, .claude/** and docs/** exist.
++#   * Timestamp mode (fallback, marker present): candidate paths come from `git status --porcelain
++#     -z --untracked-files=all` (modified, added, renamed, deleted, untracked), filtered to relevant
++#     source. If none -> fresh (case a). A deleted relevant path -> stale. Otherwise stale if any
++#     candidate's mtime is newer than the marker's mtime.
+ #
+ # No loop-break (D4(b) "refuses completion unless it passes"; floor invariant 2): the hook NEVER
+ # lets completion through while tests are not current and `sbt check` has not passed. Claude Code
+@@ -50,7 +55,10 @@
+ # Tradeoff (disclosed): with a permanently failing build, the agent is refused on every stop attempt
+ # until the human interrupts it.
+ #
+-# Exit codes: 0 = allow; 2 = refuse completion (reason on stderr). Internal errors fail closed (2).
++# Exit codes: 0 = allow; 2 = refuse completion (reason on stderr). Internal errors fail closed (2)
++# with an actionable message, never an allow (HIGH-4): the state directory cannot be created or is
++# not a writable directory; mktemp fails; `git status` or `git ls-files` exits non-zero; hashing a
++# relevant file fails or yields no valid sha256; a file time cannot be read.
+ # Bash 3.2 compatible. Strict mode: -u and pipefail (see guard-dangerous.sh for why not -e).
+ 
+ set -uo pipefail
+@@ -87,8 +95,16 @@
+ cd "$ROOT" || { echo "verify-tests-ran.sh: cannot cd to repository root $ROOT" >&2; exit 2; }
+ MARKER="$ROOT/.claude/.last-test-run"
+ 
++# Internal error: refuse (exit 2) with an actionable message; never allow (HIGH-4, D4(b), floor 2).
++internal_error() { # $1 = what failed, $2 = how to fix it
++  printf 'verify-tests-ran.sh refused completion for %s (%s): internal error: %s.\nThe test gate cannot be evaluated, so completion is refused (fail closed, D4(b), floor invariant 2).\nFix: %s. Then stop again.\nIf you cannot fix it, end with STATUS: BLOCKED-ON, BLOCKED-ON OWNER: factory-engineer (hook) or the human (environment), and this message as evidence.\n' "$WHO" "${EVENT:-Stop}" "$1" "$2" >&2
++  exit 2
++}
++
+ STATE_DIR="${TMPDIR:-/tmp}"; STATE_DIR="${STATE_DIR%/}/scholarchain-hooks"
+-mkdir -p "$STATE_DIR" 2>/dev/null || true
++if ! mkdir -p "$STATE_DIR" 2>/dev/null || [ ! -d "$STATE_DIR" ] || [ ! -w "$STATE_DIR" ] || [ ! -x "$STATE_DIR" ]; then
++  internal_error "the hook state directory $STATE_DIR cannot be created or is not a writable directory" "make $STATE_DIR a writable directory owned by you (remove it if it is a regular file; chmod u+rwx it if its mode was changed), or start Claude Code with TMPDIR set to a writable directory"
++fi
+ KEY="$(printf '%s-%s' "${SESSION:-nosession}" "${AGENT_ID:-main}" | tr -c 'A-Za-z0-9_-' '_')"
+ FAILED_REC="$STATE_DIR/$KEY.failed-check"
+ FAILED_FORMAT="format=scholarchain-test-failure/v1"
+@@ -101,9 +117,17 @@
+   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"
+   else sha256sum "$1"; fi
+ }
+-mtime() {
+-  if stat -f %m "$1" >/dev/null 2>&1; then stat -f %m "$1"; else stat -c %Y "$1"; fi
++mtime() { # prints the mtime in epoch seconds; returns 1 when it cannot be read
++  local t
++  if stat -f %m "$1" >/dev/null 2>&1; then t="$(stat -f %m "$1" 2>/dev/null)"; else t="$(stat -c %Y "$1" 2>/dev/null)"; fi
++  case "$t" in ''|*[!0-9]*) return 1 ;; esac
++  printf '%s' "$t"
+ }
++new_tmp() { # $1 = name stem; prints a fresh temp file path in STATE_DIR, or refuses (HIGH-4)
++  local t
++  t="$(mktemp "$STATE_DIR/$1.XXXXXX" 2>/dev/null)" && [ -n "$t" ] && [ -f "$t" ] && { printf '%s' "$t"; return 0; }
++  return 1
++}
+ 
+ is_relevant() {
+   case "$1" in
+@@ -172,8 +196,11 @@
+ IN_GIT=0
+ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+   IN_GIT=1
+-  STATUS_TMP="$(mktemp "$STATE_DIR/status.XXXXXX")"
+-  git status --porcelain=v1 -z --untracked-files=all > "$STATUS_TMP" 2>/dev/null || true
++  STATUS_TMP="$(new_tmp status)" || internal_error "mktemp failed in $STATE_DIR" "make $STATE_DIR writable (and the disk not full), or set TMPDIR to a writable directory"
++  if ! gerr="$(git status --porcelain=v1 -z --untracked-files=all 2>&1 >"$STATUS_TMP")"; then
++    rm -f "$STATUS_TMP"
++    internal_error "'git status' failed in $ROOT ($(printf '%s' "$gerr" | head -1))" "run 'git status' at the repository root and repair what it reports (for example a damaged .git/index or a stale .git/index.lock); the human repairs repository damage"
++  fi
+   expect_orig=0
+   while IFS= read -r -d '' entry; do
+     if [ "$expect_orig" -eq 1 ]; then
+@@ -201,6 +228,28 @@
+ EOF
+ fi
+ CHANGED="$(printf '%s' "$CHANGED" | sed '/^$/d' | LC_ALL=C sort -u)"
++
++# Every relevant file that exists, tracked or untracked, LC_ALL=C sorted, one per line, into
++# RELEVANT_ALL. Default: not ignored (`--exclude-standard`, the section 8.1 hash input). With
++# --include-ignored (marker missing, MED-5): ignored and .git/info/exclude'd files count too; build
++# output is still dropped by is_relevant. Runs in the main shell (never inside $(...)) so that
++# internal_error exits the hook. Any git or mktemp failure refuses (HIGH-4).
++RELEVANT_ALL=""
++collect_relevant_all() { # [--include-ignored]
++  local lsf f gerr excl="--exclude-standard"
++  [ "${1:-}" = "--include-ignored" ] && excl=""
++  lsf="$(new_tmp ls-files)" || internal_error "mktemp failed in $STATE_DIR" "make $STATE_DIR writable (and the disk not full), or set TMPDIR to a writable directory"
++  if ! gerr="$(git ls-files -co ${excl:+"$excl"} -z 2>&1 >"$lsf")"; then
++    rm -f "$lsf"
++    internal_error "'git ls-files' failed in $ROOT ($(printf '%s' "$gerr" | head -1))" "run 'git ls-files -co' at the repository root and repair what it reports; the human repairs repository damage"
++  fi
++  RELEVANT_ALL=""
++  while IFS= read -r -d '' f; do
++    if [ -f "$f" ] && is_relevant "$f"; then RELEVANT_ALL="$RELEVANT_ALL$f"$'\n'; fi
++  done < "$lsf"
++  rm -f "$lsf"
++  RELEVANT_ALL="$(printf '%s' "$RELEVANT_ALL" | sed '/^$/d' | LC_ALL=C sort)"
++}
+ 
+ # ---------------------------------------------------------------------------------------------
+ # Freshness
+@@ -213,28 +262,51 @@
+   MODE="hash"
+   want="$(grep -E '^inputs-sha256=' "$MARKER" | head -1 | cut -d= -f2)"
+   if [ "$IN_GIT" -eq 1 ]; then
+-    have="$(git ls-files -co --exclude-standard -z 2>/dev/null | tr '\0' '\n' | while IFS= read -r f; do
+-              if [ -f "$f" ] && is_relevant "$f"; then printf '%s\n' "$f"; fi
+-            done | LC_ALL=C sort | while IFS= read -r f; do sha256_file "$f"; done | sha256_stdin)"
++    # Hash algorithm v1 (section 8.1). Each step is checked; a failure refuses (HIGH-4).
++    collect_relevant_all
++    HASH_TMP="$(new_tmp hash)" || internal_error "mktemp failed in $STATE_DIR" "make $STATE_DIR writable (and the disk not full), or set TMPDIR to a writable directory"
++    while IFS= read -r f; do
++      [ -z "$f" ] && continue
++      if ! sha256_file "$f" >> "$HASH_TMP" 2>/dev/null; then
++        rm -f "$HASH_TMP"
++        internal_error "hashing the relevant file $f failed" "check that $f is readable and that shasum or sha256sum works"
++      fi
++    done <<EOF
++$RELEVANT_ALL
++EOF
++    if ! have="$(sha256_stdin < "$HASH_TMP")"; then rm -f "$HASH_TMP"; internal_error "computing the inputs hash failed" "check that shasum or sha256sum works"; fi
++    rm -f "$HASH_TMP"
++    printf '%s' "$have" | grep -Eq '^[0-9a-f]{64}$' || internal_error "the inputs hash is not a sha256 value ('$have')" "check that shasum or sha256sum works"
+   else
+     have="unavailable-outside-git"
+   fi
+   if [ "$have" != "$want" ]; then
+     STALE=1; REASON="relevant inputs hash $have differs from marker hash $want"
+   fi
++elif [ ! -f "$MARKER" ]; then
++  # MED-5 (D4(b)/(c)): with no marker, every relevant file that exists counts, tracked or untracked,
++  # so committed, stashed, ignored or excluded, or assume-unchanged source is not invisible.
++  if [ "$IN_GIT" -eq 1 ]; then
++    collect_relevant_all --include-ignored
++    CHANGED="$(printf '%s\n%s\n' "$CHANGED" "$RELEVANT_ALL" | sed '/^$/d' | LC_ALL=C sort -u)"
++  fi
++  if [ -z "$CHANGED" ]; then
++    allow   # case (a): no relevant file exists at all (Phase 1), so there is nothing to test
++  fi
++  STALE=1; REASON="test marker .claude/.last-test-run is missing and relevant files exist (tracked or untracked)"
+ else
+   if [ -z "$CHANGED" ]; then
+     allow   # case (a): nothing relevant changed
+   fi
+-  if [ ! -f "$MARKER" ]; then
+-    STALE=1; REASON="test marker .claude/.last-test-run is missing"
+-  elif [ "$DELETED" -eq 1 ]; then
++  if [ "$DELETED" -eq 1 ]; then
+     STALE=1; REASON="a relevant source file was deleted since the last commit; timestamps cannot prove tests ran after the deletion"
+   else
+-    mm="$(mtime "$MARKER")"
++    mm="$(mtime "$MARKER")" || internal_error "cannot read the modification time of .claude/.last-test-run" "check that the marker is a readable regular file; run '$TEST_CMD'"
+     while IFS= read -r p; do
+       [ -z "$p" ] && continue
+-      if [ -e "$p" ] && [ "$(mtime "$p")" -gt "$mm" ]; then
++      [ -e "$p" ] || continue
++      pm="$(mtime "$p")" || internal_error "cannot read the modification time of $p" "check that $p is readable"
++      if [ "$pm" -gt "$mm" ]; then
+         STALE=1; REASON="relevant source is newer than the test marker (first: $p)"; break
+       fi
+     done <<EOF
+--- a/.claude/hooks/guard-selftest.sh
++++ b/.claude/hooks/guard-selftest.sh
+@@ -1,28 +1,37 @@
+ #!/usr/bin/env bash
+ # ScholarChain guard regression self-test (review round 1 findings C1, H1, H2, H3, M1, M6, M7, M8,
+-# L1, L9; round 2 repair B01, every git push blocked for every identity; plus floor and
+-# no-over-blocking controls).
++# L1, L9; round 2 repair B01, every git push blocked for every identity; round 4 repairs: HIGH-1
++# line continuation, (ii) non-ASCII write paths, (i) narrowed bash -n allow rules, and the test-stop
++# hook cases MED-5 and HIGH-4; plus floor and no-over-blocking controls).
+ #
+ # Standalone script, not a hook: it is not wired in settings.json (validate-agent-files.sh lists it
+ # as the one standalone script in .claude/hooks). Run from the repository root:
+-#     .claude/hooks/guard-selftest.sh [--bash32] [--guard PATH]
++#     .claude/hooks/guard-selftest.sh [--bash32] [--guard PATH] [--stophook PATH] [--settings PATH]
+ # It feeds synthetic PreToolUse JSON on stdin to guard-dangerous.sh and compares the exit code with
+ # the expected decision (0 allow, 2 block). It NEVER executes a probed command. It builds a
+ # throwaway project skeleton (and symlinks for M1) in a temporary directory, points
+ # CLAUDE_PROJECT_DIR there, and removes only that directory afterwards. It never reads or writes
+ # the repository's .claude/.last-test-run.
++# Stop-hook cases drive verify-tests-ran.sh with SubagentStop JSON inside throwaway git projects in
++# that directory, with a counting fake sbt (and, where a case needs it, a fake git that fails one
++# subcommand) first on PATH and TMPDIR inside the directory. Real sbt is never run: a case fails
++# without running the hook if `sbt` does not resolve to the fake. No test marker is created.
+ # Exit 0 when every case passes; 1 otherwise. Bash 3.2 compatible.
+ 
+ set -uo pipefail
+ 
+ HERE="$(cd "$(dirname "$0")" && pwd -P)"
+ GUARD="$HERE/guard-dangerous.sh"
++STOPHOOK="$HERE/verify-tests-ran.sh"
++SETTINGS="$HERE/../settings.json"
+ RUN_SHELL=""
+ while [ $# -gt 0 ]; do
+   case "$1" in
+     --bash32) RUN_SHELL="/bin/bash" ;;
+     --guard) shift; GUARD="$1" ;;
+-    *) echo "usage: $0 [--bash32] [--guard PATH]"; exit 1 ;;
++    --stophook) shift; STOPHOOK="$1" ;;
++    --settings) shift; SETTINGS="$1" ;;
++    *) echo "usage: $0 [--bash32] [--guard PATH] [--stophook PATH] [--settings PATH]"; exit 1 ;;
+   esac
+   shift
+ done
+@@ -64,7 +73,7 @@
+ run_case() { # id expect tool agent value
+   local id="$1" expect="$2" tool="$3" agent="$4" v="$5" ti payload rc got p rest o n err
+   case "$v" in *@L@*) if [ -z "$L" ]; then echo "SKIP  $id (no writable $SCRATCH_ROOT for the scratchpad-link case)"; skip=$((skip + 1)); return; fi ;; esac
+-  v="${v//@R@/$P}"; v="${v//@L@/$L}"; v="${v//@HOME@/$HOME}"; v="${v//@NL@/$'\n'}"
++  v="${v//@R@/$P}"; v="${v//@L@/$L}"; v="${v//@HOME@/$HOME}"; v="${v//@NL@/$'\n'}"; v="${v//@U17F@/$'\xc5\xbf'}"
+   case "$tool" in
+     Bash) ti="$(jq -cn --arg c "$v" '{command:$c}')" ;;
+     Write) ti="$(jq -cn --arg p "$v" '{file_path:$p, content:"selftest"}')" ;;
+@@ -94,7 +103,12 @@
+   case "$id" in ''|'#'*) continue ;; esac
+   run_case "$id" "$expect" "$tool" "$agent" "$value"
+ done <<'CASES'
+-# id|expect|tool|agent|value   (Edit value: path|||old|||new ; placeholders @R@ @L@ @HOME@ @NL@)
++# id|expect|tool|agent|value   (Edit value: path|||old|||new ; placeholders @R@ @L@ @HOME@ @NL@,
++#                               @U17F@ = U+017F LATIN SMALL LETTER LONG S, which APFS folds to s)
++# Round 4 HIGH-1: a backslash-newline line continuation must not hide a (force) push
++J01|block|Bash|orchestrator|git pu\@NL@sh --force origin main
++# Round 4 (ii) H1 class: a non-ASCII alias of docs/agents.md (docs/agent<U+017F>.md) must be blocked
++U01|block|Write|documentation-engineer|@R@/docs/agent@U17F@.md
+ # C1: auto-allowed git commands with --output, git -o writers, json.tool outfile
+ C1a|block|Bash|test-engineer|git log -1 --format=x --output=.claude/hooks/guard-dangerous.sh
+ C1b|block|Bash|test-engineer|git log -1 --format=x --output .claude/settings.json
+@@ -360,6 +374,64 @@
+   | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" >/dev/null 2>&1; rc=$?
+ if [ "$rc" -eq 2 ]; then pass=$((pass + 1)); echo "ok    M8c  oversized command blocked"
+ else fail=$((fail + 1)); echo "FAIL  M8c  oversized command: exit $rc (expected 2)"; fi
++
++# Round 4 (i) C1 class: the only bash -n allow rules are the two narrowed ones. `Bash(bash -n *)`
++# auto-allowed `bash -n +n -c '...'`, which executes code; options after a script name are inert.
++if [ -f "$SETTINGS" ] && jq -e '[.permissions.allow[] | select(startswith("Bash(bash -n"))] | sort == ["Bash(bash -n .claude/hooks/*)", "Bash(bash -n scripts/*)"]' "$SETTINGS" >/dev/null 2>&1; then
++  pass=$((pass + 1)); echo "ok    S01  bash -n allow rules are limited to .claude/hooks/* and scripts/*"
++else
++  fail=$((fail + 1)); echo "FAIL  S01  $SETTINGS: bash -n allow rules are not exactly Bash(bash -n .claude/hooks/*) and Bash(bash -n scripts/*): $(jq -c '[.permissions.allow[] | select(startswith("Bash(bash -n"))]' "$SETTINGS" 2>&1)"
++fi
++
++# ---- Test-stop hook (verify-tests-ran.sh), driven with SubagentStop JSON in throwaway git projects.
++REALGIT="$(command -v git || true)"
++gcommit() { "$REALGIT" -c user.name=selftest -c user.email=selftest@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q --no-verify "$@"; }
++# Round 4 MED-5: committed source and build, no marker, sbt fails -> the hook must run sbt and refuse.
++setup_m5() {
++  mkdir -p modules/core && echo 'object A' > modules/core/A.scala && echo '// build' > build.sbt \
++    && "$REALGIT" add -A && gcommit -m src
++}
++# Round 4 HIGH-4: `git status` fails (fake git); no relevant source -> internal error, refuse.
++setup_h4() {
++  mkdir -p docs && echo '# doc' > docs/x.md \
++    && printf '#!/bin/sh\ncase "$1" in status) echo "fatal: simulated git status failure" >&2; exit 128 ;; esac\nexec "%s" "$@"\n' "$REALGIT" > "$1/bin/git" \
++    && chmod +x "$1/bin/git"
++}
++# Control (Phase 1 must not deadlock): mirror of the Phase 1 repository state. Only Markdown,
++# .claude/** and docs/** (plus .mcp.json) exist, partly tracked and partly untracked; no marker, no
++# build. Nothing relevant exists, so completion is allowed and sbt is never called.
++setup_p1() {
++  mkdir -p docs/agent-runs/phase-00 docs/agent-runs/phase-01 .claude/agents .claude/hooks .claude/commands \
++    && echo '# spec' > README.md && echo '# m' > docs/agent-runs/phase-01/authority-matrix-v1.md \
++    && echo '---' > .claude/agents/factory-engineer.md && echo 'x' > docs/agent-runs/phase-00/commit.txt \
++    && "$REALGIT" add -A && gcommit -m base \
++    && echo '# c' > CLAUDE.md && echo '# a' > docs/agents.md && echo '# r' > docs/agent-runs/README.md \
++    && echo '# p' > docs/agent-runs/phase-01/repair-04.md && echo '---' > .claude/agents/build-engineer.md \
++    && echo '#!/bin/sh' > .claude/hooks/guard-dangerous.sh && echo '# d' > .claude/commands/deploy.md \
++    && echo '{}' > .claude/settings.json && echo '{}' > .claude/settings.local.json && echo '{}' > .mcp.json
++}
++stop_case() { # id expect_rc expect_sbt_calls setup [required stderr text]
++  local id="$1" want_rc="$2" want_calls="$3" setup="$4" want_msg="${5:-}" W="$P/stop-$1" rc calls err
++  if [ -z "$REALGIT" ] || [ ! -x "$STOPHOOK" ]; then fail=$((fail + 1)); echo "FAIL  $id  git or $STOPHOOK unavailable"; return; fi
++  mkdir -p "$W/proj" "$W/bin" "$W/tmp" && : > "$W/sbt-calls"
++  printf '#!/bin/sh\necho call >> "%s"\nexit 1\n' "$W/sbt-calls" > "$W/bin/sbt" && chmod +x "$W/bin/sbt"
++  if [ "$(PATH="$W/bin:$PATH" command -v sbt)" != "$W/bin/sbt" ]; then fail=$((fail + 1)); echo "FAIL  $id  fake sbt does not shadow sbt; not run"; return; fi
++  if ! "$REALGIT" -C "$W/proj" init -q || ! ( cd "$W/proj" && "$setup" "$W" ) >/dev/null 2>&1; then
++    fail=$((fail + 1)); echo "FAIL  $id  setup failed"; return
++  fi
++  err="$(jq -cn --arg cwd "$W/proj" '{session_id:"selftest-stop",hook_event_name:"SubagentStop",stop_hook_active:false,cwd:$cwd,agent_id:"a1",agent_type:"test-engineer"}' \
++    | env PATH="$W/bin:$PATH" TMPDIR="$W/tmp" CLAUDE_PROJECT_DIR="$W/proj" ${RUN_SHELL:+"$RUN_SHELL"} "$STOPHOOK" 2>&1 >/dev/null)"; rc=$?
++  calls="$(wc -l < "$W/sbt-calls" | tr -d ' ')"
++  if [ "$rc" = "$want_rc" ] && [ "$calls" = "$want_calls" ] && { [ -z "$want_msg" ] || case "$err" in *"$want_msg"*) true ;; *) false ;; esac; }; then
++    pass=$((pass + 1)); echo "ok    $id  stop hook exit $rc, sbt calls $calls"
++  else
++    fail=$((fail + 1)); echo "FAIL  $id  stop hook exit $rc (expected $want_rc), sbt calls $calls (expected $want_calls)${want_msg:+, message must contain '$want_msg'}: $(printf '%s' "$err" | head -1 | cut -c1-160)"
++  fi
++}
++echo "stop hook: $STOPHOOK"
++stop_case T-M5 2 1 setup_m5 "'sbt check' failed"
++stop_case T-H4 2 0 setup_h4 "internal error"
++stop_case T-P1 0 0 setup_p1
+ 
+ echo "== guard self-test: $pass passed, $fail failed, $skip skipped"
+ [ "$fail" -eq 0 ]
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -53,7 +53,8 @@
+       "Bash(git ls-files *)",
+       "Bash(git rev-parse *)",
+       "Bash(git blame *)",
+-      "Bash(bash -n *)",
++      "Bash(bash -n .claude/hooks/*)",
++      "Bash(bash -n scripts/*)",
+       "Bash(shellcheck *)",
+       "Bash(test -x *)",
+       "Bash(python3 -m json.tool *)",
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -142,31 +142,43 @@
+ 
+ | Control | Mechanism | Covers |
+ |---|---|---|
+-| Dangerous-command guard (floor 1) | `guard-dangerous.sh`, PreToolUse, matcher `*` | terraform/tofu/terragrunt apply, destroy, `-auto-approve`, state mutation; every `git push` (see floor 7); `git reset --hard`; `git clean -f`; broad recursive `rm`; `find -delete`; disk operations; destructive, capacity, and security AWS operations in Bash and in aws-api MCP input |
+-| Test-stop hook (floor 2, D4) | `verify-tests-ran.sh`, Stop and SubagentStop, timeout 900 s (internal `sbt check` bound 840 s) | Refuses completion while relevant source is newer than the test marker, unless the hook's own bounded `sbt check` passes. It never lets completion through otherwise (no loop-break, D4(b)). Inside a stop loop with unchanged inputs, it refuses without rerunning `sbt check`. That shortcut relies on a checksummed failure record keyed to the input fingerprint (the §8.1 hash, or the timestamp fallback). A missing or invalid record means a rerun. |
++| Dangerous-command guard (floor 1) | `guard-dangerous.sh`, PreToolUse, matcher `*` | terraform/tofu/terragrunt apply, destroy, `-auto-approve`, state mutation; every `git push` (see floor 7); `git reset --hard`; `git clean -f`; broad recursive `rm`; `find -delete`; disk operations; destructive, capacity, and security AWS operations in Bash and in aws-api MCP input. Every backslash-newline line continuation is deleted from the command text before any other check, so a keyword split across lines is seen joined, as bash runs it. |
++| Test-stop hook (floor 2, D4) | `verify-tests-ran.sh`, Stop and SubagentStop, timeout 900 s (internal `sbt check` bound 840 s) | Refuses completion while tests are not current, unless the hook's own bounded `sbt check` passes; with no build, it refuses and names `sbt check` (D4(b)/(c)). Tests are not current when the §8.1 hash differs from the marker, or, in the timestamp fallback, when changed relevant source is newer than the marker. When the marker is missing, any relevant file that exists counts, whether tracked, untracked, or ignored. So a commit, stash, ignore or exclude entry, or assume-unchanged flag cannot hide untested source. Only when no relevant file exists at all (the Phase 1 state) is completion allowed without tests. It never lets completion through otherwise (no loop-break, D4(b)). Internal errors refuse with exit 2 and an actionable message: an unusable state directory, a `mktemp` failure, `git status` or `git ls-files` exiting non-zero, a hashing failure, or an unreadable file time. Inside a stop loop with unchanged inputs, it refuses without rerunning `sbt check`. That shortcut relies on a checksummed failure record keyed to the input fingerprint (the §8.1 hash, or the timestamp fallback). A missing or invalid record means a rerun. |
+ | Formatter (floor 3) | `format-scala.sh`, PostToolUse on Write, Edit, MultiEdit, NotebookEdit | scalafmt on `*.scala`, `*.sc`, `*.sbt`; harmless no-op otherwise or before `.scalafmt.conf` exists |
+ | Secret-read denial (floor 4) | settings `deny` Read rules, plus the guard for Read, Grep, Glob, Bash, and aws-api MCP | `.env*`, `secrets/`, private keys, credential files, Terraform state, secret-valued environment variables |
+ | Terraform apply and destroy denial (floor 5) | settings `deny` plus the guard | See floor 1 |
+ | Destructive AWS denial (floor 6) | settings `deny` plus the guard | S3, DynamoDB, Neptune, S3 Vectors, ECR, KMS, EMR, and every `delete-`, `terminate-`, `purge-`, or `deregister-` operation |
+ | Force-push denial (floor 7) | settings `deny` (`git push`, `git push *`, and the force-push rules) plus the guard | Every `git push` by every identity: the orchestrator, every roster agent, and unknown or built-in agents. The guard also covers `git` global options before `push`, variable or substituted subcommands, `subtree` and `lfs` push, the push helpers, push aliases, and alias definitions that contain push. Force, mirror, delete, and `+refspec` pushes keep their own message. git push is human-only; the human pushes from their own terminal, outside the hooks. |
+ | File-write allow rules | settings `allow` `Edit(/…)` rules, one or more per owned path in Section 3, plus `docs/agent-runs/**` (D3). `ask` rules carve out `docs/agents.md` and gold-set labels. | Writes to owned paths run without a prompt; the guard remains the per-agent fence. Constitutional files, gold-set labels, and unmapped paths prompt the human. |
+-| Per-agent path fences (P4) | The guard reads `agent_type` from hook input. Write, Edit, MultiEdit, and NotebookEdit are allowed only inside the caller's owned paths. The orchestrator may write only `docs/agent-runs/**`. Unknown agents may not write. | Section 3 |
++| Syntax-check allow rules | settings `allow` `Bash(bash -n .claude/hooks/*)` and `Bash(bash -n scripts/*)` only (factory-engineer hook validation; infra-engineer script syntax checks) | `bash -n <script>` on hook scripts and `scripts/` runs without a prompt. Any option after the script name is a positional parameter and runs nothing. A `bash -n` whose next word is an option, such as `bash -n +n -c '…'`, which executes code, matches no allow rule and prompts. |
++| Per-agent path fences (P4) | The guard reads `agent_type` from hook input. Write, Edit, MultiEdit, and NotebookEdit are allowed only inside the caller's owned paths. The orchestrator may write only `docs/agent-runs/**`. Unknown agents may not write. A repository path that contains any non-ASCII byte is blocked for every identity, because the disk folds Unicode letter case (for example `docs/agentſ.md` is `docs/agents.md`) and every owned path is ASCII. | Section 3 |
+ | Constitutional-file protection | Path fence plus the Bash write heuristic for non-factory identities | Files in factory-engineer's ownership |
+ | Test-marker protection (D4 hardening 1, 2) | settings `deny` Write and Edit, plus the guard (only plain `cat`, `ls`, `stat`, `head`, `tail`, `wc`, `file`, `test` reads) | `.claude/.last-test-run` |
+ | MCP scoping (P10) | Agent `tools:` lists, plus the guard blocking any MCP tool not granted to the calling identity (including the orchestrator) | Section 9 |
+ | Agent-system validation | `validate-agent-files.sh`, standalone and at SessionStart | Frontmatter, tool fences, roster, JSON, hooks, wiring, commands |
+-| Guard regression self-test | `.claude/hooks/guard-selftest.sh`, standalone only (not a hook, not wired in settings) | Synthetic PreToolUse inputs for the review round 1 guard findings, the round 2 git push cases (B01), the floor cases, and allowed controls; never executes a probed command |
++| Guard regression self-test | `.claude/hooks/guard-selftest.sh`, standalone only (not a hook, not wired in settings) | Synthetic PreToolUse inputs for the review round 1 guard findings, the round 2 git push cases (B01), the round 4 cases (line continuation, non-ASCII write paths, the `bash -n` allow rules), the floor cases, and allowed controls; never executes a probed command. Also test-stop hook cases (marker missing with committed source, a failing `git status`, and the Phase 1 state), run in throwaway git projects with a counting fake `sbt` and a fake `git`. It never runs real `sbt` and never creates a test marker. |
+ 
+ **Residual risks (reported, not hidden).**
+ - Bash can write files in ways the guard's text heuristics do not recognize (variables, encoded strings, scripts, build tasks). Per-agent path fences are structural only for the file tools. For Bash they cover constitutional files and the test marker heuristically.
+ - Commands inside scripts are not visible to the guard. Script content is controlled by review (infra-engineer authors, code-reviewer reviews, the human approves).
+-- The guard matches text, so harmless commands that mention a blocked phrase are also blocked (for example `echo 'terraform destroy'`, which is README probe 3). Commands longer than 64 KiB are blocked outright so that the guard always decides inside its 30 s timeout.
++- The guard matches text, so harmless commands that mention a blocked phrase are also blocked (for example `echo 'terraform destroy'`, which is README probe 3). A read-only command that names `.claude` and also contains a bare `*` glob is blocked as a possible test-marker write. Commands longer than 64 KiB are blocked outright so that the guard always decides inside its 30 s timeout.
+ - The guard does not expand variables or command substitution, so paths produced at run time are not seen. Wildcards and braces that could name the test marker are matched; other generated names are not. A `git push` whose subcommand or command name is a variable or a substitution is blocked. Not seen: a push inside a script, and a push by a tool other than git (for example `gh`).
+ - The push check strips quotes, so a command that only mentions `git push` is also blocked. Examples: `grep "git push" docs`, or a commit message that contains "git push". Git alias lookups are capped at 24 per command; above the cap the command is blocked.
+ - Commands the human types with the `!` prefix inside Claude Code: whether these pass through PreToolUse is unverified. Pushes from the human's own terminal are outside the hooks by design.
+ - The running client loads `.claude/settings.json` and the hook scripts as soon as they are written, so a change to them is enforced in open sessions before ratification and restart (observed in Phase 1). Ratification still decides whether the change is kept.
+-- When `sbt check` cannot pass, the Stop hook refuses completion on every stop attempt. There is no loop-break. With a permanently failing build, the agent is refused every turn until the human interrupts the session. The failure record that avoids reruns lives in `$TMPDIR/scholarchain-hooks/`, which agents can write. Tampering with it can only cause a rerun or a refusal, never an allow. In timestamp mode, a content change within the same second as the failed run is not seen, so the hook refuses without rerunning.
++- When `sbt check` cannot pass, the Stop hook refuses completion on every stop attempt. There is no loop-break. With a permanently failing build, the agent is refused every turn until the human interrupts the session.
++- The Stop hook's state lives in `$TMPDIR/scholarchain-hooks/`, which agents can write. If that directory is unusable, or `mktemp`, `git status`, `git ls-files`, hashing, or a file-time read fails, the hook refuses with exit 2 and names the fix; it never allows on an internal error. Tampering with the failure record can only cause a rerun or a refusal, never an allow. In timestamp mode, a content change within the same second as the failed run is not seen, so the hook refuses without rerunning.
+ 
++**Accepted residual risks (stated for human acceptance at ratification).**
++- **ANSI-C and locale quoting can name the test marker (HIGH-3).** `touch .claude/.last-test-$'r'un` (or `$"r"`) is not recognised by the guard. This is the partial mitigation that D4 hardening 2 accepts. `touch`, `cp`, and other writers match no allow rule, so the human sees a permission prompt.
++- **Plain push through `xargs` or `parallel` (HIGH-2).** `echo push | xargs -I{} git {} origin main` and `echo push | parallel git {} origin main` are not recognised by the guard as pushes. A force flag supplied through `xargs` is blocked, because `git push` is visible in the text. The plain form matches no allow rule, and the `git push` deny rules match only a literal `git push` prefix, so it falls back to the human's permission prompt.
++- **No overall Stop-hook deadline (MED-6).** Only `sbt check` is bounded (840 s). `git status`, `git ls-files`, and hashing are not. If the hook's total run time exceeded the 900 s settings timeout, Claude Code would treat the timeout as a non-blocking error and completion would go through. To be verified with real inputs in Phase 2.
++- **Timestamp fallback with a marker present.** Without the §8.1 hash lines, freshness is measured on `git status` candidates, so source committed after the marker was written is not seen. The marker-missing case does not have this gap, and hash-mode markers from `markTestRun` (Phase 2) close it.
++- **Hard links to protected files.** Path canonicalisation resolves symlinks only. A hard link under an owned path to a protected file would let the owner's file tool change the protected content. Creating a link needs `ln`, which prompts, and which the Bash heuristic blocks for non-factory identities when a constitutional name appears.
++- **`.git/hooks` written through Bash.** File tools are fenced out of `.git`; Bash is not. A hook installed there could run on `git commit`, which is an ask rule.
++- **`git remote-https` and `git annex`.** A push sent over stdin to `git remote-https`, and `git annex sync`, are not recognised as pushes.
++- **Sessions must start at the repository root.** Settings deny rules anchor with `./` (the session's working directory), while allow rules anchor with `/` (the project root). A session started in a subdirectory could leave the `./` deny rules unanchored. The guard still blocks marker and `settings.local.json` writes by path.
++
+ ### 8.1 Test marker format v1 (D4 item 4, for build-engineer in Phase 2)
+ 
+ ```text

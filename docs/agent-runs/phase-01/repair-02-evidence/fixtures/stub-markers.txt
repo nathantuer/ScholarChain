@@ -1,0 +1,12 @@
+Stub test markers used only inside the scratchpad fixture repos (written with the Write tool).
+The real repository marker was never created, read for writing, or modified.
+
+m3/RH/.claude/ marker (hash mode, deliberately stale):
+format=scholarchain-test-marker/v1
+timestamp=2026-11-01T00:00:00Z
+inputs-sha256=0000000000000000000000000000000000000000000000000000000000000000
+
+m3/RH2/.claude/ marker (hash mode, equals the fixture's section 8.1 inputs hash printed by m3-setup.sh):
+format=scholarchain-test-marker/v1
+timestamp=2026-11-01T00:00:00Z
+inputs-sha256=cad3b41fe014f784f9830ec058e1e1d194b323a58954a5024abec093eda36a14

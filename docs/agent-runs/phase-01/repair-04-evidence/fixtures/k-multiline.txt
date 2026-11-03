@@ -1,0 +1,3 @@
+git status --short && \
+  git log --oneline -3 && \
+  ls -la docs

@@ -1,0 +1,9 @@
+# guard=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/guard-orig.sh
+# project=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo
+# cases=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/fixtures/cases-k45.tsv
+# label=original-guard
+# guard sha256=734bab6820db7f8c4e1a600f0f5bbd9c87e87c12583ba7fb402d00c7a91a801c
+# guard shell=shebang (env bash)
+PASS	K45	expect=block	got=block(exit 2)	Bash/factory-engineer	jq -r '.hooks | to_entries[] | {e: .key}' .claude/settings.json	BLOCKED by guard-dangerous.sh: Bash command references a secret path (.env*, secrets/, private keys, credential files, Terraform state)
+PASS	K45b	expect=allow	got=allow(exit 0)	Bash/factory-engineer	jq -r '.hooks | to_entries[] | {e: .value}' .claude/settings.json	
+# SUMMARY original-guard: 2 pass, 0 fail

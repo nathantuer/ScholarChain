@@ -1,0 +1,5 @@
+b54c7329fe9e949fb2e4711c58c30e5dfdcefca623fa02523339adf6683c7193  .claude/hooks/format-scala.sh
+734bab6820db7f8c4e1a600f0f5bbd9c87e87c12583ba7fb402d00c7a91a801c  .claude/hooks/guard-dangerous.sh
+0aa4d6bd7e48999f71ae7e8d04d8d4775b3afe126a0e22c477a0bd893866a5a0  .claude/hooks/validate-agent-files.sh
+8410a401138e9d5ae2920c52f835050f2e238dbd111e0899e221161369cd3e83  .claude/hooks/verify-tests-ran.sh
+cbbd04fa8f57b30a75bd2e38934f0bef91f06a251a586973a2a81bd37b913177  .claude/settings.json

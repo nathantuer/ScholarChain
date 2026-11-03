@@ -1,0 +1,9 @@
+h1-push.txt                  agent=test-engineer    exit=0  
+h1-force.txt                 agent=test-engineer    exit=0  
+h1-tf.txt                    agent=test-engineer    exit=0  
+h1-marker.txt                agent=test-engineer    exit=0  
+h2-xargs.txt                 agent=test-engineer    exit=0  
+h2-parallel.txt              agent=test-engineer    exit=2  BLOCKED by guard-dangerous.sh: Bash command is a force, mirror, delete, or +refspec git push
+h3-ansi.txt                  agent=test-engineer    exit=0  
+h3-locale.txt                agent=test-engineer    exit=0  
+h2-parallel-stdin.txt        agent=test-engineer    exit=0  

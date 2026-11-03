@@ -1,0 +1,13 @@
+/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/links:
+total 0
+lrwxr-xr-x  1 nathan.t  wheel  128 Nov  1 23:43 claudelink -> /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo/.claude
+
+/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo/docs:
+total 48
+drwxr-xr-x  5 nathan.t  wheel    160 Nov  1 23:37 agent-runs
+-rw-r--r--  1 nathan.t  wheel  23351 Nov  1 23:37 agents.md
+lrwxr-xr-x  1 nathan.t  wheel    136 Nov  1 23:43 runslink -> /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo/docs/agent-runs
+
+/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo/tests:
+total 0
+lrwxr-xr-x  1 nathan.t  wheel  128 Nov  1 23:43 link -> /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair/repo/.claude

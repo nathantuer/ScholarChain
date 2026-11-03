@@ -1,0 +1,3 @@
+unknown-subcommand segments: 60006 chars, exit 2, 1s
+builtin-subcommand segments: 60000 chars, exit 0, 3s
+single long segment with variables: 60007 chars, exit 2, 0s

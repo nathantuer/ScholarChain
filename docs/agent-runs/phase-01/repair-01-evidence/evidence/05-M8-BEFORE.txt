@@ -1,0 +1,4 @@
+m8-long-rm: exit=2 elapsed=112s stderr=BLOCKED by guard-dangerous.sh: Bash command is a recursive rm on a broad, wildcard, variable, or top-level path
+m8-long-benign-rm: exit=0 elapsed=240s stderr=
+m8-empty-command: exit=0 elapsed=0s stderr=
+m8-missing-tool-name: exit=0 elapsed=0s stderr=

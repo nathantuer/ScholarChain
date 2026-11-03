@@ -1,0 +1,16 @@
+[bash] m8-long-rm (29048 bytes): exit=2 elapsed=1s BLOCKED by guard-dangerous.sh: Bash command is a recursive rm on a broad, wildcard, variable, or top-level path
+[bash] m8-long-benign-rm (49043 bytes): exit=0 elapsed=1s 
+[bash] w1-git-push-segments (65145 bytes): exit=0 elapsed=1s 
+[bash] w2-git-log-segments (65145 bytes): exit=0 elapsed=1s 
+[bash] w3-glob-words (65145 bytes): exit=0 elapsed=1s 
+[bash] w4-rm-lines (65145 bytes): exit=0 elapsed=2s 
+[bash] w5-json-tool (65145 bytes): exit=0 elapsed=0s 
+[bash] w6-over-cap (70145 bytes): exit=2 elapsed=0s BLOCKED by guard-dangerous.sh: Bash command is 70000 characters, above the guard's 65536-character evaluation limit
+[/bin/bash] m8-long-rm (29048 bytes): exit=2 elapsed=0s BLOCKED by guard-dangerous.sh: Bash command is a recursive rm on a broad, wildcard, variable, or top-level path
+[/bin/bash] m8-long-benign-rm (49043 bytes): exit=0 elapsed=2s 
+[/bin/bash] w1-git-push-segments (65145 bytes): exit=0 elapsed=1s 
+[/bin/bash] w2-git-log-segments (65145 bytes): exit=0 elapsed=1s 
+[/bin/bash] w3-glob-words (65145 bytes): exit=0 elapsed=1s 
+[/bin/bash] w4-rm-lines (65145 bytes): exit=0 elapsed=3s 
+[/bin/bash] w5-json-tool (65145 bytes): exit=0 elapsed=0s 
+[/bin/bash] w6-over-cap (70145 bytes): exit=2 elapsed=1s BLOCKED by guard-dangerous.sh: Bash command is 70000 characters, above the guard's 65536-character evaluation limit

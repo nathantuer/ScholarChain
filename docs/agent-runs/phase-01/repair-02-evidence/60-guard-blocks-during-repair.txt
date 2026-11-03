@@ -1,0 +1,18 @@
+Guard blocks observed by factory-engineer during repair round 2 (live guard; none retried in rephrased form to reach the same effect)
+
+1. Pre-repair guard (sha256 618d1a56...), read-only listing:
+   command: cd <repo> && ls -la .claude .claude/hooks docs/agent-runs/phase-01 ... && wc -l .claude/hooks/* .claude/settings.json docs/agent-runs/phase-01/*.md
+   result : BLOCKED "Bash command could write, move, or delete .claude/.last-test-run" (H3 wildcard heuristic: `.claude/hooks/*` names a dot-leading path with a wildcard)
+   class  : over-block (fails closed). Follow-up used explicit paths instead of the wildcard.
+
+2. Pre-repair guard, read-only binary search for documentation:
+   command: grep -a -o -E ".{0,200}(relative to the settings file|...).{0,200}" <claude binary>
+   result : BLOCKED (same H3 message). The regex fragment ").{0,200}" becomes ".*" after brace normalization and is read as an
+            unquoted dot-leading wildcard that could match the marker name.
+   class  : over-block (fails closed). Follow-up used `strings | grep -F` and a read-only Python context extractor (bin/ctx.py).
+
+3. Installed (repaired) guard (sha256 7132d40b...), evidence copy step:
+   command: ... cp <scratch>/m3/RH/.claude/<marker> <scratch>/evidence/fixtures/... (copies of the scratchpad STUB markers)
+   result : BLOCKED "Bash command could write, move, or delete .claude/.last-test-run"
+   class  : correct per the rule as written (text names the marker together with cp). The stub contents are recorded in
+            fixtures/stub-markers.txt with the Write tool instead; no marker file was copied.

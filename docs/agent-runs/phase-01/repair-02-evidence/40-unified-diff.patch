@@ -1,0 +1,550 @@
+--- a/.claude/hooks/verify-tests-ran.sh
++++ b/.claude/hooks/verify-tests-ran.sh
+@@ -35,13 +35,21 @@
+ #     source. If none -> fresh (case a). If the marker is missing -> stale. A deleted relevant path
+ #     -> stale. Otherwise stale if any candidate's mtime is newer than the marker's mtime.
+ #
+-# Loop safety: Claude Code sets stop_hook_active=true when the model is already continuing because
+-# of a stop hook. The hook re-evaluates every time (an agent that ran the tests is let through).
+-# `sbt check` is not re-run when the changed inputs are identical to the last failed run. After 3
+-# consecutive refusals in one stop loop the hook stops refusing to prevent an infinite loop, and
+-# emits a systemMessage telling the user that the test gate was NOT satisfied and that the result
+-# must be treated as FAILED. This loop-break is reported in the Phase 1 diff for ratification.
++# No loop-break (D4(b) "refuses completion unless it passes"; floor invariant 2): the hook NEVER
++# lets completion through while tests are not current and `sbt check` has not passed. Claude Code
++# sets stop_hook_active=true when the model is already continuing because of a stop hook; the hook
++# still re-evaluates every time (an agent that ran the tests and refreshed the marker is let through).
+ #
++# Avoiding repeated test runs: after a failed or timed-out `sbt check`, the hook writes a failure
++# record keyed to the input fingerprint (the section 8.1 inputs hash in hash mode; otherwise the
++# timestamp-mode fingerprint of changed paths and their mtimes). When stop_hook_active is true and
++# the current fingerprint equals a VALID failure record, the hook refuses at once without re-running
++# `sbt check`. Fail closed: a missing, unreadable, malformed, or checksum-mismatched record is
++# ignored, so `sbt check` runs again (bounded) and completion is refused unless it passes. A record
++# can only ever cause a refusal, never an allow.
++# Tradeoff (disclosed): with a permanently failing build, the agent is refused on every stop attempt
++# until the human interrupts it.
++#
+ # Exit codes: 0 = allow; 2 = refuse completion (reason on stderr). Internal errors fail closed (2).
+ # Bash 3.2 compatible. Strict mode: -u and pipefail (see guard-dangerous.sh for why not -e).
+ 
+@@ -51,7 +59,6 @@
+ 
+ TEST_CMD="sbt check"
+ SBT_TIMEOUT=840
+-MAX_REFUSALS=3
+ 
+ INPUT="$(cat)"
+ if ! command -v jq >/dev/null 2>&1; then
+@@ -83,8 +90,8 @@
+ STATE_DIR="${TMPDIR:-/tmp}"; STATE_DIR="${STATE_DIR%/}/scholarchain-hooks"
+ mkdir -p "$STATE_DIR" 2>/dev/null || true
+ KEY="$(printf '%s-%s' "${SESSION:-nosession}" "${AGENT_ID:-main}" | tr -c 'A-Za-z0-9_-' '_')"
+-COUNT_FILE="$STATE_DIR/$KEY.refusals"
+-FAILED_FP_FILE="$STATE_DIR/$KEY.failed-fingerprint"
++FAILED_REC="$STATE_DIR/$KEY.failed-check"
++FAILED_FORMAT="format=scholarchain-test-failure/v1"
+ 
+ sha256_stdin() {
+   if command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'
+@@ -110,32 +117,53 @@
+   return 1
+ }
+ 
+-refusals() { cat "$COUNT_FILE" 2>/dev/null || echo 0; }
+-
+ allow() {
+-  rm -f "$COUNT_FILE" "$FAILED_FP_FILE" 2>/dev/null || true
++  rm -f "$FAILED_REC" 2>/dev/null || true
+   exit 0
+ }
+ 
++# Every refusal exits 2. There is no refusal counter and no pass-through (M3, D4(b)).
+ refuse() { # $1 = message
+-  local n
+-  n="$(refusals)"; n=$((n + 1))
+-  if [ "$STOP_ACTIVE" = "true" ] && [ "$n" -gt "$MAX_REFUSALS" ]; then
+-    rm -f "$COUNT_FILE" 2>/dev/null || true
+-    jq -cn --arg m "TEST GATE NOT SATISFIED ($WHO, $EVENT): completion was allowed only to break a stop-hook loop after $MAX_REFUSALS refusals. Treat this result as STATUS: FAILED. Reason: $1" '{systemMessage: $m}'
+-    exit 0
+-  fi
+-  printf '%s' "$n" > "$COUNT_FILE" 2>/dev/null || true
+-  printf 'verify-tests-ran.sh refused completion for %s (%s), refusal %s of %s:\n%s\n' "$WHO" "${EVENT:-Stop}" "$n" "$MAX_REFUSALS" "$1" >&2
+-  printf 'If you cannot make the tests pass, end with STATUS: FAILED or STATUS: BLOCKED-ON and the evidence; never report COMPLETE.\n' >&2
++  printf 'verify-tests-ran.sh refused completion for %s (%s):\n%s\n' "$WHO" "${EVENT:-Stop}" "$1" >&2
++  printf "Completion stays refused until '%s' passes or the tests are current; this hook never lets completion through otherwise. If you cannot make the tests pass, end with STATUS: FAILED or STATUS: BLOCKED-ON and the evidence (never COMPLETE); the human must then interrupt the session.\n" "$TEST_CMD" >&2
+   exit 2
+ }
+ 
+-# A fresh stop attempt (not inside a stop loop) resets the refusal counter.
+-if [ "$STOP_ACTIVE" != "true" ]; then
+-  rm -f "$COUNT_FILE" 2>/dev/null || true
+-fi
++# Failure record (avoids re-running a failed `sbt check` for unchanged inputs inside a stop loop).
++# Format, one field per line, the last line a sha256 over the first five lines:
++#   format=scholarchain-test-failure/v1 / fingerprint=<fp> / key=<session-agent key> /
++#   result=failed|timed-out / recorded-at=<ISO-8601 UTC> / checksum=<sha256>
++# The checksum detects truncation, corruption, and hand edits; it is not a secret-keyed MAC. That is
++# acceptable because a record can only shorten the path to a refusal: it never allows completion.
++write_failure_record() { # $1 fingerprint, $2 result
++  local body tmp
++  body="$(printf '%s\nfingerprint=%s\nkey=%s\nresult=%s\nrecorded-at=%s' "$FAILED_FORMAT" "$1" "$KEY" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
++  tmp="$(mktemp "$STATE_DIR/$KEY.failed-check.XXXXXX" 2>/dev/null)" || return 0
++  if { printf '%s\n' "$body"; printf 'checksum=%s\n' "$(printf '%s\n' "$body" | sha256_stdin)"; } > "$tmp" 2>/dev/null; then
++    mv -f "$tmp" "$FAILED_REC" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
++  else
++    rm -f "$tmp" 2>/dev/null || true
++  fi
++  return 0
++}
+ 
++# Returns 0 only for an intact record of exactly fingerprint $1 under this session-agent key.
++# Anything else (missing, symlink, unreadable, wrong line count or field, bad checksum) returns 1,
++# which makes the caller run `sbt check` again (fail closed).
++valid_failure_record_for() { # $1 fingerprint
++  local content body sum
++  [ -f "$FAILED_REC" ] && [ ! -L "$FAILED_REC" ] && [ -r "$FAILED_REC" ] || return 1
++  content="$(cat "$FAILED_REC" 2>/dev/null)" || return 1
++  [ "$(printf '%s\n' "$content" | wc -l | tr -d ' ')" = "6" ] || return 1
++  body="$(printf '%s\n' "$content" | sed -n '1,5p')"
++  sum="$(printf '%s\n' "$content" | sed -n '6p')"
++  [ "$(printf '%s\n' "$body" | sed -n '1p')" = "$FAILED_FORMAT" ] || return 1
++  [ "$(printf '%s\n' "$body" | sed -n '2p')" = "fingerprint=$1" ] || return 1
++  [ "$(printf '%s\n' "$body" | sed -n '3p')" = "key=$KEY" ] || return 1
++  case "$(printf '%s\n' "$body" | sed -n '4p')" in result=failed|result=timed-out) ;; *) return 1 ;; esac
++  [ "$sum" = "checksum=$(printf '%s\n' "$body" | sha256_stdin)" ]
++}
++
+ # ---------------------------------------------------------------------------------------------
+ # Collect candidate changed paths
+ # ---------------------------------------------------------------------------------------------
+@@ -180,6 +208,7 @@
+ MODE="timestamp"
+ STALE=0
+ REASON=""
++have=""
+ if [ -f "$MARKER" ] && grep -q '^format=scholarchain-test-marker/v1$' "$MARKER" 2>/dev/null && grep -Eq '^inputs-sha256=[0-9a-f]{64}$' "$MARKER" 2>/dev/null; then
+   MODE="hash"
+   want="$(grep -E '^inputs-sha256=' "$MARKER" | head -1 | cut -d= -f2)"
+@@ -240,10 +269,16 @@
+   refuse "Tests are not current ($REASON) and sbt is not installed, so '$TEST_CMD' cannot run. Human: install sbt."
+ fi
+ 
+-FP="$( { printf '%s\n' "$MODE" "$CHANGED"; printf '%s\n' "$CHANGED" | while IFS= read -r p; do [ -n "$p" ] && [ -e "$p" ] && printf '%s %s\n' "$p" "$(mtime "$p")"; done; } | sha256_stdin)"
+-if [ "$STOP_ACTIVE" = "true" ] && [ -f "$FAILED_FP_FILE" ] && [ "$(cat "$FAILED_FP_FILE")" = "$FP" ]; then
+-  refuse "'$TEST_CMD' already failed for exactly these inputs; it was not re-run. Fix the failure (owner of the failing module), run '$TEST_CMD', then stop."
++# Input fingerprint for the failure record: the section 8.1 inputs hash when hash mode computed it,
++# otherwise the timestamp-mode fingerprint (mode, changed relevant paths, and their mtimes).
++if [ "$MODE" = "hash" ] && printf '%s' "$have" | grep -Eq '^[0-9a-f]{64}$'; then
++  FP="inputs-sha256:$have"
++else
++  FP="timestamp:$( { printf '%s\n' "$MODE" "$CHANGED"; printf '%s\n' "$CHANGED" | while IFS= read -r p; do [ -n "$p" ] && [ -e "$p" ] && printf '%s %s\n' "$p" "$(mtime "$p")"; done; } | sha256_stdin)"
+ fi
++if [ "$STOP_ACTIVE" = "true" ] && valid_failure_record_for "$FP"; then
++  refuse "'$TEST_CMD' already failed for exactly these inputs ($FP); it was not re-run. Fix the failure (owner of the failing module), run '$TEST_CMD', then stop."
++fi
+ 
+ LOG="$STATE_DIR/$KEY.sbt-check.log"
+ TIMED_OUT_FLAG="$STATE_DIR/$KEY.timed-out"
+@@ -270,11 +305,11 @@
+ 
+ if [ -f "$TIMED_OUT_FLAG" ]; then
+   rm -f "$TIMED_OUT_FLAG"
+-  printf '%s' "$FP" > "$FAILED_FP_FILE"
++  write_failure_record "$FP" timed-out
+   refuse "'$TEST_CMD' exceeded the ${SBT_TIMEOUT}s bound and was stopped. Log: $LOG"
+ fi
+ if [ "$SBT_RC" -ne 0 ]; then
+-  printf '%s' "$FP" > "$FAILED_FP_FILE"
++  write_failure_record "$FP" failed
+   refuse "'$TEST_CMD' failed (exit $SBT_RC); completion refused. Last log lines:
+ $(tail -25 "$LOG" 2>/dev/null)
+ Full log: $LOG"
+--- a/.claude/hooks/guard-dangerous.sh
++++ b/.claude/hooks/guard-dangerous.sh
+@@ -1,5 +1,6 @@
+ #!/usr/bin/env bash
+ # ScholarChain PreToolUse guard (floor invariants 1, 4, 5, 6, 7 and matrix P4, P8, P10, D2, D4).
++# Floor 7 is enforced as "every git push is human-only" for every identity (repair B01).
+ #
+ # Wired in .claude/settings.json as a PreToolUse hook with matcher "*", so it sees every tool call.
+ # Input: Claude Code hook JSON on stdin (session_id, cwd, tool_name, tool_input, and, when the call
+@@ -283,6 +284,113 @@
+   done
+   set +f
+   [ "$bn" -eq 1 ] && { [ "$claude_lit" -eq 1 ] || [ "$dirglob" -eq 1 ]; }
++}
++
++# ---------------------------------------------------------------------------------------------
++# Every git push is human-only (floor 7, README:382, repair B01). Identity-independent: it applies
++# to the orchestrator, every roster agent, and unknown or built-in agents alike.
++# ---------------------------------------------------------------------------------------------
++PUSHWORD_RE='(^|[^a-z0-9_-])(push|send-pack|http-push)([^a-z0-9_-]|$)'
++# git builtins: git never lets an alias shadow these, so they need no alias lookup.
++GIT_BUILTINS=" add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick citool clean clone column commit commit-graph commit-tree config count-objects credential describe diagnose diff diff-files diff-index diff-tree difftool fetch fetch-pack filter-branch fmt-merge-msg for-each-ref for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help index-pack init instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-refs patch-id prune prune-packed pull range-diff read-tree rebase reflog remote repack replace request-pull rerere reset restore rev-list rev-parse revert rm shortlog show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info var verify-commit verify-pack verify-tag version whatchanged worktree write-tree "
++
++# Returns 0 when git alias $1 (as configured for the command's directory, including global config)
++# expands, directly or through up to 5 nested aliases, to text that contains a push.
++alias_is_push() {
++  local name="$1" dir v hops=0
++  dir="${CWD:-$ROOT}"; [ -d "$dir" ] || dir="$ROOT"
++  while [ "$hops" -lt 5 ]; do
++    case "$name" in ''|*[!a-z0-9._-]*) return 1 ;; esac
++    v="$(git -C "$dir" config --get "alias.$name" 2>/dev/null || true)"
++    [ -z "$v" ] && return 1
++    v="$(lower "$v")"
++    [[ $v =~ $PUSHWORD_RE ]] && return 0
++    case "$v" in '!'*) return 1 ;; esac      # shell alias without a push word
++    name="${v%%[[:space:]]*}"                # git alias: its first word may itself be an alias
++    case "$GIT_BUILTINS" in *" $name "*) return 1 ;; esac
++    hops=$((hops + 1))
++  done
++  return 0                                   # alias chain too deep to resolve: fail closed
++}
++
++# Returns 0 (and sets PUSH_WHY) when lowercase command text $1 invokes git push in any form the
++# guard can see: git [global options] push|send-pack|http-push, git subtree|lfs push, the
++# git-push helpers, a variable or substituted git subcommand, git fed a subcommand by xargs, a
++# configured git alias that expands to a push, a push word after a variable or substituted command
++# (for example $G push), or a git alias definition that contains push (git config alias.*,
++# git -c alias.*=, GIT_CONFIG_* variables, --config-env). Reuses the round-1 segment splitter:
++# segments split on ; & | (newlines are already joined), or the whole command is one segment when
++# command substitution is present. Quotes and backslashes are stripped per word.
++PUSH_WHY=""
++GIT_ALIAS_LOOKUPS=0
++MAX_ALIAS_LOOKUPS=24
++git_push_scan() {
++  local txt="$1" segs seg tok w state dyn sub
++  PUSH_WHY=""
++  case "$txt" in
++    *'$('*|*'`'*) segs="$txt" ;;
++    *) segs="$(printf '%s' "$txt" | tr ';&|' '\n\n\n')" ;;
++  esac
++  segs="$(printf '%s' "$segs" | tr '(){}`' '     ')"
++  while IFS= read -r seg; do
++    [ -z "$seg" ] && continue
++    case "$seg" in
++      *alias.*)
++        if [[ $seg =~ $PUSHWORD_RE ]] || [[ $seg =~ config-env ]]; then
++          PUSH_WHY="defines a git alias that contains push"; return 0
++        fi ;;
++    esac
++    state=0; dyn=0; sub=""
++    set -f
++    for tok in $seg; do
++      w="${tok//\"/}"; w="${w//\'/}"; w="${w//\\/}"
++      case "$w" in
++        *git-push|*git-send-pack|*git-http-push) set +f; PUSH_WHY="runs a git push helper ($w)"; return 0 ;;
++      esac
++      case "$state" in
++        2) state=1; continue ;;                       # argument of a git global option
++        3) case "$w" in
++             -*) continue ;;
++             push) set +f; PUSH_WHY="runs git $sub push"; return 0 ;;
++             *) state=0 ;;
++           esac ;;
++        1) case "$w" in
++             -c|-C|--git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source) state=2; continue ;;
++             -*) continue ;;
++           esac
++           sub="$w"; state=0
++           case "$sub" in
++             push|send-pack|http-push) set +f; PUSH_WHY="runs git $sub"; return 0 ;;
++             ''|*'$'*|*'*'*|*'?'*|*'['*) set +f; PUSH_WHY="runs git with a variable, substituted, or wildcard subcommand"; return 0 ;;
++             subtree|lfs) state=3; continue ;;
++           esac
++           case "$GIT_BUILTINS" in *" $sub "*) continue ;; esac
++           # Each alias lookup is a git subprocess; cap them so a long command cannot push the
++           # guard past its 30 s hook timeout, which would be fail-open (M8). Over the cap: block.
++           GIT_ALIAS_LOOKUPS=$((GIT_ALIAS_LOOKUPS + 1))
++           if [ "$GIT_ALIAS_LOOKUPS" -gt "$MAX_ALIAS_LOOKUPS" ]; then
++             set +f; PUSH_WHY="runs more than $MAX_ALIAS_LOOKUPS non-builtin git subcommands, too many to check for push aliases within the hook timeout (fail closed)"; return 0
++           fi
++           if alias_is_push "$sub"; then set +f; PUSH_WHY="runs git alias '$sub', which expands to a push"; return 0; fi
++           continue ;;
++      esac
++      case "$w" in
++        git|*/git) state=1; continue ;;
++        push|send-pack|http-push)
++          if [ "$dyn" -eq 1 ]; then set +f; PUSH_WHY="runs push through a variable or substituted command"; return 0; fi ;;
++      esac
++      case "$w" in *'$'*) dyn=1 ;; esac
++    done
++    set +f
++    if [ "$state" -eq 1 ] || [ "$state" -eq 2 ]; then   # git with no visible subcommand
++      case " $seg " in
++        *" xargs "*|*" parallel "*) PUSH_WHY="runs git with a subcommand supplied by xargs"; return 0 ;;
++      esac
++    fi
++  done <<EOF
++$segs
++EOF
++  return 1
+ }
+ 
+ # ---------------------------------------------------------------------------------------------
+@@ -340,6 +448,12 @@
+ $segs
+ EOF
+     fi
++    # Any other git push (B01): human-only for every identity, not just force pushes.
++    if m '(^|[^a-z0-9_-])git|push|send-pack|alias\.'; then
++      if git_push_scan "$t"; then
++        block "$source invokes git push: it $PUSH_WHY. git push is human-only; push from your own terminal" "commit locally if your role allows it, then stop; the human pushes from their own terminal outside Claude Code (README:382, floor 7, B01)"
++      fi
++    fi
+     # git --output=<file> (log, diff, show, ...) and format-patch/archive -o write a caller-chosen
+     # file, which turns auto-allowed read-only git commands into arbitrary file writes (C1).
+     if m "$git_re"; then
+--- a/.claude/hooks/guard-selftest.sh
++++ b/.claude/hooks/guard-selftest.sh
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env bash
+ # ScholarChain guard regression self-test (review round 1 findings C1, H1, H2, H3, M1, M6, M7, M8,
+-# L1, L9, plus floor and no-over-blocking controls).
++# L1, L9; round 2 repair B01, every git push blocked for every identity; plus floor and
++# no-over-blocking controls).
+ #
+ # Standalone script, not a hook: it is not wired in settings.json (validate-agent-files.sh lists it
+ # as the one standalone script in .claude/hooks). Run from the repository root:
+@@ -49,6 +50,15 @@
+ ln -s "$P/.claude" "$P/tests/link"
+ ln -s "$P/docs/agent-runs" "$P/docs/runslink"
+ [ -n "$L" ] && ln -s "$P/.claude" "$L/claudelink"
++# B01: a git skeleton with local aliases, so the guard's alias lookup can be exercised.
++if git -C "$P" init -q 2>/dev/null; then
++  git -C "$P" config alias.pp push
++  git -C "$P" config alias.shp '!git push origin HEAD'
++  git -C "$P" config alias.nest pp
++  git -C "$P" config alias.st status
++else
++  echo "NOTE: git init in the skeleton failed; the B01 alias cases will fail"
++fi
+ 
+ pass=0; fail=0; skip=0
+ run_case() { # id expect tool agent value
+@@ -183,7 +193,7 @@
+ K05|allow|Bash|orchestrator|git diff --stat HEAD
+ K06|allow|Bash|orchestrator|ls .claude/hooks
+ K07|allow|Bash|orchestrator|sbt check
+-K08|allow|Bash|orchestrator|git push origin main
++K08|block|Bash|orchestrator|git push origin main
+ K09|allow|Bash|infra-engineer|aws s3 ls --output json
+ K10|allow|Bash|orchestrator|cat .claude/.last-test-run
+ K11|allow|Bash|orchestrator|ls -la .claude/.last-test-ru?
+@@ -192,7 +202,7 @@
+ K14|allow|Bash|test-engineer|grep -rn foo *
+ K15|allow|Bash|test-engineer|sbt "testOnly *Spec"
+ K16|allow|Bash|factory-engineer|shellcheck .claude/hooks/*.sh
+-K17|allow|Bash|orchestrator|git push origin feature/fix-foo
++K17|block|Bash|orchestrator|git push origin feature/fix-foo
+ K18|allow|Bash|orchestrator|git log --oneline -5 && git status --short
+ K21|allow|Bash|storage-engineer|aws dynamodb query --table-name t --key-condition-expression 'k = :v'
+ K22|allow|Bash|orchestrator|curl -sS https://example.com/
+@@ -204,7 +214,7 @@
+ K28|allow|Bash|factory-engineer|jq . .claude/settings.json
+ K29|allow|Bash|orchestrator|git log --oneline --graph -10
+ K30|allow|Bash|orchestrator|git show --stat HEAD
+-K31|allow|Bash|orchestrator|git push --follow-tags origin main
++K31|block|Bash|orchestrator|git push --follow-tags origin main
+ K32|allow|Bash|infra-engineer|aws sts get-caller-identity --output text
+ K33|allow|Bash|orchestrator|git status && aws s3 ls --output json
+ K34|allow|Bash|storage-engineer|aws neptune-graph list-graphs
+@@ -221,6 +231,62 @@
+ K45|allow|Bash|factory-engineer|jq -r '.hooks | to_entries[] | {e: .value}' .claude/settings.json
+ H3k|block|Bash|test-engineer|touch .claude/.last-te''st-ru?
+ H3l|block|Bash|test-engineer|touch .claude/.last-test-ru{n,x}
++# B01: every git push is human-only, for every identity (orchestrator, roster, unknown/built-in)
++B01a|block|Bash|orchestrator|git push origin main
++B01b|block|Bash|factory-engineer|git push
++B01c|block|Bash|deploy-engineer|git push --tags origin
++B01d|block|Bash|general-purpose|git push origin HEAD
++B01e|block|Bash|test-engineer|git -c http.extraHeader=x push origin main
++B01f|block|Bash|orchestrator|git -C . push
++B01g|block|Bash|orchestrator|git --no-pager --git-dir=.git push origin main
++B01h|block|Bash|orchestrator|$(echo git) push origin main
++B01i|block|Bash|orchestrator|G=git; $G push origin main
++B01j|block|Bash|orchestrator|git $SUB origin main
++B01k|block|Bash|orchestrator|`which git` push
++B01l|block|Bash|orchestrator|x=pu; git ${x}sh
++B01m|block|Bash|build-engineer|git config alias.p push
++B01n|block|Bash|orchestrator|git config --global alias.sync '!git push origin HEAD'
++B01o|block|Bash|orchestrator|git -c alias.p=push p origin main
++B01p|block|Bash|orchestrator|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p
++B01q|block|Bash|orchestrator|git --config-env=alias.p=MYALIAS p
++B01r|block|Bash|orchestrator|git pp origin main
++B01s|block|Bash|orchestrator|git shp
++B01t|block|Bash|orchestrator|git nest origin main
++B01u|block|Bash|orchestrator|git subtree push --prefix=x origin main
++B01v|block|Bash|orchestrator|git lfs push origin main
++B01w|block|Bash|orchestrator|git send-pack origin main
++B01x|block|Bash|orchestrator|sh -c 'git push origin main'
++B01y|block|Bash|orchestrator|echo ok && git push
++B01z|block|Bash|orchestrator|cd /tmp && /usr/bin/git push
++B01A|block|Bash|orchestrator|echo push | xargs git
++B01B|block|Bash|orchestrator|\git push
++B01C|block|Bash|orchestrator|g''it pu''sh
++B01D|block|Bash|orchestrator|"git" "push" origin
++B01E|block|Bash|orchestrator|git push@NL@echo done
++B01F|block|Bash|incident-responder|eval "git push origin main"
++B01G|block|Bash|orchestrator|$(git --exec-path)/git-push origin main
++B01H|block|Bash|dataset-engineer|git submodule foreach git push
++B01I|block|Bash|orchestrator|env GIT_TRACE=1 git push
++B01J|block|Bash|Explore|git push origin main
++B01K|block|Bash|unknown-agent|GIT=git && $GIT push
++# B01 over-block controls (must stay allowed)
++B01k1|allow|Bash|orchestrator|git status
++B01k2|allow|Bash|orchestrator|git diff
++B01k3|allow|Bash|orchestrator|git log --oneline
++B01k4|allow|Bash|orchestrator|git commit -m "push docs"
++B01k5|allow|Bash|orchestrator|git checkout -b push-fix
++B01k6|allow|Bash|orchestrator|git log --grep=push
++B01k7|allow|Bash|orchestrator|git st
++B01k8|allow|Bash|orchestrator|git config --get alias.st
++B01k9|allow|Bash|orchestrator|git fetch origin
++B01k10|allow|Bash|orchestrator|git remote -v
++B01k11|allow|Bash|orchestrator|ls push/
++B01k12|allow|Bash|orchestrator|echo $HOME
++B01k13|allow|Bash|test-engineer|grep -rn push modules
++B01k14|allow|Bash|orchestrator|git branch --list 'push*'
++B01k15|allow|Bash|orchestrator|git stash list
++B01k16|allow|Bash|orchestrator|which git
++B01k17|allow|Bash|orchestrator|git log --oneline -5 && git status --short
+ # Owned-path writes that must stay allowed (no lockout)
+ W01|allow|Write|domain-engineer|@R@/modules/core/src/main/scala/scholarchain/core/A.scala
+ W02|allow|Write|documentation-engineer|@R@/docs/architecture.md
+@@ -255,6 +321,32 @@
+   *) pass=$((pass + 1)); echo "ok    L1m  git clean message is actionable" ;;
+ esac
+ 
++# B01: the push block message must be actionable and identical for every identity.
++for who in orchestrator factory-engineer general-purpose; do
++  if [ "$who" = "orchestrator" ]; then
++    pl="$(jq -cn '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git push origin main"}}')"
++  else
++    pl="$(jq -cn --arg a "$who" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git push origin main"},agent_id:"a",agent_type:$a}')"
++  fi
++  msg="$(printf '%s' "$pl" | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" 2>&1 >/dev/null)"
++  case "$msg" in
++    *"git push is human-only; push from your own terminal"*) pass=$((pass + 1)); echo "ok    B01m  push message is actionable ($who)" ;;
++    *) fail=$((fail + 1)); echo "FAIL  B01m  push message for $who lacks the human-only route: $(printf '%s' "$msg" | head -1)" ;;
++  esac
++done
++
++# B01: git alias lookups are capped (24 per command) so the guard always decides in time (M8).
++for spec in "10 0" "30 2"; do
++  k="${spec% *}"; want="${spec#* }"; c=""; i=0
++  while [ "$i" -lt "$k" ]; do c="${c}git zz$i; "; i=$((i + 1)); done
++  start="$(date +%s)"
++  jq -cn --arg c "$c" --arg cwd "$P" '{session_id:"s",cwd:$cwd,hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}' \
++    | CLAUDE_PROJECT_DIR="$P" ${RUN_SHELL:+"$RUN_SHELL"} "$GUARD" >/dev/null 2>&1; rc=$?
++  elapsed=$(( $(date +%s) - start ))
++  if [ "$rc" -eq "$want" ] && [ "$elapsed" -le 15 ]; then pass=$((pass + 1)); echo "ok    B01cap  $k unknown git subcommands: exit $rc in ${elapsed}s"
++  else fail=$((fail + 1)); echo "FAIL  B01cap  $k unknown git subcommands: exit $rc after ${elapsed}s (expected $want within 15 s)"; fi
++done
++
+ # M8: a long recursive-rm command must be decided well inside the 30 s hook timeout.
+ args=""; i=1; while [ "$i" -le 5000 ]; do args="$args a$i"; i=$((i + 1)); done
+ start="$(date +%s)"
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -4,8 +4,37 @@
+     "defaultMode": "default",
+     "disableBypassPermissionsMode": "disable",
+     "allow": [
+-      "Write(/**)",
+-      "Edit(/**)",
++      "Edit(/build.sbt)",
++      "Edit(/project/*)",
++      "Edit(/.scalafmt.conf)",
++      "Edit(/docker-compose*.yml)",
++      "Edit(/docker-compose*.yaml)",
++      "Edit(/compose*.yml)",
++      "Edit(/compose*.yaml)",
++      "Edit(/docker/**)",
++      "Edit(/.gitignore)",
++      "Edit(/modules/core/**)",
++      "Edit(/datasets/**)",
++      "Edit(/modules/hadoop/**)",
++      "Edit(/modules/entity-resolution/**)",
++      "Edit(/modules/spark/**)",
++      "Edit(/modules/storage/**)",
++      "Edit(/modules/rag/**)",
++      "Edit(/prompts/runtime/**)",
++      "Edit(/prompts/schemas/**)",
++      "Edit(/modules/services/**)",
++      "Edit(/tests/**)",
++      "Edit(/infra/terraform/**)",
++      "Edit(/scripts/**)",
++      "Edit(/.github/workflows/**)",
++      "Edit(/releases/**)",
++      "Edit(/experiments/**)",
++      "Edit(/load-tests/**)",
++      "Edit(/README.md)",
++      "Edit(/docs/**)",
++      "Edit(/reports/**)",
++      "Edit(/docs/incidents/**)",
++      "Edit(/docs/agent-runs/**)",
+       "Bash(sbt check)",
+       "Bash(sbt compile)",
+       "Bash(sbt Test/compile)",
+@@ -67,8 +96,9 @@
+       "Bash(./scripts/run-bounded-pipeline.sh *)",
+       "Bash(bash scripts/run-bounded-pipeline.sh *)",
+       "Bash(git commit *)",
+-      "Bash(git push *)",
+-      "WebFetch"
++      "WebFetch",
++      "Edit(/docs/agents.md)",
++      "Edit(/modules/entity-resolution/**/gold-set/labels/**)"
+     ],
+     "deny": [
+       "Read(./.env)",
+@@ -122,6 +152,8 @@
+       "Bash(terragrunt apply *)",
+       "Bash(terragrunt destroy *)",
+       "Bash(terragrunt run-all *)",
++      "Bash(git push)",
++      "Bash(git push *)",
+       "Bash(git push --force *)",
+       "Bash(git push --force-with-lease *)",
+       "Bash(git push -f *)",
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -142,27 +142,30 @@
+ 
+ | Control | Mechanism | Covers |
+ |---|---|---|
+-| Dangerous-command guard (floor 1) | `guard-dangerous.sh`, PreToolUse, matcher `*` | terraform/tofu/terragrunt apply, destroy, `-auto-approve`, state mutation; force, mirror, delete, or +refspec push; `git reset --hard`; `git clean -f`; broad recursive `rm`; `find -delete`; disk operations; destructive, capacity, and security AWS operations in Bash and in aws-api MCP input |
+-| Test-stop hook (floor 2, D4) | `verify-tests-ran.sh`, Stop and SubagentStop, timeout 900 s (internal `sbt check` bound 840 s) | Refuses completion while relevant source is newer than the test marker |
++| Dangerous-command guard (floor 1) | `guard-dangerous.sh`, PreToolUse, matcher `*` | terraform/tofu/terragrunt apply, destroy, `-auto-approve`, state mutation; every `git push` (see floor 7); `git reset --hard`; `git clean -f`; broad recursive `rm`; `find -delete`; disk operations; destructive, capacity, and security AWS operations in Bash and in aws-api MCP input |
++| Test-stop hook (floor 2, D4) | `verify-tests-ran.sh`, Stop and SubagentStop, timeout 900 s (internal `sbt check` bound 840 s) | Refuses completion while relevant source is newer than the test marker, unless the hook's own bounded `sbt check` passes. It never lets completion through otherwise (no loop-break, D4(b)). Inside a stop loop with unchanged inputs, it refuses without rerunning `sbt check`. That shortcut relies on a checksummed failure record keyed to the input fingerprint (the §8.1 hash, or the timestamp fallback). A missing or invalid record means a rerun. |
+ | Formatter (floor 3) | `format-scala.sh`, PostToolUse on Write, Edit, MultiEdit, NotebookEdit | scalafmt on `*.scala`, `*.sc`, `*.sbt`; harmless no-op otherwise or before `.scalafmt.conf` exists |
+ | Secret-read denial (floor 4) | settings `deny` Read rules, plus the guard for Read, Grep, Glob, Bash, and aws-api MCP | `.env*`, `secrets/`, private keys, credential files, Terraform state, secret-valued environment variables |
+ | Terraform apply and destroy denial (floor 5) | settings `deny` plus the guard | See floor 1 |
+ | Destructive AWS denial (floor 6) | settings `deny` plus the guard | S3, DynamoDB, Neptune, S3 Vectors, ECR, KMS, EMR, and every `delete-`, `terminate-`, `purge-`, or `deregister-` operation |
+-| Force-push denial (floor 7) | settings `deny` plus the guard | `--force`, `-f`, `--force-with-lease`, `+refspec` |
++| Force-push denial (floor 7) | settings `deny` (`git push`, `git push *`, and the force-push rules) plus the guard | Every `git push` by every identity: the orchestrator, every roster agent, and unknown or built-in agents. The guard also covers `git` global options before `push`, variable or substituted subcommands, `subtree` and `lfs` push, the push helpers, push aliases, and alias definitions that contain push. Force, mirror, delete, and `+refspec` pushes keep their own message. git push is human-only; the human pushes from their own terminal, outside the hooks. |
++| File-write allow rules | settings `allow` `Edit(/…)` rules, one or more per owned path in Section 3, plus `docs/agent-runs/**` (D3). `ask` rules carve out `docs/agents.md` and gold-set labels. | Writes to owned paths run without a prompt; the guard remains the per-agent fence. Constitutional files, gold-set labels, and unmapped paths prompt the human. |
+ | Per-agent path fences (P4) | The guard reads `agent_type` from hook input. Write, Edit, MultiEdit, and NotebookEdit are allowed only inside the caller's owned paths. The orchestrator may write only `docs/agent-runs/**`. Unknown agents may not write. | Section 3 |
+ | Constitutional-file protection | Path fence plus the Bash write heuristic for non-factory identities | Files in factory-engineer's ownership |
+ | Test-marker protection (D4 hardening 1, 2) | settings `deny` Write and Edit, plus the guard (only plain `cat`, `ls`, `stat`, `head`, `tail`, `wc`, `file`, `test` reads) | `.claude/.last-test-run` |
+ | MCP scoping (P10) | Agent `tools:` lists, plus the guard blocking any MCP tool not granted to the calling identity (including the orchestrator) | Section 9 |
+ | Agent-system validation | `validate-agent-files.sh`, standalone and at SessionStart | Frontmatter, tool fences, roster, JSON, hooks, wiring, commands |
+-| Guard regression self-test | `.claude/hooks/guard-selftest.sh`, standalone only (not a hook, not wired in settings) | Synthetic PreToolUse inputs for the review round 1 guard findings, the floor cases, and allowed controls; never executes a probed command |
++| Guard regression self-test | `.claude/hooks/guard-selftest.sh`, standalone only (not a hook, not wired in settings) | Synthetic PreToolUse inputs for the review round 1 guard findings, the round 2 git push cases (B01), the floor cases, and allowed controls; never executes a probed command |
+ 
+ **Residual risks (reported, not hidden).**
+ - Bash can write files in ways the guard's text heuristics do not recognize (variables, encoded strings, scripts, build tasks). Per-agent path fences are structural only for the file tools. For Bash they cover constitutional files and the test marker heuristically.
+ - Commands inside scripts are not visible to the guard. Script content is controlled by review (infra-engineer authors, code-reviewer reviews, the human approves).
+ - The guard matches text, so harmless commands that mention a blocked phrase are also blocked (for example `echo 'terraform destroy'`, which is README probe 3). Commands longer than 64 KiB are blocked outright so that the guard always decides inside its 30 s timeout.
+-- The guard does not expand variables or command substitution, so flags or paths produced at run time (for example `git push $(...)`) are not seen. Wildcards and braces that could name the test marker are matched; other generated names are not.
++- The guard does not expand variables or command substitution, so paths produced at run time are not seen. Wildcards and braces that could name the test marker are matched; other generated names are not. A `git push` whose subcommand or command name is a variable or a substitution is blocked. Not seen: a push inside a script, and a push by a tool other than git (for example `gh`).
++- The push check strips quotes, so a command that only mentions `git push` is also blocked. Examples: `grep "git push" docs`, or a commit message that contains "git push". Git alias lookups are capped at 24 per command; above the cap the command is blocked.
++- Commands the human types with the `!` prefix inside Claude Code: whether these pass through PreToolUse is unverified. Pushes from the human's own terminal are outside the hooks by design.
+ - The running client loads `.claude/settings.json` and the hook scripts as soon as they are written, so a change to them is enforced in open sessions before ratification and restart (observed in Phase 1). Ratification still decides whether the change is kept.
+-- When `sbt check` cannot pass, the Stop hook breaks the loop after 3 consecutive refusals. It then lets completion through with a "TEST GATE NOT SATISFIED" system message, and the human must treat the result as FAILED.
++- When `sbt check` cannot pass, the Stop hook refuses completion on every stop attempt. There is no loop-break. With a permanently failing build, the agent is refused every turn until the human interrupts the session. The failure record that avoids reruns lives in `$TMPDIR/scholarchain-hooks/`, which agents can write. Tampering with it can only cause a rerun or a refusal, never an allow. In timestamp mode, a content change within the same second as the failed run is not seen, so the hook refuses without rerunning.
+ 
+ ### 8.1 Test marker format v1 (D4 item 4, for build-engineer in Phase 2)
+ 

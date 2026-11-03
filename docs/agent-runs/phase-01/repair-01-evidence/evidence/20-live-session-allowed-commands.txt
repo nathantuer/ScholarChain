@@ -1,0 +1,46 @@
+$ git status --short
+?? .claude/agents/build-engineer.md
+?? .claude/agents/code-reviewer.md
+?? .claude/agents/dataset-engineer.md
+?? .claude/agents/dependency-updater.md
+?? .claude/agents/deploy-engineer.md
+?? .claude/agents/documentation-engineer.md
+?? .claude/agents/domain-engineer.md
+?? .claude/agents/entity-resolution-engineer.md
+?? .claude/agents/experiment-engineer.md
+?? .claude/agents/hadoop-engineer.md
+?? .claude/agents/incident-responder.md
+?? .claude/agents/infra-engineer.md
+?? .claude/agents/rag-engineer.md
+?? .claude/agents/service-engineer.md
+?? .claude/agents/spark-engineer.md
+?? .claude/agents/storage-engineer.md
+?? .claude/agents/test-engineer.md
+?? .claude/commands/
+?? .claude/hooks/
+?? .claude/settings.json
+?? .mcp.json
+?? CLAUDE.md
+?? docs/agent-runs/README.md
+?? docs/agent-runs/phase-01/agent-report.md
+?? docs/agent-runs/phase-01/prompt.md
+?? docs/agent-runs/phase-01/review-report.md
+?? docs/agent-runs/phase-01/tool-versions.md
+?? docs/agents.md
+exit=0
+$ git diff --stat
+exit=0
+$ git log --oneline
+abdd256 docs: add reconstructed Phase 0 evidence and human gate
+31c4961 Phase 1: ratify authority matrix v1 and add course specification
+56a8fb9 Phase 0: create factory engineer seed agent
+exit=0
+$ ls -a .claude
+.
+..
+agents
+commands
+hooks
+settings.json
+settings.local.json
+exit=0

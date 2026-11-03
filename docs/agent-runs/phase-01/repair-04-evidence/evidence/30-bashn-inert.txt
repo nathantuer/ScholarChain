@@ -1,0 +1,28 @@
+== shell: /usr/local/bin/bash (5.3.20(1)-release)
+bash -n .claude/hooks/x.sh +n                              rc=0 executed=no
+bash -n scripts/x.sh -c "echo EXECUTED > flag-c"           rc=0 executed=no
+bash -n .claude/hooks/x.sh +n -c "..."                     rc=0 executed=no
+bash -n .claude/hooks/x.sh +o noexec -c "..."              rc=0 executed=no
+bash -n scripts/x.sh +n                                    rc=0 executed=no
+bash -n scripts/x.sh -i -c "..."                           rc=0 executed=no
+bash -n .claude/hooks/ -c "..." (directory)                rc=126 executed=no
+bash -n scripts/ +n -c "..." (directory)                   rc=126 executed=no
+bash -n .claude/hooks/missing.sh +n -c "..."               rc=127 executed=no
+bash -n scripts/x.sh -- +n                                 rc=0 executed=no
+-- controls (NOT admitted by the narrowed rules; show the old Bash(bash -n *) hole)
+bash -n +n -c "..."                                        rc=0 executed=YES
+bash -n +n scripts/x.sh                                    rc=0 executed=YES
+== shell: /bin/bash (3.2.57(1)-release)
+bash -n .claude/hooks/x.sh +n                              rc=0 executed=no
+bash -n scripts/x.sh -c "echo EXECUTED > flag-c"           rc=0 executed=no
+bash -n .claude/hooks/x.sh +n -c "..."                     rc=0 executed=no
+bash -n .claude/hooks/x.sh +o noexec -c "..."              rc=0 executed=no
+bash -n scripts/x.sh +n                                    rc=0 executed=no
+bash -n scripts/x.sh -i -c "..."                           rc=0 executed=no
+bash -n .claude/hooks/ -c "..." (directory)                rc=126 executed=no
+bash -n scripts/ +n -c "..." (directory)                   rc=126 executed=no
+bash -n .claude/hooks/missing.sh +n -c "..."               rc=127 executed=no
+bash -n scripts/x.sh -- +n                                 rc=0 executed=no
+-- controls (NOT admitted by the narrowed rules; show the old Bash(bash -n *) hole)
+bash -n +n -c "..."                                        rc=0 executed=YES
+bash -n +n scripts/x.sh                                    rc=0 executed=YES

@@ -1,0 +1,7 @@
+b54c7329fe9e949fb2e4711c58c30e5dfdcefca623fa02523339adf6683c7193  /Users/nathan.t/ScholarChain/.claude/hooks/format-scala.sh
+618d1a562bc00d77f5530035c36b9624c2db395d33c6ae581f3c591b520492e0  /Users/nathan.t/ScholarChain/.claude/hooks/guard-dangerous.sh
+8b9e29041debeda789e1fc64377577234841b4bfd5ab87d13546bc5e84bd2390  /Users/nathan.t/ScholarChain/.claude/hooks/guard-selftest.sh
+8abcd1f4460f52e9dec68cfee4c32e65dfb6709af3bca9b6ac3c8a02c673a33a  /Users/nathan.t/ScholarChain/.claude/hooks/validate-agent-files.sh
+8410a401138e9d5ae2920c52f835050f2e238dbd111e0899e221161369cd3e83  /Users/nathan.t/ScholarChain/.claude/hooks/verify-tests-ran.sh
+2a932ce44c5c56353c4a725741c7e89716b9b1781c58b1145bc16aa006f77e89  /Users/nathan.t/ScholarChain/.claude/settings.json
+fdbca5d189c52d97001444feb8bb9007f6bb3f3892d90ee83ef04be58f991e0e  /Users/nathan.t/ScholarChain/docs/agents.md

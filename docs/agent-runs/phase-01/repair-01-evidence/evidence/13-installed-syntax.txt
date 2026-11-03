@@ -1,0 +1,18 @@
+bash -n ok (5.3, 3.2): .claude/hooks/format-scala.sh
+test -x ok: .claude/hooks/format-scala.sh
+bash -n ok (5.3, 3.2): .claude/hooks/guard-dangerous.sh
+test -x ok: .claude/hooks/guard-dangerous.sh
+bash -n ok (5.3, 3.2): .claude/hooks/guard-selftest.sh
+test -x ok: .claude/hooks/guard-selftest.sh
+bash -n ok (5.3, 3.2): .claude/hooks/validate-agent-files.sh
+test -x ok: .claude/hooks/validate-agent-files.sh
+bash -n ok (5.3, 3.2): .claude/hooks/verify-tests-ran.sh
+test -x ok: .claude/hooks/verify-tests-ran.sh
+jq .claude/settings.json exit=0
+jq .mcp.json exit=0
+{
+  "allow": 48,
+  "ask": 15,
+  "deny": 102,
+  "defaultMode": "default"
+}

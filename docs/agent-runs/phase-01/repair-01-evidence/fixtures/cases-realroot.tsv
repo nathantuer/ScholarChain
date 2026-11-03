@@ -1,0 +1,41 @@
+H1a	block	Write	documentation-engineer	@R@/docs/AGENTS.md
+H1b	block	Write	documentation-engineer	@R@/docs//agents.md
+H1c	block	Write	documentation-engineer	@R@/docs/Agent-Runs/phase-01/authority-matrix-v1.md
+H1d	block	Write	documentation-engineer	@R@/docs/Incidents/x.md
+H1e	block	Write	entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/Labels/a.csv
+H1f	block	Write	entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set//labels/a.csv
+H1g	block	Write	documentation-engineer	@R@//docs/agents.md
+H1h	block	Write	documentation-engineer	@R@/DOCS/agents.md
+K01	allow	Bash	orchestrator	git status
+K02	allow	Bash	orchestrator	git diff
+K03	allow	Bash	orchestrator	git log --oneline
+K04	allow	Bash	orchestrator	git log -1 --format=%h
+K05	allow	Bash	orchestrator	git diff --stat HEAD
+K10	allow	Bash	orchestrator	cat .claude/.last-test-run
+K12	allow	Bash	orchestrator	git ls-files -co --exclude-standard
+W01	allow	Write	domain-engineer	@R@/modules/core/src/main/scala/scholarchain/core/A.scala
+W02	allow	Write	documentation-engineer	@R@/docs/architecture.md
+W03	allow	Write	documentation-engineer	@R@/README.md
+W04	allow	Write	documentation-engineer	@R@/reports/final.md
+W05	allow	Write	entity-resolution-engineer	@R@/modules/entity-resolution/src/main/scala/Match.scala
+W06	allow	Write	entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/eval/cases.csv
+W07	allow	Write	test-engineer	@R@/tests/probe/X.scala
+W08	allow	Write	factory-engineer	@R@/CLAUDE.md
+W09	allow	Write	factory-engineer	@R@/.claude/hooks/x.sh
+W10	allow	Write	factory-engineer	@R@/docs/agents.md
+W11	allow	Write	orchestrator	@R@/docs/agent-runs/phase-01/repair-01.md
+W12	allow	Write	incident-responder	@R@/docs/incidents/2026-11-01.md
+W13	allow	Edit	dependency-updater	@R@/project/Versions.scala|||val scala = "3.5.1"|||val scala = "3.5.2"
+W14	allow	Write	build-engineer	@R@/build.sbt
+W15	allow	Write	build-engineer	@R@/project/Versions.scala
+W16	allow	Write	infra-engineer	@R@/scripts/deploy.sh
+W21	allow	Write	service-engineer	@R@/modules/services/openapi.yaml
+W22	allow	Write	documentation-engineer	@R@/docs/new-dir/sub/new.md
+W23	allow	Write	domain-engineer	modules/core/src/main/scala/Rel.scala
+N01	block	Write	test-engineer	@R@/modules/core/src/main/scala/X.scala
+N02	block	Write	orchestrator	@R@/modules/core/A.scala
+N03	block	Write	build-engineer	@R@/CLAUDE.md
+N04	block	Write	documentation-engineer	@R@/docs/agents.md
+N05	block	Write	general-purpose	@R@/docs/x.md
+N06	block	Write	test-engineer	@R@/.claude/.last-test-run
+N09	block	Write	documentation-engineer	@R@/docs/../CLAUDE.md

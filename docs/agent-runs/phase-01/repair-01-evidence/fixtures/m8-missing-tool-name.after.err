@@ -1,0 +1,3 @@
+BLOCKED by guard-dangerous.sh: hook input has no tool_name
+Route: report BLOCKED-ON factory-engineer
+This is executable policy (CLAUDE.md, docs/agents.md). Do not retry with a rephrased command; report BLOCKED-ON with this message instead.

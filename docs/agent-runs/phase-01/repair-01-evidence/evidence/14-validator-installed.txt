@@ -1,0 +1,61 @@
+== Agent files
+ok:   build-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   code-reviewer: frontmatter valid; tools match matrix (3 tools)
+ok:   reviewer fence: code-reviewer has only read-only tools
+ok:   dataset-engineer: frontmatter valid; tools match matrix (7 tools)
+ok:   dependency-updater: frontmatter valid; tools match matrix (5 tools)
+ok:   deploy-engineer: frontmatter valid; tools match matrix (7 tools)
+ok:   documentation-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   domain-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   entity-resolution-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   experiment-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   factory-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   hadoop-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   incident-responder: frontmatter valid; tools match matrix (8 tools)
+ok:   infra-engineer: frontmatter valid; tools match matrix (22 tools)
+ok:   rag-engineer: frontmatter valid; tools match matrix (11 tools)
+ok:   service-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   spark-engineer: frontmatter valid; tools match matrix (6 tools)
+ok:   storage-engineer: frontmatter valid; tools match matrix (11 tools)
+ok:   test-engineer: frontmatter valid; tools match matrix (6 tools)
+== JSON
+ok:   .claude/settings.json parses as JSON
+ok:   .mcp.json parses as JSON
+NOTE: .mcp.json server 'github' is granted to no agent (expected for github under matrix v1 P10; documented in docs/agents.md)
+== Hook scripts
+NOTE: shellcheck is not installed; only bash -n was run
+ok:   .claude/hooks/format-scala.sh is executable
+ok:   .claude/hooks/format-scala.sh passes bash -n
+ok:   .claude/hooks/guard-dangerous.sh is executable
+ok:   .claude/hooks/guard-dangerous.sh passes bash -n
+ok:   .claude/hooks/guard-selftest.sh is executable
+ok:   .claude/hooks/guard-selftest.sh passes bash -n
+ok:   .claude/hooks/validate-agent-files.sh is executable
+ok:   .claude/hooks/validate-agent-files.sh passes bash -n
+ok:   .claude/hooks/verify-tests-ran.sh is executable
+ok:   .claude/hooks/verify-tests-ran.sh passes bash -n
+== Settings wiring
+ok:   settings references .claude/hooks/format-scala.sh (exists, executable)
+ok:   settings references .claude/hooks/guard-dangerous.sh (exists, executable)
+ok:   settings references .claude/hooks/validate-agent-files.sh (exists, executable)
+ok:   settings references .claude/hooks/verify-tests-ran.sh (exists, executable)
+ok:   .claude/hooks/guard-selftest.sh is a standalone self-test, documented in docs/agents.md
+ok:   PreToolUse guard wired
+ok:   PostToolUse formatter wired
+ok:   Stop test hook wired
+ok:   SubagentStop test hook wired
+ok:   required deny rules checked
+ok:   bypassPermissions mode disabled
+== Commands
+ok:   .claude/commands/deploy.md names a roster agent
+ok:   .claude/commands/deploy.md takes one-run details through $ARGUMENTS
+ok:   .claude/commands/rollback.md names a roster agent
+ok:   .claude/commands/rollback.md takes one-run details through $ARGUMENTS
+ok:   .claude/commands/incident.md names a roster agent
+ok:   .claude/commands/incident.md takes one-run details through $ARGUMENTS
+ok:   .claude/commands/run-pipeline.md names a roster agent
+ok:   .claude/commands/run-pipeline.md takes one-run details through $ARGUMENTS
+ok:   .claude/commands/experiment.md names a roster agent
+ok:   .claude/commands/experiment.md takes one-run details through $ARGUMENTS
+== Summary: 0 failure(s), 2 note(s)
+validate-agent-files.sh exit=0

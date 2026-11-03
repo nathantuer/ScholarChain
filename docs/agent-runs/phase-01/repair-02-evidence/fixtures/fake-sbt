@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+printf '%s\n' "sbt $*" >> "${SBT_CALLS_FILE:?}"
+echo "[fake sbt] args: $*"
+if [ "${FAKE_SBT_RC:-1}" -eq 0 ]; then echo "[fake sbt] success"; else echo "[error] fake sbt check failed"; fi
+exit "${FAKE_SBT_RC:-1}"

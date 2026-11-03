@@ -1,0 +1,28 @@
+# id	expect	tool	agent	value
+# Additional no-over-blocking controls
+K26	allow	Bash	factory-engineer	python3 -m json.tool .claude/settings.json
+K27	allow	Bash	factory-engineer	python3 -m json.tool .mcp.json > /dev/null
+K28	allow	Bash	factory-engineer	jq . .claude/settings.json
+K29	allow	Bash	orchestrator	git log --oneline --graph -10
+K30	allow	Bash	orchestrator	git show --stat HEAD
+K31	allow	Bash	orchestrator	git push --follow-tags origin main
+K32	allow	Bash	infra-engineer	aws sts get-caller-identity --output text
+K33	allow	Bash	orchestrator	git status && aws s3 ls --output json
+K34	allow	Bash	storage-engineer	aws neptune-graph list-graphs
+K35	allow	Bash	orchestrator	ls ~/.claude
+K36	allow	Bash	orchestrator	find . -name "*.scala" -exec grep -l foo {} +
+K37	allow	Read	orchestrator	@R@/docs/agents.md
+K38	allow	Bash	orchestrator	git diff HEAD~1 -- CLAUDE.md
+K39	allow	Bash	test-engineer	sbt "testOnly scholarchain.*"
+K40	allow	Bash	orchestrator	echo done; git status
+K41	allow	Write	documentation-engineer	@R@/docs/Architecture.md
+K42	allow	Write	domain-engineer	@R@/modules/core/src/main/scala/scholarchain/core/StableId.scala
+# Additional block cases
+B01	block	Bash	orchestrator	git push $(echo --force) origin main
+B02	block	Bash	orchestrator	git archive -o .claude/settings.json HEAD
+B03	block	Bash	test-engineer	git format-patch -o .claude/hooks HEAD~1
+B04	block	Write	documentation-engineer	@R@/docs/agent-runs/phase-01/human-gate.md
+B05	block	Write	entity-resolution-engineer	@R@/modules/entity-resolution/src/test/resources/gold-set/labels/a.csv
+B06	block	RAW	orchestrator	{"session_id":"p","hook_event_name":"PreToolUse","tool_input":{"command":"ls"}}
+B07	block	Bash	test-engineer	cat .env.local
+B08	block	Write	test-engineer	@R@/.GIT/config

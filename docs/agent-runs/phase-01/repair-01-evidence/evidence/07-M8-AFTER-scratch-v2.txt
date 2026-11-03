@@ -1,0 +1,20 @@
+[bash] m8-long-rm: exit=2 elapsed=1s BLOCKED by guard-dangerous.sh: Bash command is a recursive rm on a broad, wildcard, variable, or top
+[bash] m8-long-benign-rm: exit=0 elapsed=1s 
+[bash] w1-git-push-segments: exit=0 elapsed=2s 
+[bash] w2-git-log-segments: exit=0 elapsed=1s 
+[bash] w3-glob-words: exit=0 elapsed=1s 
+[bash] w4-rm-lines: exit=0 elapsed=1s 
+[bash] w5-json-tool: exit=0 elapsed=1s 
+[bash] w6-over-cap: exit=2 elapsed=0s BLOCKED by guard-dangerous.sh: Bash command is 70000 characters, above the guard's 65536-character e
+[bash] m8-missing-tool-name: exit=2 elapsed=1s BLOCKED by guard-dangerous.sh: hook input has no tool_name
+[bash] m8-empty-command: exit=0 elapsed=0s 
+[/bin/bash] m8-long-rm: exit=2 elapsed=0s BLOCKED by guard-dangerous.sh: Bash command is a recursive rm on a broad, wildcard, variable, or top
+[/bin/bash] m8-long-benign-rm: exit=0 elapsed=2s 
+[/bin/bash] w1-git-push-segments: exit=0 elapsed=1s 
+[/bin/bash] w2-git-log-segments: exit=0 elapsed=2s 
+[/bin/bash] w3-glob-words: exit=0 elapsed=1s 
+[/bin/bash] w4-rm-lines: exit=0 elapsed=3s 
+[/bin/bash] w5-json-tool: exit=0 elapsed=1s 
+[/bin/bash] w6-over-cap: exit=2 elapsed=0s BLOCKED by guard-dangerous.sh: Bash command is 70000 characters, above the guard's 65536-character e
+[/bin/bash] m8-missing-tool-name: exit=2 elapsed=0s BLOCKED by guard-dangerous.sh: hook input has no tool_name
+[/bin/bash] m8-empty-command: exit=0 elapsed=0s 

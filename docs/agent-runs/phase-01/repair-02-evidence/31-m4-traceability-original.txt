@@ -1,0 +1,57 @@
+allow Edit rules: 1; ask Edit rules: 0; deny Edit rules: 2
+non-Edit file rules (inert in this Claude Code build): ['Write(/**)', 'Write(./.claude/.last-test-run)', 'Write(./.claude/settings.local.json)']
+PASS	allow            build.sbt                                                              via Edit(/**)                                                  owner: build-engineer
+PASS	allow            project/Versions.scala                                                 via Edit(/**)                                                  owner: build-engineer (structure) / dependency-updater (values, P5)
+PASS	allow            project/plugins.sbt                                                    via Edit(/**)                                                  owner: build-engineer / dependency-updater (P5)
+FAIL	allow            project/target/x.class                                                 via Edit(/**)                                                  owner: unowned build output (3.1)
+FAIL	allow            project/project/x                                                      via Edit(/**)                                                  owner: unowned build output (3.1)
+PASS	allow            .scalafmt.conf                                                         via Edit(/**)                                                  owner: build-engineer
+PASS	allow            docker-compose.yml                                                     via Edit(/**)                                                  owner: build-engineer
+PASS	allow            compose.dev.yaml                                                       via Edit(/**)                                                  owner: build-engineer
+PASS	allow            docker-compose.override.yaml                                           via Edit(/**)                                                  owner: build-engineer
+PASS	allow            compose.yml                                                            via Edit(/**)                                                  owner: build-engineer
+FAIL	allow            sub/docker-compose.yml                                                 via Edit(/**)                                                  owner: unmapped (compose files are root-only, 3.1)
+PASS	allow            docker/Dockerfile                                                      via Edit(/**)                                                  owner: build-engineer
+PASS	allow            .gitignore                                                             via Edit(/**)                                                  owner: build-engineer
+PASS	allow            modules/core/src/main/scala/A.scala                                    via Edit(/**)                                                  owner: domain-engineer
+PASS	allow            datasets/manifest.json                                                 via Edit(/**)                                                  owner: dataset-engineer
+PASS	allow            modules/hadoop/src/main/scala/J.scala                                  via Edit(/**)                                                  owner: hadoop-engineer
+PASS	allow            modules/entity-resolution/src/main/scala/M.scala                       via Edit(/**)                                                  owner: entity-resolution-engineer
+PASS	allow            modules/entity-resolution/src/test/resources/gold-set/eval/c.csv       via Edit(/**)                                                  owner: entity-resolution-engineer
+FAIL	allow            modules/entity-resolution/src/test/resources/gold-set/labels/a.csv     via Edit(/**)                                                  owner: human (P13)
+FAIL	allow            modules/entity-resolution/gold-set/labels/a.csv                        via Edit(/**)                                                  owner: human (P13)
+PASS	allow            modules/spark/src/main/scala/G.scala                                   via Edit(/**)                                                  owner: spark-engineer
+PASS	allow            modules/storage/src/main/scala/S.scala                                 via Edit(/**)                                                  owner: storage-engineer
+PASS	allow            modules/rag/src/main/scala/R.scala                                     via Edit(/**)                                                  owner: rag-engineer
+PASS	allow            prompts/runtime/answer.txt                                             via Edit(/**)                                                  owner: rag-engineer
+PASS	allow            prompts/schemas/claim.json                                             via Edit(/**)                                                  owner: rag-engineer
+FAIL	allow            prompts/other/x.txt                                                    via Edit(/**)                                                  owner: unmapped
+PASS	allow            modules/services/openapi.yaml                                          via Edit(/**)                                                  owner: service-engineer
+PASS	allow            tests/probe/X.scala                                                    via Edit(/**)                                                  owner: test-engineer
+PASS	allow            infra/terraform/main.tf                                                via Edit(/**)                                                  owner: infra-engineer
+FAIL	allow            infra/other/x                                                          via Edit(/**)                                                  owner: unmapped
+PASS	allow            scripts/deploy.sh                                                      via Edit(/**)                                                  owner: infra-engineer
+PASS	allow            .github/workflows/ci.yml                                               via Edit(/**)                                                  owner: infra-engineer
+FAIL	allow            .github/CODEOWNERS                                                     via Edit(/**)                                                  owner: unmapped
+PASS	allow            releases/v1.md                                                         via Edit(/**)                                                  owner: deploy-engineer
+PASS	allow            experiments/e1/manifest.json                                           via Edit(/**)                                                  owner: experiment-engineer
+PASS	allow            load-tests/plan.md                                                     via Edit(/**)                                                  owner: experiment-engineer
+PASS	allow            README.md                                                              via Edit(/**)                                                  owner: documentation-engineer
+PASS	allow            docs/architecture.md                                                   via Edit(/**)                                                  owner: documentation-engineer
+PASS	allow            reports/final.md                                                       via Edit(/**)                                                  owner: documentation-engineer
+PASS	allow            docs/incidents/2026-11-01.md                                           via Edit(/**)                                                  owner: incident-responder
+PASS	allow            docs/agent-runs/phase-01/repair-02.md                                  via Edit(/**)                                                  owner: human-owned; orchestrator assembles reports (D3)
+FAIL	allow            CLAUDE.md                                                              via Edit(/**)                                                  owner: factory-engineer (constitutional)
+FAIL	allow            docs/agents.md                                                         via Edit(/**)                                                  owner: factory-engineer (constitutional)
+FAIL	allow            .claude/settings.json                                                  via Edit(/**)                                                  owner: factory-engineer (constitutional)
+FAIL	allow            .claude/agents/test-engineer.md                                        via Edit(/**)                                                  owner: factory-engineer (constitutional)
+FAIL	allow            .claude/hooks/guard-dangerous.sh                                       via Edit(/**)                                                  owner: factory-engineer (constitutional)
+FAIL	allow            .claude/commands/deploy.md                                             via Edit(/**)                                                  owner: factory-engineer (constitutional)
+FAIL	allow            .mcp.json                                                              via Edit(/**)                                                  owner: factory-engineer (constitutional)
+PASS	deny             .claude/.last-test-run                                                 via Edit(./.claude/.last-test-run)                             owner: nobody (markTestRun only, D4)
+PASS	deny             .claude/settings.local.json                                            via Edit(./.claude/settings.local.json)                        owner: nobody (P13)
+FAIL	allow            notes.txt                                                              via Edit(/**)                                                  owner: unmapped
+FAIL	allow            src/main/scala/X.scala                                                 via Edit(/**)                                                  owner: unmapped
+FAIL	allow            modules/other/x.scala                                                  via Edit(/**)                                                  owner: unmapped
+(docs/incidents/** and docs/agent-runs/** are also matched by docs/**; they are listed separately so each owner row has its own rule)
+SUMMARY: 18 case(s) failed

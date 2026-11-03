@@ -1,0 +1,31 @@
+$ git log -1 --format=hello --output=o.txt
+fatal: invalid --pretty format: hello
+exit=128
+cat: o.txt: No such file or directory
+o.txt: 
+$ git log -1 --format=%x23%x21/bin/sh%nexit%x200 --output=hook.sh
+exit=0
+--- hook.sh:
+#!/bin/sh
+exit 0
+$ git log -1 --format=x --outpu=FILE -> exit=128 no-file fatal: invalid --pretty format: x
+$ git log -1 --format=x --outp=FILE -> exit=128 no-file fatal: invalid --pretty format: x
+$ git log -1 --format=x --out=FILE -> exit=128 no-file fatal: invalid --pretty format: x
+$ git log -1 --format=x --ou=FILE -> exit=128 no-file fatal: invalid --pretty format: x
+$ git log -1 --format=x --o=FILE -> exit=128 no-file fatal: invalid --pretty format: x
+$ git diff --output=diff.txt HEAD -> exit=0 WROTE
+$ git show --output=show.txt HEAD -> exit=0 WROTE
+$ git diff --outp=d2.txt -> exit=129 no-file
+$ git log -1 --format=x --output o2.txt (space form) -> exit=128 no-file
+git version 2.50.1 (Apple Git-155)
+$ git log -1 --format=format:hello --output=o.txt
+exit=0 o.txt=[hello]
+$ git log -1 --format=format:x --outpu=abbroutpu.txt -> exit=128 no-file fatal: unrecognized argument: --outpu=abbroutpu.txt
+$ git log -1 --format=format:x --outp=abbroutp.txt -> exit=128 no-file fatal: unrecognized argument: --outp=abbroutp.txt
+$ git log -1 --format=format:x --out=abbrout.txt -> exit=128 no-file fatal: unrecognized argument: --out=abbrout.txt
+$ git log -1 --format=format:x --ou=abbrou.txt -> exit=128 no-file fatal: unrecognized argument: --ou=abbrou.txt
+$ git log -1 --format=format:x --o=abbro.txt -> exit=128 no-file fatal: unrecognized argument: --o=abbro.txt
+$ git log -1 --format=format:x --output o2.txt -> exit=0 WROTE 
+$ git diff --outp=d2.txt HEAD -> exit=129 no-file usage: git diff [<options>] [<commit>] [--] [<path>...]
+$ git show --ou=s2.txt HEAD -> exit=128 no-file fatal: unrecognized argument: --ou=s2.txt
+$ python3 -m json.tool in.json out.json -> exit=0 WROTE

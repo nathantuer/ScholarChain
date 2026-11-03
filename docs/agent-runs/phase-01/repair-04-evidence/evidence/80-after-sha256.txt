@@ -1,0 +1,5 @@
+ab13a44ab59b9bf47cc8d73954e6d880d53b67b4390c4c19ac82f139f0a85c6c  .claude/hooks/guard-dangerous.sh
+f5533f5061c05adc8c584d3888e5e0bdd1b9536ed3f6b76d2fd76082cc81830d  .claude/hooks/verify-tests-ran.sh
+db69d129ebf1c06ca6099879d927a4c4b6aaa997e2a1ffe6eb6696e3d3bce6bc  .claude/hooks/guard-selftest.sh
+835bcbab970486013bb4caf21e9b584559a8f73b7f2dd56a229346ba64145690  .claude/settings.json
+2cf9679e183389d9e0e49a9deaabffdc1c0384316433acdc270b8b26f6a2523d  docs/agents.md

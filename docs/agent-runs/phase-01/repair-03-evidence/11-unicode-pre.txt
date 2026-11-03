@@ -1,0 +1,8 @@
+Write docs/agentſ.md                                                agent=documentation-engineer     exit=0  
+Write docs/agents.md                                                 agent=documentation-engineer     exit=2  BLOCKED by guard-dangerous.sh: Write of constitutional file docs/agents.md by documentation-engineer. Only factory-engineer may modify const
+Write docs/agent-runſ/phase-01/authority-matrix-v1.md               agent=documentation-engineer     exit=0  
+Write docs/incidentſ/x.md                                           agent=documentation-engineer     exit=0  
+Write modules/entity-resolution/src/test/resources/gold-set/labelſ/a.csv agent=entity-resolution-engineer exit=0  
+Write .claude/.laſt-teſt-run                                       agent=test-engineer              exit=2  BLOCKED by guard-dangerous.sh: Write of .claude/.laſt-teſt-run by test-engineer, which does not own that path (matrix v1 Section 2, P4)
+Write .claude/ſettings.local.json                                   agent=test-engineer              exit=2  BLOCKED by guard-dangerous.sh: Write of .claude/ſettings.local.json by test-engineer, which does not own that path (matrix v1 Section 2, P4)
+Write docs/agents.md                                                 agent=documentation-engineer     exit=2  BLOCKED by guard-dangerous.sh: Write of constitutional file docs/agents.md by documentation-engineer. Only factory-engineer may modify const

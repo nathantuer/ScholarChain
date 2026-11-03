@@ -1,0 +1,62 @@
+# hook=/private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/copy/.claude/hooks/verify-tests-ran.sh sha256=452b48895bc16bc8f3f13229caecd6f47075956b1e1bccf66bdf6fed1a9e5760 label=new mode=full
+# real sbt on PATH outside the fake: /Users/nathan.t/.sdkman/candidates/sbt/current/bin/sbt
+# sbt resolved by hook PATH: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/fakebin/sbt
+PASS	T1	exit=0(expect 0)	sbt-calls=0(expect 0)	stop_hook_active=false	fake-sbt-rc=1	(a) clean tree, no relevant change -> allow
+        stderr: 
+PASS	T2	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=false	fake-sbt-rc=1	(c) no build.sbt, relevant change -> refuse, names sbt check
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): Relevant source changed and tests are not current (test marker .claude/.last-test-run is missing; mode: timestamp). Changed relevant paths:   - modules/core/src/main/scala/A.scala No build exists yet (build.sbt is missing), so the required test command 'sbt
+PASS	T2m	message contains "sbt check"
+PASS	T3	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=false	fake-sbt-rc=1	(b) build present, sbt fails -> refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+        record: format=scholarchain-test-failure/v1 fingerprint=timestamp:af8232fac0a3f098106f6019dfa8d406613e9c43597ce1d0d1208cc68458af44 key=m3-a1 result=failed recorded-at=2026-11-02T07:31:57Z checksum=fc2703cf4f688c5372433ba8659c37a4a3b1c9adc613ef5345b03515bf1df357 
+PASS	T4.1	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	stop_hook_active, unchanged inputs, attempt 1 -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (timestamp:af8232fac0a3f098106f6019dfa8d406613e9c43597ce1d0d1208cc68458af44); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused until 's
+PASS	T4.2	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	stop_hook_active, unchanged inputs, attempt 2 -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (timestamp:af8232fac0a3f098106f6019dfa8d406613e9c43597ce1d0d1208cc68458af44); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused until 's
+PASS	T4.3	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	stop_hook_active, unchanged inputs, attempt 3 -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (timestamp:af8232fac0a3f098106f6019dfa8d406613e9c43597ce1d0d1208cc68458af44); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused until 's
+PASS	T4.4	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	stop_hook_active, unchanged inputs, attempt 4 -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (timestamp:af8232fac0a3f098106f6019dfa8d406613e9c43597ce1d0d1208cc68458af44); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused until 's
+PASS	T4.5	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	stop_hook_active, unchanged inputs, attempt 5 -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (timestamp:af8232fac0a3f098106f6019dfa8d406613e9c43597ce1d0d1208cc68458af44); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused until 's
+PASS	T4m	message contains "sbt check"
+PASS	T4n	message contains "not re-run"
+PASS	T5	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	stop_hook_active, inputs changed -> sbt re-run, fails -> refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6a	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	record deleted -> sbt re-run, fails -> refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6b	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	record fingerprint edited (checksum mismatch) -> re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6c	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	record is garbage -> re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6d	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	record unreadable (mode 000) -> re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6e	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	record is a symlink -> ignored, re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6f	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	forged record result=passed -> ignored, re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6g	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	record with another key -> ignored, re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T6h	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	control: valid record, unchanged -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (timestamp:135b9928f776a596ecd9558023e889c104976be7315e98a38182b524ce3e6130); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused until 's
+PASS	T7	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=false	fake-sbt-rc=1	fresh stop, valid record, unchanged -> sbt re-run (only loop attempts skip), refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	T8	exit=0(expect 0)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=0	(b) inputs changed, sbt passes -> allow
+        stderr: 
+        record after allow: removed
+PASS	TH1	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=false	fake-sbt-rc=1	hash mode, stale hash, sbt fails -> refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+        record fingerprint: fingerprint=inputs-sha256:5112191caea4b44b6a3965721596cb7c90fcfefb0de6b2426060ef8a92920dba
+PASS	TH2	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	hash mode, stop_hook_active, unchanged -> refuse, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (inputs-sha256:5112191caea4b44b6a3965721596cb7c90fcfefb0de6b2426060ef8a92920dba); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused unti
+PASS	TH3	exit=2(expect 2)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	hash mode, mtime changed but content identical -> same section 8.1 hash, sbt not called
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' already failed for exactly these inputs (inputs-sha256:5112191caea4b44b6a3965721596cb7c90fcfefb0de6b2426060ef8a92920dba); it was not re-run. Fix the failure (owner of the failing module), run 'sbt check', then stop. Completion stays refused unti
+PASS	TH4	exit=2(expect 2)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=1	hash mode, content changed (same mtime as before) -> re-run, refuse
+        stderr: verify-tests-ran.sh refused completion for test-engineer (SubagentStop): 'sbt check' failed (exit 1); completion refused. Last log lines: [fake sbt] args: -batch check [error] fake sbt check failed Full log: /private/tmp/claude-501/-Users-nathan-t-ScholarChain/2d3fa9f9-e193-43a2-b5cf-6581136bf61c/scratchpad/phase01-repair-02/m3/
+PASS	TH5	exit=0(expect 0)	sbt-calls=1(expect 1)	stop_hook_active=true	fake-sbt-rc=0	hash mode, content changed, sbt passes -> allow
+        stderr: 
+PASS	TH6	exit=0(expect 0)	sbt-calls=0(expect 0)	stop_hook_active=false	fake-sbt-rc=1	(a) hash mode, marker hash equals inputs -> allow
+        stderr: 
+PASS	TH7	exit=0(expect 0)	sbt-calls=0(expect 0)	stop_hook_active=true	fake-sbt-rc=1	(a) hash mode fresh, stop_hook_active -> allow
+        stderr: 
+# SUMMARY new: 29 pass, 0 fail (29 cases); total fake sbt calls: 14
