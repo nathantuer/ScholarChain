@@ -1,0 +1,21 @@
+Phase 2 commit record
+=====================
+
+commit:   d1a7b54ab927e7636c812bfdb6c7a0474d326082
+short:    d1a7b54
+message:  Phase 2: establish ScholarChain build and repository skeleton
+author:   Nathan Tueres
+date:     2026-11-05T12:56:10-06:00
+parent:   158b4a69481c3d39eb90ca210c684af6d0e738be
+stat:     99 files changed, 4163 insertions(+), 10 deletions(-)
+contents: 3 ratified constitutional files (.claude/hooks/guard-dangerous.sh,
+          .claude/hooks/guard-selftest.sh, docs/agents.md), 36 build and
+          skeleton files, 60 evidence files under docs/agent-runs/phase-02/
+pushed:   no (git push is human-only; outstanding)
+
+Acceptance: human-gate.md section 7, accepted by the human on 2026-11-05.
+This file and the section 7 hash update are not part of d1a7b54; they
+belong in a follow-up commit.
+
+Recorded by the orchestrator on 2026-11-05 from `git log -1 d1a7b54` and
+`git show --stat d1a7b54`.
