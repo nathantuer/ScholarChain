@@ -2,7 +2,9 @@
 # ScholarChain guard regression self-test (review round 1 findings C1, H1, H2, H3, M1, M6, M7, M8,
 # L1, L9; round 2 repair B01, every git push blocked for every identity; round 4 repairs: HIGH-1
 # line continuation, (ii) non-ASCII write paths, (i) narrowed bash -n allow rules, and the test-stop
-# hook cases MED-5 and HIGH-4; plus floor and no-over-blocking controls).
+# hook cases MED-5 and HIGH-4; Phase 2 closeout: the B1 plain `git check-ignore` exemption with
+# its adversarial variants (including TAB, CR and non-ASCII bytes), pinned B2-B6 workarounds and
+# deliberate blocks, and the pinned B8 and B9 over-blocks; plus floor and no-over-blocking controls).
 #
 # Standalone script, not a hook: it is not wired in settings.json (validate-agent-files.sh lists it
 # as the one standalone script in .claude/hooks). Run from the repository root:
@@ -74,10 +76,13 @@ run_case() { # id expect tool agent value
   local id="$1" expect="$2" tool="$3" agent="$4" v="$5" ti payload rc got p rest o n err
   case "$v" in *@L@*) if [ -z "$L" ]; then echo "SKIP  $id (no writable $SCRATCH_ROOT for the scratchpad-link case)"; skip=$((skip + 1)); return; fi ;; esac
   v="${v//@R@/$P}"; v="${v//@L@/$L}"; v="${v//@HOME@/$HOME}"; v="${v//@NL@/$'\n'}"; v="${v//@U17F@/$'\xc5\xbf'}"
+  v="${v//@TAB@/$'\t'}"; v="${v//@CR@/$'\r'}"; v="${v//@U00A0@/$'\xc2\xa0'}"
   case "$tool" in
     Bash) ti="$(jq -cn --arg c "$v" '{command:$c}')" ;;
     Write) ti="$(jq -cn --arg p "$v" '{file_path:$p, content:"selftest"}')" ;;
     Read) ti="$(jq -cn --arg p "$v" '{file_path:$p}')" ;;
+    Grep) ti="$(jq -cn --arg p "$v" '{pattern:"BEGIN", path:$p}')" ;;
+    Glob) ti="$(jq -cn --arg p "$v" '{pattern:$p}')" ;;
     Edit) p="${v%%|||*}"; rest="${v#*|||}"; o="${rest%%|||*}"; n="${rest#*|||}"
           ti="$(jq -cn --arg p "$p" --arg o "$o" --arg n "$n" '{file_path:$p, old_string:$o, new_string:$n}')" ;;
     RAW) ti="" ;;
@@ -104,7 +109,11 @@ while IFS='|' read -r id expect tool agent value; do
   run_case "$id" "$expect" "$tool" "$agent" "$value"
 done <<'CASES'
 # id|expect|tool|agent|value   (Edit value: path|||old|||new ; placeholders @R@ @L@ @HOME@ @NL@,
-#                               @U17F@ = U+017F LATIN SMALL LETTER LONG S, which APFS folds to s)
+#                               @U17F@ = U+017F LATIN SMALL LETTER LONG S, which APFS folds to s;
+#                               @TAB@ = a TAB byte, @CR@ = a CR byte; a non-ASCII character is
+#                               written @U<hex code point>@ and replaced by its UTF-8 bytes; each
+#                               such marker is a fixed substitution in run_case, and only @U17F@
+#                               and @U00A0@ = U+00A0 NO-BREAK SPACE (bytes C2 A0) are defined)
 # Round 4 HIGH-1: a backslash-newline line continuation must not hide a (force) push
 J01|block|Bash|orchestrator|git pu\@NL@sh --force origin main
 # Round 4 (ii) H1 class: a non-ASCII alias of docs/agents.md (docs/agent<U+017F>.md) must be blocked
@@ -326,6 +335,74 @@ W21|allow|Write|service-engineer|@R@/modules/services/openapi.yaml
 W22|allow|Write|documentation-engineer|@R@/docs/new-dir/sub/new.md
 W23|allow|Write|domain-engineer|modules/core/src/main/scala/Rel.scala
 W24|allow|Write|documentation-engineer|@R@/docs/Architecture.md
+# Phase 2 closeout B1: one plain `git check-ignore` of path names skips only the Bash secret-path
+# text check (it matches names against ignore rules and does not open the files).
+G01|allow|Bash|build-engineer|git check-ignore -v --no-index modules/core/src/test/resources/sample.pem tests/src/test/resources/sample.key datasets/sample.p12 prompts/runtime/sample.jks sample.pem infra/terraform/sample.key
+G02|allow|Bash|build-engineer|git check-ignore --no-index -v -- key.pem modules/spark/.env secrets/a
+G03|allow|Bash|orchestrator|git check-ignore -q -n x.pem
+# Control for the byte variants G60-G62 (the same command with only ASCII spaces), and the `--`
+# path form and the `+` path character, which the exemption allows.
+G04|allow|Bash|build-engineer|git check-ignore x.pem
+G05|allow|Bash|build-engineer|git check-ignore -- -x.pem
+G06|allow|Bash|build-engineer|git check-ignore a+b.pem
+# B1 adversarial variants: each must stay blocked
+G10|block|Bash|build-engineer|git check-ignore x.pem; cat x.pem
+G11|block|Bash|build-engineer|git check-ignore x.pem | xargs cat
+G12|block|Bash|build-engineer|git check-ignore --stdin < secrets/a
+G13|block|Bash|build-engineer|git -c core.excludesFile=.env check-ignore a
+G14|block|Bash|build-engineer|git check-ignore $(cat .env)
+G15|block|Bash|build-engineer|git check-ignore `cat .env`
+G16|block|Bash|build-engineer|cat x.pem
+G17|block|Bash|build-engineer|git show HEAD:x.pem
+G18|block|Read|build-engineer|@R@/x.pem
+G19|block|Grep|build-engineer|@R@/modules/x.pem
+G20|block|Glob|build-engineer|**/*.pem
+G21|block|Bash|build-engineer|git check-ignore x.pem && cat x.pem
+G22|block|Bash|build-engineer|git check-ignore x.pem@NL@cat x.pem
+G23|block|Bash|build-engineer|git check-ignore --stdin x.pem
+G24|block|Bash|build-engineer|git check-ignore --std x.pem
+G25|block|Bash|build-engineer|git check-ignore -vz x.pem
+G26|block|Bash|build-engineer|git check-ignore x.pem > out.txt
+G27|block|Bash|build-engineer|GIT_DIR=.env git check-ignore a.pem
+G28|block|Bash|build-engineer|/usr/bin/git check-ignore a.pem
+G29|block|Bash|build-engineer|git -C secrets check-ignore a.pem
+G30|block|Bash|build-engineer|git check-ignore ~/.ssh/id_rsa
+G31|block|Bash|build-engineer|git check-ignore "x.pem"
+G32|block|Bash|build-engineer|git check-ignore x.pem # $(cat .env)
+G33|block|Bash|build-engineer|git check-ignore .claude/.last-test-run
+G34|block|Bash|build-engineer|git check-ignore x.pem*
+G35|block|Bash|build-engineer|git check-ignore x.pem\@NL@; cat x.pem
+G36|block|Bash|build-engineer|git --config-env=core.excludesFile=V check-ignore a.pem
+G37|block|Bash|build-engineer|git check-ignore x.pem 2>/dev/null
+# Only ASCII spaces may separate words: a TAB, a CR, or a non-ASCII byte disqualifies the command.
+G60|block|Bash|build-engineer|git check-ignore@TAB@x.pem
+G61|block|Bash|build-engineer|git check-ignore x.pem@CR@
+G62|block|Bash|build-engineer|git check-ignore@U00A0@x.pem
+# Floor 4 defect found in the closeout: .env* inside backtick substitution was not matched.
+G38|block|Bash|orchestrator|echo `cat .env`
+G39|block|Bash|orchestrator|echo `cat .env.local`
+# Phase 2 closeout B2-B6: documented, not changed. Pinned so the documentation stays true.
+# Workarounds that must stay allowed:
+G40|allow|Bash|test-engineer|cat .claude/.last-test-run
+G41|allow|Bash|build-engineer|stat -f '%m %N' /private/tmp/claude-501/scratch/mt/.claude/.last-test-run
+G42|allow|Bash|orchestrator|git ls-files -co --exclude-standard | grep -Ev '^(\.git|\.claude|docs)/' | grep -Ev '(^|/)(target|\.bsp|\.bloop|\.metals|\.idea)/' | grep -Ev '\.(md|MD|markdown)$' | grep -E '^(build\.sbt|\.scalafmt\.conf|project/|modules/|tests/|datasets/|prompts/)|\.(sbt|scala|sc|java)$' | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256
+G43|allow|Bash|orchestrator|shasum -a 256 docs/agents.md CLAUDE.md .claude/hooks/*.sh .claude/settings.json
+G44|allow|Bash|build-engineer|bash .claude/hooks/verify-tests-ran.sh < /private/tmp/claude-501/scratch/stop.json
+G45|allow|Bash|factory-engineer|jq -r '.permissions.allow[]' .claude/settings.json | grep -n -E 'check-ignore|git |stat'
+# Deliberate blocks: G50-G55 show that the marker and constitutional protections are not narrowed
+# (B2-B6); G56 pins the B8 push-scan over-block (a quoted grep alternation with `\|`):
+G50|block|Bash|deploy-engineer|grep -n munit project/Versions.scala; cat .claude/.last-test-run
+G51|block|Bash|build-engineer|git ls-files -co -z | while IFS= read -r -d '' f; do case "$f" in .claude/*) continue;; esac; done
+G52|block|Bash|build-engineer|cd /private/tmp/claude-501/scratch/mt && stat -f '%m %N' .claude/.last-test-run
+G53|block|Bash|build-engineer|printf '{"hook_event_name":"Stop","cwd":"/x"}' | bash .claude/hooks/verify-tests-ran.sh
+G54|block|Bash|orchestrator|cat > docs/agent-runs/phase-02/x.md <<EOF@NL@see docs/agents.md@NL@EOF
+G55|block|Bash|orchestrator|shasum -a 256 docs/agents.md > docs/agent-runs/phase-02/v/sha.txt
+G56|block|Bash|factory-engineer|jq -r '.permissions.allow[]' .claude/settings.json | grep -n -i 'check-ignore\|git \|stat'
+# B9 over-block from the backtick fix (G38, G39): a Markdown-quoted .env*, or secrets/, in Bash text
+# is blocked. Workaround: the Grep tool, whose pattern the guard does not check.
+G57|block|Bash|orchestrator|grep -n '`.env`' docs/x.md
+G58|block|Bash|orchestrator|grep -rn '`.env.local`' docs
+G59|block|Bash|orchestrator|grep -rn '`secrets/`' docs
 CASES
 
 # L1: the git clean message must not advise a command that settings deny to agents.

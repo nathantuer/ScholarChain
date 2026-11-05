@@ -1,0 +1,49 @@
+// ScholarChain dependency ledger (docs/agents.md section 3.2, P5).
+//
+// Every Scala, library, and container-runtime version literal used by build.sbt lives here.
+// sbt itself is pinned in project/build.properties; sbt plugins are pinned in project/plugins.sbt.
+// Those three files together are the single version ledger.
+//
+// Ownership: build-engineer owns the structure (adding or removing entries, comments, names).
+// dependency-updater may change version values only. Keep each value a plain string literal in
+// the form N.N[.N...][-qualifier] so the guard's version masking can admit value-only edits.
+// No ranges, no "latest", no "+", no SNAPSHOT dependencies. `sbt check` enforces this
+// (verifyBuildPolicy).
+object Versions {
+
+  // ScholarChain's own artifact version (not a dependency).
+  final val scholarchain = "0.1.0-SNAPSHOT"
+
+  // Scala 3 LTS line. 3.3.9 depends on scala-library 2.13.18, the same Scala 2.13 standard
+  // library that Spark 4.2.1 ships, so the Spark runtime classpath and Scala 3 code agree.
+  final val scala3 = "3.3.9"
+
+  // JVM bytecode and API target (javac --release / scalac -release). Spark 4.x requires Java 17+.
+  final val javaRelease = "17"
+
+  // JSON: one library for the whole Scala codebase.
+  final val upickle = "4.4.3"
+
+  // Tests: MUnit everywhere.
+  final val munit = "1.3.6"
+
+  // Logging: API at compile scope, implementation at Runtime scope (services only).
+  // slf4j-api matches the slf4j version Spark 4.2.1 ships, so the cross-module tests project
+  // (which puts Spark and the runtime modules on one classpath) sees no slf4j eviction.
+  final val slf4j = "2.0.17"
+  final val logback = "1.5.38"
+
+  // Hadoop and Spark are Provided: the EMR runtime supplies them. Hadoop is aligned with the
+  // hadoop.version that Spark 4.2.1 is built against (3.5.0) so both batch modules see one Hadoop.
+  final val hadoop = "3.5.0"
+  final val spark = "4.2.1"
+
+  // scalafmt core. sbt-scalafmt and the scalafmt CLI read the version from .scalafmt.conf, which
+  // must carry the same literal; verifyBuildPolicy (part of `sbt check`) fails when they differ.
+  final val scalafmt = "3.11.5"
+
+  // Pinned Java runtime base image for local container builds (docker/**), passed to the
+  // Dockerfile as a build argument. Tag and index digest verified against registry-1.docker.io.
+  final val javaRuntimeImage =
+    "eclipse-temurin:17.0.20.1_1-jre-noble@sha256:e13d2fc95a199cda333a2d8ce67a48727029dda50782bb8ecaced710932ac920"
+}

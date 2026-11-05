@@ -1,0 +1,6 @@
+# MED-6 component timings, 2026-11-03T23:35:12Z
+git status --porcelain=v1 -z --untracked-files=all: exit=0, 0.068 s
+git ls-files -co --exclude-standard -z: exit=0, 0.063 s
+git ls-files -co -z: exit=0, 0.252 s
+shasum -a 256 over all 291 non-ignored files (superset of the relevant set): exit=0, 0.320 s
+.git size: 1.6M	.git

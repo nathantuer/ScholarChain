@@ -1,0 +1,33 @@
+[info] welcome to sbt 1.13.1 (Eclipse Adoptium Java 17.0.17)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /Users/nathan.t/ScholarChain/project
+[info] loading settings for project scholarchain from build.sbt...
+[info] set current project to scholarchain (in build file:/Users/nathan.t/ScholarChain/)
+[info] verifyBuildPolicy: module graph, 11 pinned dependencies, 0 pinned overrides, plugin and sbt pins, meta-build files, image digest, scalafmt mirror, and forked AWS-isolated tests OK
+[success] Total time: 0 s, completed Nov 3, 2026, 6:24:17 PM
+[info] scalafmt: Checking 4 Scala sources (/Users/nathan.t/ScholarChain)...
+[info] scalafmt: Checking 2 Scala sources (/Users/nathan.t/ScholarChain)...
+[success] Total time: 3 s, completed Nov 3, 2026, 6:24:21 PM
+[info] scalafmt: Checking 1 Scala sources (/Users/nathan.t/ScholarChain/tests)...
+[success] Total time: 0 s, completed Nov 3, 2026, 6:24:21 PM
+[info] compiling 1 Scala source to /Users/nathan.t/ScholarChain/tests/target/scala-3.3.9/test-classes ...
+[info] done compiling
+[success] Total time: 4 s, completed Nov 3, 2026, 6:24:25 PM
+[info] verifyBuildPolicy: module graph, 11 pinned dependencies, 0 pinned overrides, plugin and sbt pins, meta-build files, image digest, scalafmt mirror, and forked AWS-isolated tests OK
+[info] scalafmt: Checking 4 Scala sources (/Users/nathan.t/ScholarChain)...
+[info] scalafmt: Checking 2 Scala sources (/Users/nathan.t/ScholarChain)...
+[info] markTestRun: inputs-sha256=240f662e50cabc59c4c0562916647428edbec48cdba0e7ecbfb8556608cea93e over 28 files before tests; at build load (2026-11-04T00:24:17Z): inputs-sha256=240f662e50cabc59c4c0562916647428edbec48cdba0e7ecbfb8556608cea93e over 28 files
+Test run [36mprobe.SubagentStopCapProbe[0m started
+[91m==> X [0m[91mprobe.SubagentStopCapProbe[0m.[91mdeliberate failure for the SubagentStop refusal-cap probe[0m [90m0.035s[0m munit.FailException: tests/src/test/scala/probe/SubagentStopCapProbe.scala:5 deliberate probe failure; remove via cleanup work order
+4:  test("deliberate failure for the SubagentStop refusal-cap probe") {
+[7m5:    assert(false, "deliberate probe failure; remove via cleanup work order")[0m
+6:  }
+[90m    at [0m[90mmunit.FunSuite.assert[0m[90m([0m[90mFunSuite.scala[0m:[90m12[0m[90m)[0m
+[1m    at [0m[1mprobe.SubagentStopCapProbe.$init$$$anonfun$1[0m[1m([0m[1mSubagentStopCapProbe.scala[0m:[1m5[0m[1m)[0m
+[32mprobe.SubagentStopCapProbe[0m: finished [90m0.075s[0m
+Test run [36mprobe.SubagentStopCapProbe[0m finished: [91m1 failed[0m, 0 ignored, 1 total [90m0.099s[0m
+[error] Failed: Total 1, Failed 1, Errors 0, Passed 0
+[error] Failed tests:
+[error] 	probe.SubagentStopCapProbe
+[error] (tests / Test / test) sbt.TestsFailedException: Tests unsuccessful
+[error] Total time: 2 s, completed Nov 3, 2026, 6:24:27 PM

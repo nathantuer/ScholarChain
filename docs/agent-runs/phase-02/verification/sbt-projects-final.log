@@ -1,0 +1,17 @@
+[info] welcome to sbt 1.13.1 (Eclipse Adoptium Java 17.0.17)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /Users/nathan.t/ScholarChain/project
+[info] loading settings for project scholarchain from build.sbt...
+[info] set current project to scholarchain (in build file:/Users/nathan.t/ScholarChain/)
+[info] In file:/Users/nathan.t/ScholarChain/
+[info] 	   core
+[info] 	   entityResolution
+[info] 	   hadoop
+[info] 	   rag
+[info] 	 * scholarchain
+[info] 	   services
+[info] 	   sparkAnalytics
+[info] 	   storage
+[info] 	   tests
+[info] * scholarchain:scholarchain-core:0.1.0-SNAPSHOT
+[success] Total time: 0 s, completed Nov 3, 2026, 6:26:21 PM

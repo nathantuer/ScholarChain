@@ -1,0 +1,14 @@
+[info] welcome to sbt 1.13.1 (Eclipse Adoptium Java 17.0.17)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /Users/nathan.t/ScholarChain/project
+[info] loading settings for project scholarchain from build.sbt...
+[info] set current project to scholarchain (in build file:/Users/nathan.t/ScholarChain/)
+[info] verifyBuildPolicy: module graph, 11 pinned dependencies, and scalafmt mirror OK
+[success] Total time: 0 s, completed Nov 3, 2026, 5:17:13 PM
+[info] scalafmt: Checking 4 Scala sources (/Users/nathan.t/ScholarChain)...
+[info] scalafmt: Checking 2 Scala sources (/Users/nathan.t/ScholarChain)...
+[success] Total time: 3 s, completed Nov 3, 2026, 5:17:16 PM
+[success] Total time: 0 s, completed Nov 3, 2026, 5:17:16 PM
+[success] Total time: 2 s, completed Nov 3, 2026, 5:17:19 PM
+[info] markTestRun: wrote .claude/.last-test-run (inputs-sha256=4dd51f94f1db1f5d06b934d7b88bd967f72ab19d171cd9a84d6fce90599411a8 over 8 relevant files)
+[success] Total time: 1 s, completed Nov 3, 2026, 5:17:20 PM

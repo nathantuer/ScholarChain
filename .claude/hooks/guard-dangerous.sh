@@ -127,10 +127,51 @@ relpath() {
 # ---------------------------------------------------------------------------------------------
 # Secret-path detection (floor invariant 4). Used for Read/Grep/Glob paths and Bash/MCP text.
 # ---------------------------------------------------------------------------------------------
-SECRET_RE='(^|[[:space:]/=:@<>"'"'"'(])\.env[a-z0-9_.-]*($|[[:space:];&|)<>"'"'"'/])|\.terraform\.d/credentials|credentials\.tfrc\.json|\.terraformrc|\.config/gh/hosts\.yml|\.kube/config|(^|[[:space:]/=:"'"'"'(])secrets?/|\.pem($|[^a-z0-9])|\.key($|[^a-z0-9_-])|id_rsa|id_dsa|id_ecdsa|id_ed25519|\.aws/credentials|\.aws/sso|\.ssh/|\.netrc|\.git-credentials|credentials\.json|\.p12($|[^a-z0-9])|\.pfx($|[^a-z0-9])|\.jks($|[^a-z0-9])|\.keystore($|[^a-z0-9])|\.tfstate|\.docker/config\.json|\.npmrc|\.pypirc'
+# A backtick counts as a delimiter around .env* and secrets/ (Phase 2 closeout: `cat .env` inside
+# backtick substitution was not matched before).
+SECRET_RE='(^|[[:space:]/=:@<>"'"'"'(`])\.env[a-z0-9_.-]*($|[[:space:];&|)<>"'"'"'/`])|\.terraform\.d/credentials|credentials\.tfrc\.json|\.terraformrc|\.config/gh/hosts\.yml|\.kube/config|(^|[[:space:]/=:"'"'"'(`])secrets?/|\.pem($|[^a-z0-9])|\.key($|[^a-z0-9_-])|id_rsa|id_dsa|id_ecdsa|id_ed25519|\.aws/credentials|\.aws/sso|\.ssh/|\.netrc|\.git-credentials|credentials\.json|\.p12($|[^a-z0-9])|\.pfx($|[^a-z0-9])|\.jks($|[^a-z0-9])|\.keystore($|[^a-z0-9])|\.tfstate|\.docker/config\.json|\.npmrc|\.pypirc'
 
 is_secret_path() {
   printf '%s\n' "$(lower "$1")" | grep -Eq -- "$SECRET_RE"
+}
+
+# Phase 2 closeout B1: returns 0 only when raw command text $1 is exactly one plain
+# `git check-ignore [OPTION...] [--] PATH...`. git check-ignore matches path NAMES against ignore
+# rules; it does not open the named files. It is the only exemption from the Bash secret-path TEXT
+# check, and it is deliberately narrow:
+#  - only ASCII letters, digits, spaces and . _ / + - are allowed anywhere in the command, so no
+#    quotes, $, backticks, ; & | < > ( ) * ? [ { ~ = \ # or newlines: no second command, pipe,
+#    redirection, substitution, glob, or variable can appear;
+#  - the first two words are literally `git check-ignore`, so no git global option (-c, -C,
+#    --git-dir, --config-env, ...) and no environment prefix (GIT_DIR=...) can appear;
+#  - options before `--` must be exactly one of -v --verbose -n --non-matching --no-index -q
+#    --quiet; any other option (including --stdin, -z, bundled short options, and git's abbreviated
+#    long options such as --std) disqualifies the command;
+#  - at least one path is required.
+# Read, Grep and Glob secret denial and every other check in check_command_text are unchanged.
+plain_check_ignore() {
+  local c="$1" tok endopts=0 n=0 rest
+  # The trailing sentinel "x" keeps $(...) from stripping a newline, the one character that would
+  # otherwise vanish from the leftover set.
+  rest="$(printf '%s' "$c" | LC_ALL=C tr -d 'A-Za-z0-9 ._/+-'; printf 'x')"
+  [ "$rest" = "x" ] || return 1
+  set -f
+  # shellcheck disable=SC2086  # deliberate word splitting; only spaces can separate words here
+  set -- $c
+  set +f
+  [ "$#" -ge 3 ] && [ "$1" = "git" ] && [ "$2" = "check-ignore" ] || return 1
+  shift 2
+  for tok in "$@"; do
+    if [ "$endopts" -eq 0 ]; then
+      case "$tok" in
+        --) endopts=1; continue ;;
+        -v|--verbose|-n|--non-matching|--no-index|-q|--quiet) continue ;;
+        -*) return 1 ;;
+      esac
+    fi
+    n=$((n + 1))
+  done
+  [ "$n" -ge 1 ]
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -411,6 +452,9 @@ check_command_text() {
   # backslashes so that t'erraform' or "apply" cannot split a keyword.
   n="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | tr '\n\t\r' '   ' | sed -E 's/[[:space:]]+/ /g')"
   sq="$(printf '%s' "$n" | tr -d "\"'\\\\")"
+  # B1: a single plain `git check-ignore` of path names skips only the secret-path text check below.
+  local ci_names_only=0
+  if [ "$source" = "Bash command" ] && plain_check_ignore "$raw"; then ci_names_only=1; fi
   local t
   for t in "$n" "$sq"; do
     m() { printf '%s\n' "$t" | grep -Eq -- "$1"; }
@@ -581,8 +625,8 @@ EOF
       fi
     fi
 
-    # --- Secret reads (floor 4)
-    if is_secret_path "$t"; then
+    # --- Secret reads (floor 4). The only exemption is a plain `git check-ignore` (B1, above).
+    if [ "$ci_names_only" -eq 0 ] && is_secret_path "$t"; then
       block "$source references a secret path (.env*, secrets/, private keys, credential files, Terraform state)" "secrets come only from AWS Secrets Manager or approved local placeholders; the human handles credentials"
     fi
     if m '(^|[;&|(`][[:space:]]*|^[[:space:]]*)(printenv|env)[[:space:]]*($|[;&|>])' || m '\$\{?[a-z0-9_]*(secret|token|password|passwd|api_key|apikey|private_key)[a-z0-9_]*'; then

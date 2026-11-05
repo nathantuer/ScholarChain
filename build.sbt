@@ -1,0 +1,340 @@
+// ScholarChain sbt multi-project build (build-engineer).
+//
+// Environment input surface. No setting or task in this build reads an environment variable or
+// a system property itself (no sys.env, sys.props, or getenv). These inputs still affect what
+// the build does, through the tools and launcher it runs:
+//   - git (markTestRun's inputs-sha256 file set): GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, and
+//     git's global and per-repository excludes (core.excludesFile, .git/info/exclude). The Stop
+//     hook (.claude/hooks/verify-tests-ran.sh) runs the same `git ls-files` and shares these
+//     inputs, so marker and hook stay consistent; they change which files are certified.
+//   - docker (dockerLocal): DOCKER_HOST and DOCKER_CONTEXT select the daemon that receives the
+//     build context; the docker CLI's own configuration applies as well. Default: local daemon.
+//   - dependency resolution: COURSIER_* variables (for example COURSIER_REPOSITORIES,
+//     COURSIER_CACHE), ~/.sbt global settings and global plugins, and ~/.ivy2 or proxy settings
+//     can change where artifacts come from. Versions are still the ledger's exact pins.
+//   - the JVM running sbt: JAVA_HOME (JDK; Java 17+ required), SBT_OPTS, JAVA_OPTS, and
+//     .jvmopts or .sbtopts files if someone adds them.
+//   - forked test JVMs inherit the caller's whole environment (sbt adds Test / envVars on top; it
+//     cannot remove a variable). Test / envVars below overrides the AWS credential and metadata
+//     variables in every forked test JVM; see awsIsolationEnv.
+//
+// Versions: every version literal lives in the ledger (project/Versions.scala,
+// project/plugins.sbt, project/build.properties). This file references Versions.* only.
+//
+// No secrets, cloud endpoints, credentials, registries, or deployment procedures belong here.
+
+// ---------------------------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------------------------
+// fmt         rewrite formatting of the build definition and of all sources.
+// check       repository definition of done: build policy, format check, compile, all tests
+//             (every module plus the cross-module `tests` project, AWS-requiring tests
+//             excluded), then markTestRun. Each step aborts the sequence on failure.
+//             markTestRun itself re-requires the policy and format checks and runs every test,
+//             so `sbt markTestRun` alone writes a marker only when `check` would pass.
+// packageJobs assemble batch job jars (Hadoop and Spark are Provided, so excluded).
+// dockerLocal assemble the services jar and build a local image from docker/services.
+addCommandAlias("fmt", "; scalafmtSbt ; scalafmtAll")
+addCommandAlias(
+  "check",
+  "; verifyBuildPolicy ; scalafmtSbtCheck ; scalafmtCheckAll ; Test/compile ; markTestRun"
+)
+addCommandAlias(
+  "packageJobs",
+  "; hadoop/assembly ; entityResolution/assembly ; sparkAnalytics/assembly"
+)
+addCommandAlias("dockerLocal", "; dockerBuildLocal")
+
+// verifyBuildPolicy is declared in project/BuildPolicy.scala and implemented below. markTestRun is
+// declared and defined only in project/TestMarker.scala (TestMarker.rootSettings), whose marker
+// writer is private to it (review finding R2-N1).
+import BuildPolicy.verifyBuildPolicy
+
+lazy val dockerBuildLocal =
+  taskKey[String]("Builds the local services image from docker/services (no push).")
+
+// ---------------------------------------------------------------------------------------------
+// Shared settings
+// ---------------------------------------------------------------------------------------------
+ThisBuild / organization := "scholarchain"
+ThisBuild / version := Versions.scholarchain
+ThisBuild / scalaVersion := Versions.scala3
+ThisBuild / scalacOptions ++= Seq(
+  "-encoding",
+  "utf8",
+  "-release",
+  Versions.javaRelease,
+  "-deprecation",
+  "-feature",
+  "-unchecked",
+  "-Wunused:all",
+  "-Werror"
+)
+ThisBuild / javacOptions ++= Seq("--release", Versions.javaRelease, "-encoding", "UTF-8")
+
+// MUnit tag name for tests that need live AWS. `check` never runs them: every project passes
+// --exclude-tags to MUnit. Tests declare it with `munit.Tag("RequiresAws")`.
+// There is no run path for RequiresAws tests yet; adding one needs a human-approved work order.
+val RequiresAwsTag = "RequiresAws"
+
+// Defence in depth for every forked test JVM (review finding L2): an untagged test must not reach
+// real AWS credentials or instance metadata. sbt starts the forked JVM with the caller's
+// environment plus these entries (java.lang.ProcessBuilder environment().put), so each listed
+// variable is overridden; it cannot be removed. Credential variables are therefore set to the
+// empty string, which AWS SDKs treat as unset (unverified per SDK; no SDK is on the classpath
+// yet). Paths under /dev/null cannot exist. No value here is a secret.
+// AWS_BEARER_TOKEN_BEDROCK is the Amazon Bedrock API-key credential read by current AWS SDKs
+// (review finding R2-L2). Deliberately still inherited, because they are not credentials:
+// AWS_REGION, AWS_DEFAULT_REGION, and AWS_ENDPOINT_URL / AWS_ENDPOINT_URL_<SERVICE>. With every
+// credential source above blanked and instance metadata disabled, a region or endpoint alone
+// cannot authenticate a request.
+lazy val noAwsFile = "/dev/null/scholarchain-no-aws"
+lazy val awsIsolationEnv: Map[String, String] = Map(
+  "AWS_EC2_METADATA_DISABLED" -> "true",
+  "AWS_CONFIG_FILE" -> s"$noAwsFile/config",
+  "AWS_SHARED_CREDENTIALS_FILE" -> s"$noAwsFile/credentials",
+  "AWS_PROFILE" -> "scholarchain-no-aws",
+  "AWS_DEFAULT_PROFILE" -> "scholarchain-no-aws",
+  "AWS_ACCESS_KEY_ID" -> "",
+  "AWS_SECRET_ACCESS_KEY" -> "",
+  "AWS_SESSION_TOKEN" -> "",
+  "AWS_SECURITY_TOKEN" -> "",
+  "AWS_BEARER_TOKEN_BEDROCK" -> "",
+  "AWS_WEB_IDENTITY_TOKEN_FILE" -> "",
+  "AWS_ROLE_ARN" -> "",
+  "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI" -> "",
+  "AWS_CONTAINER_CREDENTIALS_FULL_URI" -> "",
+  "AWS_CONTAINER_AUTHORIZATION_TOKEN" -> "",
+  "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE" -> ""
+)
+
+lazy val commonSettings = Seq(
+  libraryDependencies += "org.scalameta" %% "munit" % Versions.munit % Test,
+  Test / fork := true,
+  Test / envVars ++= awsIsolationEnv,
+  Test / testOptions += Tests.Argument(TestFrameworks.MUnit, s"--exclude-tags=$RequiresAwsTag")
+)
+
+// Spark 4 on Java 17+ needs these module openings when run outside spark-submit (local tests).
+// Mirrors Spark's own JavaModuleOptions; JVM flags only, no endpoints.
+lazy val sparkTestJavaOptions = Seq(
+  "-XX:+IgnoreUnrecognizedVMOptions",
+  "--add-opens=java.base/java.lang=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+  "--add-opens=java.base/java.io=ALL-UNNAMED",
+  "--add-opens=java.base/java.net=ALL-UNNAMED",
+  "--add-opens=java.base/java.nio=ALL-UNNAMED",
+  "--add-opens=java.base/java.util=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED",
+  "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
+  "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+  "--add-opens=java.base/sun.nio.cs=ALL-UNNAMED",
+  "--add-opens=java.base/sun.security.action=ALL-UNNAMED",
+  "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED",
+  "-Djdk.reflect.useDirectMethodHandle=false",
+  "-Dio.netty.tryReflectionSetAccessible=true"
+)
+
+// ---------------------------------------------------------------------------------------------
+// Dependencies (all versions from the ledger)
+// ---------------------------------------------------------------------------------------------
+lazy val upickle = "com.lihaoyi" %% "upickle" % Versions.upickle
+lazy val slf4jApi = "org.slf4j" % "slf4j-api" % Versions.slf4j
+lazy val logbackClassic = "ch.qos.logback" % "logback-classic" % Versions.logback
+// Shaded Hadoop client (Java API), the same artifacts Spark 4 builds against.
+lazy val hadoopClientApi = "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop
+lazy val hadoopClientRuntime = "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop
+// Spark publishes Scala 2.13 artifacts only; Scala 3 consumes them through the 2.13 binary.
+lazy val sparkSql =
+  ("org.apache.spark" %% "spark-sql" % Versions.spark).cross(CrossVersion.for3Use2_13)
+
+// ---------------------------------------------------------------------------------------------
+// Packaging
+// ---------------------------------------------------------------------------------------------
+lazy val assemblySettings = Seq(
+  assembly / assemblyJarName := s"${name.value}-${version.value}.jar",
+  assembly / assemblyMergeStrategy := {
+    case PathList("module-info.class") => MergeStrategy.discard
+    case PathList("META-INF", "versions", _, "module-info.class") => MergeStrategy.discard
+    case x =>
+      val previous = (assembly / assemblyMergeStrategy).value
+      previous(x)
+  }
+)
+
+// The Spark runtime supplies scala-library 2.13; the job jar keeps only the Scala 3 library.
+lazy val sparkJobAssemblySettings = assemblySettings ++ Seq(
+  assembly / assemblyExcludedJars := {
+    (assembly / fullClasspath).value.filter(_.data.getName.startsWith("scala-library-"))
+  }
+)
+
+// ---------------------------------------------------------------------------------------------
+// Projects. Internal dependsOn follows CLAUDE.md "Module boundaries" exactly; verifyBuildPolicy
+// re-checks it on every `sbt check`.
+// ---------------------------------------------------------------------------------------------
+lazy val core = project
+  .in(file("modules/core"))
+  .settings(
+    commonSettings,
+    name := "scholarchain-core",
+    libraryDependencies += upickle
+  )
+
+lazy val hadoop = project
+  .in(file("modules/hadoop"))
+  .dependsOn(core)
+  .settings(
+    commonSettings,
+    assemblySettings,
+    name := "scholarchain-hadoop",
+    libraryDependencies ++= Seq(
+      hadoopClientApi % Provided,
+      hadoopClientRuntime % Provided
+    )
+  )
+
+lazy val entityResolution = project
+  .in(file("modules/entity-resolution"))
+  .dependsOn(core)
+  .settings(
+    commonSettings,
+    assemblySettings,
+    name := "scholarchain-entity-resolution"
+  )
+
+lazy val sparkAnalytics = project
+  .in(file("modules/spark"))
+  .dependsOn(core)
+  .settings(
+    commonSettings,
+    sparkJobAssemblySettings,
+    name := "scholarchain-spark",
+    libraryDependencies += sparkSql % Provided,
+    Test / javaOptions ++= sparkTestJavaOptions
+  )
+
+lazy val storage = project
+  .in(file("modules/storage"))
+  .dependsOn(core)
+  .settings(
+    commonSettings,
+    name := "scholarchain-storage",
+    libraryDependencies += slf4jApi
+  )
+
+lazy val rag = project
+  .in(file("modules/rag"))
+  .dependsOn(core, storage)
+  .settings(
+    commonSettings,
+    name := "scholarchain-rag",
+    libraryDependencies += slf4jApi
+  )
+
+lazy val services = project
+  .in(file("modules/services"))
+  .dependsOn(core, rag, storage)
+  .settings(
+    commonSettings,
+    assemblySettings,
+    name := "scholarchain-services",
+    libraryDependencies ++= Seq(
+      slf4jApi,
+      logbackClassic % Runtime
+    )
+  )
+
+// Cross-module and AWS-free contract tests (tests/**, owned by test-engineer; human decision
+// P6). Test sources live in tests/src/test/scala. Nothing may depend on this project.
+lazy val tests = project
+  .in(file("tests"))
+  .dependsOn(core, hadoop, entityResolution, sparkAnalytics, storage, rag, services)
+  .settings(
+    commonSettings,
+    name := "scholarchain-tests",
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      sparkSql % Test,
+      hadoopClientApi % Test,
+      hadoopClientRuntime % Test
+    ),
+    // Exactly one SLF4J provider on this classpath (review finding M1): Spark's
+    // log4j-slf4j2-impl. services' Runtime logback would otherwise leak in through dependsOn.
+    // Spark's logging setup and log-level control assume the log4j2 backend.
+    // One Apache Commons Logging API (review finding R2-N3): keep Spark's jcl-over-slf4j, drop
+    // commons-logging, which arrives only through hadoop-client-runtime (runtime scope). Every
+    // Spark POM on this classpath excludes commons-logging in favour of jcl-over-slf4j, and
+    // jcl-over-slf4j already came first on the classpath, so it was the copy actually loaded.
+    excludeDependencies ++= Seq(
+      ExclusionRule("ch.qos.logback", "logback-classic"),
+      ExclusionRule("ch.qos.logback", "logback-core"),
+      ExclusionRule("commons-logging", "commons-logging")
+    ),
+    Test / javaOptions ++= sparkTestJavaOptions
+  )
+
+lazy val modules: Seq[ProjectReference] =
+  Seq(core, hadoop, entityResolution, sparkAnalytics, storage, rag, services, tests)
+
+// Aggregating root, project id `scholarchain`. It has no sources and no classpath dependencies.
+lazy val scholarchain = project
+  .in(file("."))
+  .aggregate(modules: _*)
+  .settings(
+    name := "scholarchain",
+    publish / skip := true,
+    sourcesInBase := false,
+    Compile / unmanagedSourceDirectories := Nil,
+    Test / unmanagedSourceDirectories := Nil,
+    verifyBuildPolicy := {
+      val log = streams.value.log
+      val graph = buildDependencies.value.classpath.map { case (ref, deps) =>
+        ref.project -> deps.map(_.project.project).toSet
+      }
+      val root = baseDirectory.value.toPath
+      val projectBases = baseDirectory.all(ScopeFilter(inAnyProject)).value.map(_.toPath)
+      val allDeps = libraryDependencies.all(ScopeFilter(inAnyProject)).value.flatten
+      val overrides = dependencyOverrides.all(ScopeFilter(inAnyProject)).value.flatten
+      val scalaVersions = scalaVersion.all(ScopeFilter(inAnyProject)).value
+      val testIsolation = Def
+        .task(
+          (thisProject.value.id, (Test / fork).value, (Test / envVars).value)
+        )
+        .all(ScopeFilter(inAnyProject))
+        .value
+      val problems =
+        BuildPolicy.checkGraph(graph) ++
+          BuildPolicy.checkRevisions(allDeps) ++
+          BuildPolicy.checkRevisions(overrides, "dependencyOverrides") ++
+          BuildPolicy.checkScalaVersions(scalaVersions) ++
+          BuildPolicy.checkPluginLedger(root) ++
+          BuildPolicy.checkSbtVersionLedger(root) ++
+          BuildPolicy.checkMetaBuildFiles(root, projectBases) ++
+          BuildPolicy.checkImagePin("Versions.javaRuntimeImage", Versions.javaRuntimeImage) ++
+          BuildPolicy.checkScalafmtMirror(root, Versions.scalafmt) ++
+          BuildPolicy.checkTestIsolation(testIsolation, awsIsolationEnv, Set("scholarchain"))
+      problems.foreach(p => log.error(s"verifyBuildPolicy: $p"))
+      if (problems.nonEmpty)
+        throw new MessageOnlyException(s"verifyBuildPolicy: ${problems.size} violation(s)")
+      log.info(
+        s"verifyBuildPolicy: module graph, ${allDeps.distinct.size} pinned dependencies, " +
+          s"${overrides.distinct.size} pinned overrides, plugin and sbt pins, meta-build files, " +
+          "image digest, scalafmt mirror, and forked AWS-isolated tests OK"
+      )
+    },
+    // markTestRun: load-time hash, policy and format checks, hash before tests (must equal the
+    // load-time hash), every Test / test, hash after tests (must equal both), then the marker.
+    // Defined only in project/TestMarker.scala; see TestMarker.rootSettings.
+    TestMarker.rootSettings,
+    dockerBuildLocal := DockerLocal.build(
+      baseDirectory.value.toPath,
+      "services",
+      version.value,
+      (services / assembly).value.toPath,
+      Versions.javaRuntimeImage,
+      streams.value.log
+    )
+  )

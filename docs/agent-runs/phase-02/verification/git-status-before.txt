@@ -1,0 +1,15 @@
+?? .gitignore
+?? .scalafmt.conf
+?? build.sbt
+?? docker/services/Dockerfile
+?? docs/agent-runs/phase-02/agent-report.md
+?? docs/agent-runs/phase-02/dispatch-log.md
+?? docs/agent-runs/phase-02/prompt.md
+?? docs/agent-runs/phase-02/verification/git-status-before.txt
+?? docs/agent-runs/phase-02/work-order-build-engineer-01.md
+?? project/BuildPolicy.scala
+?? project/DockerLocal.scala
+?? project/TestMarker.scala
+?? project/Versions.scala
+?? project/build.properties
+?? project/plugins.sbt

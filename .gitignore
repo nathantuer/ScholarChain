@@ -1,0 +1,71 @@
+# ScholarChain .gitignore (build-engineer).
+# Never add a pattern that hides source under modules/, tests/, datasets/, or prompts/: an ignored
+# file there also drops out of the test-marker hash (docs/agents.md section 8.1). Patterns that
+# could name source or test fixtures are therefore anchored with a leading `/`. Unanchored
+# patterns below name only files that are never source (editor, OS, crash, secret-env, and key
+# or keystore files).
+
+# Claude Code: test marker (written only by `sbt markTestRun`) and local settings (unowned).
+# docs/agents.md section 3.3.
+/.claude/.last-test-run
+/.claude/.last-test-run.*.tmp
+/.claude/settings.local.json
+
+# Local environment files: never committed, never read by agents (secret-read denial), never
+# source. Ignored everywhere.
+.env
+.env.*
+
+# Key and keystore files: ignored everywhere in the repository, including modules/, tests/,
+# datasets/, and prompts/ (human decision on review finding R2-L3, 2026-11-04). This is the one
+# deliberate exception to the anchoring rule above. Test fixtures must not use these extensions:
+# a fixture named *.pem, *.key, *.p12, or *.jks would be ignored, never committed, and left out
+# of the test-marker hash.
+*.pem
+*.key
+*.p12
+*.jks
+
+# sbt and Scala build output: only where sbt creates it (the root, project/, each module base,
+# and the tests project). A source package directory named `target` stays visible.
+/target/
+/project/target/
+/project/project/
+/modules/*/target/
+/modules/*/project/target/
+/tests/target/
+# project/project/ and the metals.sbt files are ignored so they are never committed, but they
+# are meta-build inputs: verifyBuildPolicy checks the file system (not git) and fails `check` on
+# any *.sbt other than ./build.sbt and project/plugins.sbt, and on anything in project/project/
+# other than sbt's own target/ output (review finding R2-L4).
+# Tool and IDE state: created at the repository root only.
+/.bsp/
+/.bloop/
+/.metals/
+/.idea/
+/.vscode/
+/.scala-build/
+/project/metals.sbt
+/project/project/metals.sbt
+
+# Editor files (never source).
+*.iml
+*.swp
+*~
+
+# Operating system files.
+.DS_Store
+Thumbs.db
+
+# JVM crash and heap dumps (never source).
+hs_err_pid*.log
+*.hprof
+
+# Terraform local working state (state and plans may contain sensitive values; ignored
+# everywhere because a state file is never a fixture). Crash logs under infra/ only.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+/infra/**/crash.log
+/infra/**/crash.*.log
