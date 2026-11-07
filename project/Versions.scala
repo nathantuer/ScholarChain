@@ -24,6 +24,10 @@ object Versions {
   // JSON: one library for the whole Scala codebase.
   final val upickle = "4.4.3"
 
+  // Configuration: versioned HOCON configuration files, parsed by `core`'s loader
+  // (Lightbend/Typesafe Config, Apache-2.0 per its POM; no compile or runtime dependencies).
+  final val typesafeConfig = "1.4.9"
+
   // Tests: MUnit everywhere.
   final val munit = "1.3.6"
 

@@ -1,0 +1,37 @@
+{
+  "codeVersion": "example-code-version",
+  "inputs": [
+    {
+      "snapshot": "2026-10-01",
+      "sourceType": "DBLP",
+      "uri": "s3://example-raw-bucket-placeholder/raw/dblp/snapshot=2026-10-01/"
+    }
+  ],
+  "parameters": {
+    "maxListedWorks": "100"
+  },
+  "parentRunIds": [],
+  "policyVersions": {
+    "graph": "graph-policy-1"
+  },
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "ds1:dblp:2026-10-01"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      }
+    ]
+  },
+  "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+  "schemaVersion": 1,
+  "stage": "hadoop-ingest",
+  "startedAt": "2026-11-05T12:00:00Z"
+}

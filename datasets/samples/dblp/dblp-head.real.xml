@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE dblp SYSTEM "dblp.dtd">
+<dblp>
+<incollection mdate="2017-07-12" key="reference/vision/X14bd" publtype="encyclopedia">
+<title>Curvedness.</title>
+<pages>159</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100117</ee>
+<url>db/reference/vision/vision2014.html#X14bd</url>
+</incollection>
+<incollection mdate="2019-01-09" key="reference/vision/Singh14" publtype="encyclopedia">
+<author>Manish Singh 0001</author>
+<title>Transparency and Translucency.</title>
+<pages>815-819</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_559</ee>
+<url>db/reference/vision/vision2014.html#Singh14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14ii" publtype="encyclopedia">
+<title>Surface Orientation Histogram (Discrete Version of EGI).</title>
+<pages>781</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100229</ee>
+<url>db/reference/vision/vision2014.html#X14ii</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14m" publtype="encyclopedia">
+<title>Appearance Scanning.</title>
+<pages>36</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100189</ee>
+<url>db/reference/vision/vision2014.html#X14m</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Wong14" publtype="encyclopedia">
+<author>Tien-Tsin Wong</author>
+<title>Image-Based Lighting.</title>
+<pages>387-390</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_14</ee>
+<url>db/reference/vision/vision2014.html#Wong14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14gt" publtype="encyclopedia">
+<title>Radiometric Camera Calibration.</title>
+<pages>658</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100172</ee>
+<url>db/reference/vision/vision2014.html#X14gt</url>
+</incollection>
+<incollection mdate="2018-11-02" key="reference/vision/Pont14b" publtype="encyclopedia">
+<author orcid="0000-0002-9834-9600">Sylvia C. Pont</author>
+<title>Surface Roughness.</title>
+<pages>781-782</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_539</ee>
+<url>db/reference/vision/vision2014.html#Pont14b</url>
+</incollection>
+<incollection mdate="2025-09-06" key="reference/vision/Alexander14" publtype="encyclopedia">
+<author orcid="0000-0003-2439-350X">Daniel C. Alexander</author>
+<title>Image Registration.</title>
+<pages>380-385</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_194</ee>
+<url>db/reference/vision/vision2014.html#Alexander14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Fukui14" publtype="encyclopedia">
+<author>Kazuhiro Fukui</author>
+<title>Subspace Methods.</title>
+<pages>777-781</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_708</ee>
+<url>db/reference/vision/vision2014.html#Fukui14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14if" publtype="encyclopedia">
+<title>Structure-from-Motion (SfM).</title>
+<pages>775</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100254</ee>
+<url>db/reference/vision/vision2014.html#X14if</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14w" publtype="encyclopedia">
+<title>Body Configuration Recovery.</title>
+<pages>59</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100211</ee>
+<url>db/reference/vision/vision2014.html#X14w</url>
+</incollection>
+<incollection mdate="2020-03-11" key="reference/vision/SrivastavaPKTA14" publtype="encyclopedia">
+<author>Gaurav Srivastava 0004</author>
+<author>Johnny Park</author>
+<author>Avinash C. Kak</author>
+<author>Birgi Tamersoy</author>
+<author>J. K. Aggarwal</author>
+<title>Multi-camera Human Action Recognition.</title>
+<pages>501-511</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_776</ee>
+<url>db/reference/vision/vision2014.html#SrivastavaPKTA14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Zhang14q" publtype="encyclopedia">
+<author>Zhengyou Zhang</author>
+<title>Iterative Closest Point (ICP).</title>
+<pages>433-434</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_179</ee>
+<url>db/reference/vision/vision2014.html#Zhang14q</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Gall14" publtype="encyclopedia">
+<author>Juergen Gall</author>
+<title>Simulated Annealing.</title>
+<pages>737-741</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_680</ee>
+<url>db/reference/vision/vision2014.html#Gall14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14ew" publtype="encyclopedia">
+<title>Multisensor Data Fusion.</title>
+<pages>516</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100091</ee>
+<url>db/reference/vision/vision2014.html#X14ew</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14hp" publtype="encyclopedia">
+<title>Semidefinite Optimization.</title>
+<pages>716</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100253</ee>
+<url>db/reference/vision/vision2014.html#X14hp</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Hartley14" publtype="encyclopedia">
+<author>Richard I. Hartley</author>
+<title>Projective Reconstruction.</title>
+<pages>640-651</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_784</ee>
+<url>db/reference/vision/vision2014.html#Hartley14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14au" publtype="encyclopedia">
+<title>Computer Vision.</title>
+<pages>145</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100073</ee>
+<url>db/reference/vision/vision2014.html#X14au</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14ay" publtype="encyclopedia">
+<title>Conditional Random Fields.</title>
+<pages>146</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100233</ee>
+<url>db/reference/vision/vision2014.html#X14ay</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14je" publtype="encyclopedia">
+<title>Underwater Radiative Transfer Processes.</title>
+<pages>837</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100197</ee>
+<url>db/reference/vision/vision2014.html#X14je</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/PoggioU14" publtype="encyclopedia">
+<author>Tomaso A. Poggio</author>
+<author>Shimon Ullman</author>
+<title>Machine Recognition of Objects.</title>
+<pages>469-472</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_793</ee>
+<url>db/reference/vision/vision2014.html#PoggioU14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14fz" publtype="encyclopedia">
+<title>Partitioning.</title>
+<pages>589</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100059</ee>
+<url>db/reference/vision/vision2014.html#X14fz</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14gv" publtype="encyclopedia">
+<title>Recognition-By-Components (RBC) Theory.</title>
+<pages>663</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100121</ee>
+<url>db/reference/vision/vision2014.html#X14gv</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14gb" publtype="encyclopedia">
+<title>Perspective Projection.</title>
+<pages>592</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100003</ee>
+<url>db/reference/vision/vision2014.html#X14gb</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14gn" publtype="encyclopedia">
+<title>Projection Matrix.</title>
+<pages>639</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100004</ee>
+<url>db/reference/vision/vision2014.html#X14gn</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14av" publtype="encyclopedia">
+<title>Computing Architectures for Machine Perception.</title>
+<pages>145</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100298</ee>
+<url>db/reference/vision/vision2014.html#X14av</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14in" publtype="encyclopedia">
+<title>Surveillance Camera.</title>
+<pages>782</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100162</ee>
+<url>db/reference/vision/vision2014.html#X14in</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14ez" publtype="encyclopedia">
+<title>Network Camera.</title>
+<pages>523</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100161</ee>
+<url>db/reference/vision/vision2014.html#X14ez</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Zickler14" publtype="encyclopedia">
+<author>Todd E. Zickler</author>
+<title>Photometric Invariants.</title>
+<pages>599-603</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_544</ee>
+<url>db/reference/vision/vision2014.html#Zickler14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14dl" publtype="encyclopedia">
+<title>Interface Reflection.</title>
+<pages>422</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100181</ee>
+<url>db/reference/vision/vision2014.html#X14dl</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Beyerer14" publtype="encyclopedia">
+<author>J&uuml;rgen Beyerer</author>
+<title>Mirrors.</title>
+<pages>483-486</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100</ee>
+<url>db/reference/vision/vision2014.html#Beyerer14</url>
+</incollection>
+<incollection mdate="2018-11-02" key="reference/vision/Rusinkiewicz14" publtype="encyclopedia">
+<author orcid="0000-0002-4253-2588">Szymon Rusinkiewicz</author>
+<title>Reflectance Models.</title>
+<pages>674-677</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_537</ee>
+<url>db/reference/vision/vision2014.html#Rusinkiewicz14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Agrawal14" publtype="encyclopedia">
+<author>Amit K. Agrawal</author>
+<title>Multi-focus Images.</title>
+<pages>511-513</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_445</ee>
+<url>db/reference/vision/vision2014.html#Agrawal14</url>
+</incollection>
+<incollection mdate="2024-05-10" key="reference/vision/ShenGCB14" publtype="encyclopedia">
+<author>Rui Shen 0002</author>
+<author>Gaopeng Gou</author>
+<author>Irene Cheng 0001</author>
+<author>Anup Basu</author>
+<title>Active Calibration.</title>
+<pages>5</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_283</ee>
+<url>db/reference/vision/vision2014.html#ShenGCB14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Pietikainen14" publtype="encyclopedia">
+<author>Matti Pietik&auml;inen</author>
+<title>Texture Recognition.</title>
+<pages>789-793</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_328</ee>
+<url>db/reference/vision/vision2014.html#Pietikainen14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14jv" publtype="encyclopedia">
+<title>Volumetric Texture.</title>
+<pages>874</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100072</ee>
+<url>db/reference/vision/vision2014.html#X14jv</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Agrawal14a" publtype="encyclopedia">
+<author>Amit K. Agrawal</author>
+<title>Vignetting.</title>
+<pages>854-856</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_563</ee>
+<url>db/reference/vision/vision2014.html#Agrawal14a</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Basri14" publtype="encyclopedia">
+<author>Ronen Basri</author>
+<title>Photometric Stereo.</title>
+<pages>603-608</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_254</ee>
+<url>db/reference/vision/vision2014.html#Basri14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Zach14" publtype="encyclopedia">
+<author>Christopher Zach</author>
+<title>Dense Reconstruction.</title>
+<pages>179-181</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_197</ee>
+<url>db/reference/vision/vision2014.html#Zach14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14dh" publtype="encyclopedia">
+<title>Implicit Polynomial Surface.</title>
+<pages>399</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100120</ee>
+<url>db/reference/vision/vision2014.html#X14dh</url>
+</incollection>
+</dblp>

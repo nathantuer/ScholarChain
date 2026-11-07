@@ -1,0 +1,41 @@
+{
+  "plannerVersion": "planner-prompt-1",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "schemaVersion": 1,
+    "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "sourceRecordIds": [
+      "r1:orcid:0000-0002-1825-0097",
+      "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceType": "SCHOLARCHAIN"
+      }
+    ]
+  },
+  "queryId": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+  "question": "Have Josiah Carberry and Alex Sample published together between 2020 and 2025?",
+  "researcherIds": [
+    "r1:orcid:0000-0002-1825-0097",
+    "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+  ],
+  "schemaVersion": 1,
+  "steps": [
+    {
+      "operation": "RESEARCHER_LOOKUP",
+      "parameters": {
+        "names": "Josiah Carberry|Alex Sample"
+      }
+    },
+    {
+      "operation": "DIRECT_COLLABORATION",
+      "parameters": {}
+    }
+  ],
+  "windowEndYear": 2025,
+  "windowStartYear": 2020
+}

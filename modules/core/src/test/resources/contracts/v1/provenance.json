@@ -1,0 +1,11 @@
+{
+  "policyVersion": null,
+  "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+  "schemaVersion": 1,
+  "snapshot": "2026-10-01",
+  "sourceRecordIds": [
+    "conf/example/CarberryS24"
+  ],
+  "sourceType": "DBLP",
+  "upstreamSnapshots": []
+}

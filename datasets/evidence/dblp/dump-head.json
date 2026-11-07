@@ -1,0 +1,16 @@
+{
+  "evidence_version": 1,
+  "excerpt": "content-length: 1116572505\r\ncontent-type: application/x-gzip\r\ndate: Thu, 05 Nov 2026 20:41:58 GMT\r\netag: \"428d8b59-65f7ce20a74ea\"\r\nexpires: Thu, 05 Nov 2026 21:41:58 GMT\r\nlast-modified: Thu, 05 Nov 2026 00:50:33 GMT",
+  "headers": {
+    "bytes": 315,
+    "sha256": "720cd2e1a9f101e622b49037d52f94afb9620b4d0bcc163fabc19b0fb0f6caa8"
+  },
+  "http_status": 200,
+  "id": "dump-head",
+  "method": "HEAD",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "dblp",
+  "supports": "datasets.dblp.size.expected (Content-Length, ETag and Last-Modified of the rolling dblp.xml.gz)",
+  "url": "https://dblp.org/xml/dblp.xml.gz"
+}

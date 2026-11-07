@@ -1,0 +1,28 @@
+{
+  "claimId": "cl1:efdd5b9816e2d9710ad110588a499b5b118d611fe2ae0c88bd0d9f4c343cbd92",
+  "evidenceIds": [
+    "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+  ],
+  "ordinal": 0,
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "schemaVersion": 1,
+    "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "sourceRecordIds": [
+      "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceType": "SCHOLARCHAIN"
+      }
+    ]
+  },
+  "queryId": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+  "schemaVersion": 1,
+  "text": "Josiah Carberry and Alex Sample coauthored 2 works, in 2023 and 2024.",
+  "uncertainty": null,
+  "verificationStatus": "SUPPORTED"
+}

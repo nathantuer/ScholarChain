@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 3601,
+    "sha256": "a7ad1781b2e47b34ea393fcd93d02070583330357240d9797a6a66a56f2cb52f"
+  },
+  "evidence_version": 1,
+  "excerpt": "To ensure compatibility with existing integrations of our data, all metadata\nis also released under Open Data Commons ODC-BY 1.0 license as a secondary\nlicense.",
+  "http_status": 200,
+  "id": "license-odc-by-secondary",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "dblp",
+  "supports": "datasets.dblp.license (secondary license ODC-BY 1.0)",
+  "url": "https://dblp.org/xml/README.txt"
+}

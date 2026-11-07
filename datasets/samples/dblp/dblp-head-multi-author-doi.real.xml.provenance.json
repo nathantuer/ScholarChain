@@ -1,0 +1,85 @@
+{
+  "kind": "real",
+  "license": {
+    "checked_on": "2026-11-05",
+    "evidence": [
+      "evidence/dblp/license-cc0.json",
+      "evidence/dblp/license-odc-by-secondary.json"
+    ],
+    "evidence_url": "https://dblp.org/xml/README.txt",
+    "name": "CC0 1.0 Public Domain Dedication (secondary license: ODC-BY 1.0)",
+    "status": "verified"
+  },
+  "parameters": {
+    "compressed_bytes": 65536,
+    "max_records": 25,
+    "mode": "dblp",
+    "retrieval_date": "2026-11-05",
+    "select": "multi-author-doi",
+    "url": "https://dblp.org/xml/dblp.xml.gz"
+  },
+  "record_count": 25,
+  "record_ids": [
+    "reference/vision/SrivastavaPKTA14",
+    "reference/vision/PoggioU14",
+    "reference/vision/ShenGCB14",
+    "reference/vision/DickinsonSS14",
+    "reference/vision/RamanathD14b",
+    "reference/vision/RamanathD14a",
+    "reference/vision/PereraBZ14",
+    "reference/vision/LangguthG14a",
+    "reference/vision/RamanathD14d",
+    "reference/vision/SrivastavaKK14",
+    "reference/vision/BertalmioCMS14",
+    "reference/vision/YuS14",
+    "reference/vision/AmitF14",
+    "reference/vision/MatovskiNC14",
+    "reference/vision/ShottonK14",
+    "reference/vision/SunS14",
+    "reference/vision/BishopF14",
+    "reference/vision/StelldingerL14",
+    "reference/vision/ReddyV14",
+    "reference/vision/SankaranarayananB14",
+    "reference/vision/DemirciSD14",
+    "reference/vision/FlachH14a",
+    "reference/vision/LiuMCRL14",
+    "reference/vision/DickinsonB14",
+    "reference/vision/FlachH14"
+  ],
+  "request": {
+    "bytes_received": 65536,
+    "method": "GET",
+    "range": "bytes=0-65535",
+    "status": 206,
+    "url": "https://dblp.org/xml/dblp.xml.gz"
+  },
+  "retrieval_date": "2026-11-05",
+  "sample_bytes": 11320,
+  "sample_file": "dblp-head-multi-author-doi.real.xml",
+  "sample_sha256": "78ffec242cafb5d6cfbd15e1b777bfd5a49a806bacf12d5860d4564bd49d7c56",
+  "selection": {
+    "description": "first max_records complete records in dump order, within the first compressed_bytes of the gzip stream, that satisfy the rule",
+    "problems_in_prefix": [],
+    "records_in_prefix": 1491,
+    "rule": "multi-author-doi"
+  },
+  "snapshot": {
+    "label": "rolling-2026-11-05",
+    "label_kind": "rolling",
+    "note": "shared contract S3a: the rolling dblp.xml.gz has no release identity; the version read is identified by etag, last_modified and the publisher MD5 in source_artifact",
+    "publisher_release": null
+  },
+  "source_artifact": {
+    "content_length": 1116572505,
+    "etag": "\"428d8b59-65f7ce20a74ea\"",
+    "last_modified": "Thu, 05 Nov 2026 00:50:33 GMT",
+    "prefix_sha256": "848ef3a6c1294a0bd71c4b43fc32c96049df4c7dbba3eeacdec5b1e3f82b4f91",
+    "publisher_md5_line": "d60b639854632d9839a840226b705e51  dblp.xml.gz",
+    "publisher_md5_url": "https://dblp.org/xml/dblp.xml.gz.md5",
+    "url": "https://dblp.org/xml/dblp.xml.gz"
+  },
+  "source_key": "dblp",
+  "transformations": [
+    "records copied verbatim; only the <dblp> wrapper, XML declaration and DOCTYPE are re-emitted"
+  ]
+}

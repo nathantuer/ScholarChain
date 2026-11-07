@@ -1,0 +1,29 @@
+{
+  "label": "Josiah Carberry",
+  "nodeId": "r1:orcid:0000-0002-1825-0097",
+  "nodeType": "Researcher",
+  "properties": {
+    "orcid": "0000-0002-1825-0097"
+  },
+  "provenance": {
+    "policyVersion": "er-policy-1",
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "schemaVersion": 1
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 70730,
+    "sha256": "7bcf719c3acff2fff1e79843a4db5878750def7f991b767391ed545716391669"
+  },
+  "evidence_version": 1,
+  "excerpt": "No sign-up is required to use the REST API, and almost none of the metadata is subject to copyright, and you may use it for any purpose. Some abstracts contained in the metadata may be subject to copyright by publishers or authors.",
+  "http_status": 200,
+  "id": "rest-api-no-sign-up",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-time 60 --max-filesize 4194304 -H 'Accept-Encoding: identity' (size checked first with -I)",
+  "retrieved_on": "2026-11-06",
+  "source_key": "crossref",
+  "supports": "datasets.crossref.api_access (no sign-up; most metadata reusable; some abstracts under publisher or author copyright)",
+  "url": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"
+}

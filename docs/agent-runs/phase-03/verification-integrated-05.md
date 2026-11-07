@@ -1,0 +1,16 @@
+# Integrated verification 05 (orchestrator, §8.2), 2026-11-06
+
+Run after the human-approved sequential recovery: dispatch 19 (domain-engineer) and dispatch 20 (dataset-engineer) had both returned, with no agent running and no concurrent sbt. Logs are in the session scratchpad (`p3-validate-05.log`, `p3-pytests-05.log`, `p3-check-05.log`).
+
+| # | Command | Observed | Result |
+|---|---|---|---|
+| 1 | `python3 -B datasets/scripts/validate_manifest.py` | exit 0; `evidence/: 26 files, 26 referenced`; `human_inspected: 11 annotated facts`; `manifest OK: .../datasets/dataset-manifest.yaml (4 selected datasets, 5 candidates)` | PASS |
+| 2 | `python3 -B -m unittest discover -s datasets/tests -v` | exit 0; `Ran 238 tests in 63.236s` / `OK`; 238 `... ok`; 0 FAIL, ERROR or skipped | PASS: 238/238 |
+| 3 | `sbt -batch check` | exit 0; `verifyBuildPolicy: … 12 pinned dependencies … OK`. core: `Passed: Total 177, Failed 0, Errors 0, Passed 177`, from ConfigSuite 18, ContractSuite 39, ValidationSuite 30, JsonSuite 14, PairSuite 17, StableIdSuite 33 and StableIdVectorSuite 26 (0 failed each). tests: `Passed: Total 16, Failed 0, Errors 0, Passed 16`, from DatasetSourceRecordIdContractSuite 5, SnapshotLabelRegexDriftSuite 5 and DatasetSnapshotLabelContractSuite 6. `markTestRun: wrote .claude/.last-test-run (inputs-sha256=a6f756e2d8d394f2e87aa1326cf0a2d5feac650985bc605e8943c4dd1b7a5370 over 153 relevant files)` | PASS: 193/193. The hash equals dataset-engineer's dispatch 20 value. Frozen-fixture validation (ContractSuite) and the stable-ID vectors (StableIdVectorSuite) are inside this run |
+| 4 | Changed-file inventory | Tracked modifications: only `build.sbt` and `project/Versions.scala` (6+, 1−). Untracked: `datasets/**` 69 (manifest 1, evidence 26, samples 23, schemas 4, scripts 8, tests 7; **the scripts and tests counts include 3 `__pycache__/*.pyc` files**, see below), `modules/core/**` 58, `tests/src/**` 4, `docs/agent-runs/phase-03/**` | PASS, with the caveat below |
+| 5 | `git diff --cached --name-only` | empty | PASS: nothing staged |
+| 6 | `ls docs/agent-runs/approvals` | no such directory | PASS: no P9 approval (D2) |
+
+**Caveat: three stray bytecode files created by the orchestrator.** `datasets/scripts/__pycache__/{parsers,validate_manifest}.cpython-313.pyc` and `datasets/tests/__pycache__/test_samples.cpython-313.pyc`, all timestamped 2026-11-06 11:06:01. They came from the orchestrator's own `python3 -I -B -m py_compile …` syntax check during the recovery assessment: `py_compile` writes `.pyc` files even with `-B`. They are not agent work and not part of Phase 3. They are untracked, not ignored by git, and counted in the 153-file `inputs-sha256` above. Following the human's instruction not to clean or discard anything, the orchestrator did not delete them. **The human should delete them before staging** (for example `rm datasets/scripts/__pycache__/*.pyc datasets/tests/__pycache__/*.pyc` and the two empty directories), or exclude them from the commit. After deleting them, rerun `sbt -batch check` to refresh the marker. F3 (wiring the Python tests into the build) should also add a `__pycache__` ignore rule (build-engineer).
+
+**Test totals:** 431 automated tests: 193 inside `sbt check` (177 core, 16 cross-module) and 238 Python dataset tests outside it (until F3).

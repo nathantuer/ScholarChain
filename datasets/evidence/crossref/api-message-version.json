@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 7854,
+    "sha256": "e9ef00ba8feb5936ad96f3ddea27afe9f9f24f7b6a9ff242509b6c8d476c4af7"
+  },
+  "evidence_version": 1,
+  "excerpt": "{\"status\":\"ok\",\"message-type\":\"work\",\"message-version\":\"1.0.0\"",
+  "http_status": 200,
+  "id": "api-message-version",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "crossref",
+  "supports": "datasets.crossref.schema_version (REST API message-version)",
+  "url": "https://api.crossref.org/works/10.1007/978-0-387-31439-6_283"
+}

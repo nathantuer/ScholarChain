@@ -1,0 +1,38 @@
+{
+  "averageCoauthorsPerPaper": 1.3333333333333333,
+  "bridgeScore": 0.25,
+  "communityId": "community-0007",
+  "componentId": "component-0001",
+  "coreness": 1,
+  "distinctCoauthorCount": 2,
+  "excludedUndatedWorkCount": 0,
+  "maximumCoauthorsOnOnePaper": 2,
+  "policyVersion": "graph-policy-1",
+  "provenance": {
+    "policyVersion": "graph-policy-1",
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "ce1:0a376fff554688bf70c9bba38916212f0365e6dd9b7e161efbb2e5d6d9979f24"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "publicationCount": 3,
+  "researcherId": "r1:orcid:0000-0002-1825-0097",
+  "schemaVersion": 1,
+  "totalCoauthorOccurrences": 4,
+  "weightedDegree": 3,
+  "windowEndYear": 2025,
+  "windowStartYear": 2020
+}

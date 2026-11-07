@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 13134,
+    "sha256": "2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6"
+  },
+  "evidence_version": 1,
+  "excerpt": "<!ATTLIST person key CDATA #REQUIRED",
+  "http_status": 200,
+  "id": "dtd-person-key",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-time 60 --max-filesize 4194304 -H 'Accept-Encoding: identity' (size checked first with -I)",
+  "retrieved_on": "2026-11-06",
+  "source_key": "dblp",
+  "supports": "datasets.dblp.format.bulk_person_key (person records have a required key)",
+  "url": "https://dblp.org/xml/dblp.dtd"
+}

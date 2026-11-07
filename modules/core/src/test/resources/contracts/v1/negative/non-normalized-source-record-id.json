@@ -1,0 +1,23 @@
+{
+  "countryCode": "CA",
+  "externalIds": [
+    {
+      "id": "I1000000001",
+      "namespace": "openalex"
+    }
+  ],
+  "institutionId": "in1:openalex:I1000000001",
+  "name": "Example Institute of Placeholder Studies",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-09-30",
+    "sourceRecordIds": [
+      "https://openalex.org/I1000000001"
+    ],
+    "sourceType": "OPENALEX",
+    "upstreamSnapshots": []
+  },
+  "schemaVersion": 1
+}

@@ -1,0 +1,12 @@
+{
+  "externalIds": [
+    {
+      "id": "conf/example",
+      "namespace": "dblp"
+    }
+  ],
+  "name": "Example Conference on Synthetic Records",
+  "schemaVersion": 1,
+  "venueId": "vn1:dblp:conf/example",
+  "venueType": "CONFERENCE"
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 172729,
+    "sha256": "2f7b6e801d65d82202b855759a5e12115a069f278806f09158773038d36ff8fa"
+  },
+  "evidence_version": 1,
+  "excerpt": "<a href=\"https://orcid.figshare.com/articles/dataset/ORCID_Public_Data_File_2026/34697766\" data-wpel-link=\"external\" target=\"_blank\" rel=\"nofollow external noopener noreferrer\">2026 ORCID Public Data File</a>",
+  "http_status": 200,
+  "id": "latest-release",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "orcid",
+  "supports": "datasets.orcid.snapshot.latest_release_observed",
+  "url": "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/"
+}

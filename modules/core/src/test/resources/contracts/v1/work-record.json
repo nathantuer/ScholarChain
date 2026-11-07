@@ -1,0 +1,72 @@
+{
+  "abstractTextRef": null,
+  "arxivId": null,
+  "authors": [
+    {
+      "institutionIds": [
+        "in1:openalex:I1000000001"
+      ],
+      "mentionId": "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23",
+      "normalizedName": "josiah carberry",
+      "orcid": "0000-0002-1825-0097",
+      "position": 1,
+      "provenance": {
+        "policyVersion": null,
+        "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "schemaVersion": 1,
+        "snapshot": "2026-10-01",
+        "sourceRecordIds": [
+          "conf/example/CarberryS24"
+        ],
+        "sourceType": "DBLP",
+        "upstreamSnapshots": []
+      },
+      "rawName": "Josiah Carberry",
+      "schemaVersion": 1,
+      "sourceAuthorIds": [],
+      "workId": "w1:doi:10.5555/12345678"
+    },
+    {
+      "institutionIds": [],
+      "mentionId": "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+      "normalizedName": "alex sample",
+      "orcid": null,
+      "position": 2,
+      "provenance": {
+        "policyVersion": null,
+        "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "schemaVersion": 1,
+        "snapshot": "2026-10-01",
+        "sourceRecordIds": [
+          "conf/example/CarberryS24"
+        ],
+        "sourceType": "DBLP",
+        "upstreamSnapshots": []
+      },
+      "rawName": "Alex Sample",
+      "schemaVersion": 1,
+      "sourceAuthorIds": [],
+      "workId": "w1:doi:10.5555/12345678"
+    }
+  ],
+  "doi": "10.5555/12345678",
+  "normalizedTitle": "a synthetic study of coauthorship contracts",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-10-01",
+    "sourceRecordIds": [
+      "conf/example/CarberryS24"
+    ],
+    "sourceType": "DBLP",
+    "upstreamSnapshots": []
+  },
+  "schemaVersion": 1,
+  "source": "DBLP",
+  "sourceRecordId": "conf/example/CarberryS24",
+  "title": "A Synthetic Study of Coauthorship Contracts",
+  "venueId": "vn1:dblp:conf/example",
+  "workId": "w1:doi:10.5555/12345678",
+  "year": 2024
+}

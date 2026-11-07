@@ -1,0 +1,108 @@
+{
+  "access": "anonymous public API: no account, no API key, no mailto/polite-pool parameter",
+  "kind": "real",
+  "license": {
+    "checked_on": "2026-11-05",
+    "evidence": [
+      "evidence/openalex/license-cc0.json"
+    ],
+    "evidence_url": "https://openalex.s3.amazonaws.com/LICENSE.txt",
+    "name": "CC0 1.0 Universal",
+    "status": "verified"
+  },
+  "missing": [],
+  "parameters": {
+    "dois": [
+      "10.1007/978-0-387-31439-6_776",
+      "10.1007/978-0-387-31439-6_793",
+      "10.1007/978-0-387-31439-6_283",
+      "10.1007/978-0-387-31439-6_655",
+      "10.1007/978-0-387-31439-6_456"
+    ],
+    "max_record_bytes": 262144,
+    "max_records": 5,
+    "mode": "openalex",
+    "retrieval_date": "2026-11-05"
+  },
+  "record_count": 5,
+  "record_ids": [
+    "https://openalex.org/W4254496137",
+    "https://openalex.org/W4229798741",
+    "https://openalex.org/W4253004342",
+    "https://openalex.org/W973186634",
+    "https://openalex.org/W4301949023"
+  ],
+  "records": [
+    {
+      "doi": "10.1007/978-0-387-31439-6_283",
+      "record_id": "https://openalex.org/W4254496137",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ],
+      "response_bytes": 9781,
+      "response_sha256": "d381fa79932f88f57a2210fb48f5ee5165853cdac6f4b1fb5adc44a0d453b035",
+      "status": 200,
+      "url": "https://api.openalex.org/works/doi:10.1007/978-0-387-31439-6_283"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_456",
+      "record_id": "https://openalex.org/W4229798741",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ],
+      "response_bytes": 8136,
+      "response_sha256": "04e721f846d26527a5829851584035ec9da15d7a22dfa1a0876f30b6ba6ed596",
+      "status": 200,
+      "url": "https://api.openalex.org/works/doi:10.1007/978-0-387-31439-6_456"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_655",
+      "record_id": "https://openalex.org/W4253004342",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ],
+      "response_bytes": 9672,
+      "response_sha256": "98efa3025ff886b815555db659224d3076bc7b0ed1331a9103556fdfa308ff3b",
+      "status": 200,
+      "url": "https://api.openalex.org/works/doi:10.1007/978-0-387-31439-6_655"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_776",
+      "record_id": "https://openalex.org/W973186634",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ],
+      "response_bytes": 12773,
+      "response_sha256": "01fd9fc7c410fb5e95c1807fbf9835f1391b4fee6fc85d90fe86be1473325247",
+      "status": 200,
+      "url": "https://api.openalex.org/works/doi:10.1007/978-0-387-31439-6_776"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_793",
+      "record_id": "https://openalex.org/W4301949023",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ],
+      "response_bytes": 9546,
+      "response_sha256": "eaebac0deda1b83a96a8ef7ba1c375d4999d5d5021728233b11d99be8167b85d",
+      "status": 200,
+      "url": "https://api.openalex.org/works/doi:10.1007/978-0-387-31439-6_793"
+    }
+  ],
+  "retrieval_date": "2026-11-05",
+  "sample_bytes": 49745,
+  "sample_file": "openalex-works.real.jsonl",
+  "sample_sha256": "6202730189b4143e3e0130931dee20e5d6396231d82c846003377c1e17a1f55e",
+  "snapshot": {
+    "label": "api-2026-11-05",
+    "label_kind": "api",
+    "note": "shared contract S3a: single-record retrievals from the live REST API, which names no release",
+    "publisher_release": null
+  },
+  "source_key": "openalex",
+  "transformations": [
+    "response body parsed and re-serialised as canonical JSON (sorted keys) on one line",
+    "fields removed when present: abstract_inverted_index",
+    "lines sorted by lower-cased DOI"
+  ]
+}

@@ -1,0 +1,619 @@
+package scholarchain.core.ids
+
+import scholarchain.core.ids.IdEncoding.Field
+import scholarchain.core.model.{DocumentType, EvidenceType, GraphEdgeType, SourceType}
+
+/**
+ * Every kind of ScholarChain stable ID. An ID renders as `<code><version>:<body>`. A formula change
+ * produces a new version number (and so a new prefix and a new hash domain tag); it never changes
+ * existing IDs silently. CONTRACTS.md section 3 documents every formula. Status: proposed, awaiting
+ * human sign-off.
+ */
+enum IdKind(val code: String, val shape: IdShape) {
+  case Work
+      extends IdKind(
+        "w",
+        IdShape.Namespaced(
+          Vector(Namespace.Doi, Namespace.Arxiv, Namespace.Dblp, Namespace.OpenAlex)
+        )
+      )
+  case WorkFallback extends IdKind("wf", IdShape.Hashed)
+  case Venue extends IdKind("vn", IdShape.Namespaced(Vector(Namespace.Dblp, Namespace.OpenAlex)))
+  case VenueFallback extends IdKind("vnf", IdShape.Hashed)
+  case Institution extends IdKind("in", IdShape.Namespaced(Vector(Namespace.OpenAlex)))
+  case InstitutionFallback extends IdKind("inf", IdShape.Hashed)
+  case Topic extends IdKind("tp", IdShape.Namespaced(Vector(Namespace.OpenAlex)))
+  case TopicFallback extends IdKind("tpf", IdShape.Hashed)
+  case OrcidResearcher extends IdKind("r", IdShape.Namespaced(Vector(Namespace.Orcid)))
+  case ScholarChainResearcher extends IdKind("sr", IdShape.Hashed)
+  case AuthorMention extends IdKind("am", IdShape.Hashed)
+  case Authorship extends IdKind("au", IdShape.Hashed)
+  case CoauthorEdge extends IdKind("ce", IdShape.Hashed)
+  case TextUnit extends IdKind("ch", IdShape.Hashed)
+  case GraphEdge extends IdKind("ge", IdShape.Hashed)
+  case Evidence extends IdKind("ev", IdShape.Hashed)
+  case MatchDecision extends IdKind("md", IdShape.Hashed)
+  case EvidenceBundle extends IdKind("eb", IdShape.Hashed)
+  case QueryPlan extends IdKind("qp", IdShape.Hashed)
+  case Claim extends IdKind("cl", IdShape.Hashed)
+  case Answer extends IdKind("an", IdShape.Hashed)
+  case DatasetSnapshot extends IdKind("ds", IdShape.DatasetSnapshot)
+  case Run extends IdKind("run", IdShape.Uuid)
+
+  /**
+   * Reference to one source record by its normalized source record ID (CONTRACTS.md sections 2.1
+   * and 3.5, review 03 R3-L1): `src1:dblp:<DBLP record key>`. Not hashed. It lets a SCHOLARCHAIN
+   * record cite a source record in provenance. Only the `dblp` namespace is defined so far.
+   */
+  case SourceRecord extends IdKind("src", IdShape.Namespaced(Vector(Namespace.Dblp)))
+
+  /** The only version produced by this code. */
+  def currentVersion: Int = 1
+
+  /** Versions the validator accepts. A future v2 keeps 1 here while v1 IDs remain in storage. */
+  def supportedVersions: Set[Int] = Set(1)
+
+  /** Rendered prefix of the current version, for example `ce1:`. */
+  def prefix: String = s"$code$currentVersion:"
+
+  /** SHA-256 domain-separation tag of the current version, for example `scholarchain/ce1`. */
+  def tag: String = s"scholarchain/$code$currentVersion"
+}
+
+enum IdShape {
+
+  /** `<prefix><64 lowercase hex SHA-256>`. */
+  case Hashed
+
+  /** `<prefix><namespace>:<normalized source ID>`. */
+  case Namespaced(namespaces: Vector[Namespace])
+
+  /** `ds1:<manifest key>:<snapshot>`. */
+  case DatasetSnapshot
+
+  /** `run1:<lowercase UUID v4>`. */
+  case Uuid
+}
+
+/** Identity anchor of a ScholarChain researcher ID (CONTRACTS.md section 3.6). */
+enum IdentityAnchor(val kind: String, val value: String) {
+
+  /** A DBLP person PID of a member mention (preferred: DBLP is the mandatory seed). */
+  case DblpPerson(pid: String) extends IdentityAnchor("dblp-pid", pid)
+
+  /** An OpenAlex author ID (`A...`) of a member mention. */
+  case OpenAlexAuthor(id: String) extends IdentityAnchor("openalex", id)
+
+  /** The author-mention ID (`am1:`) of a member mention, when no external person ID exists. */
+  case Mention(mentionId: String) extends IdentityAnchor("mention", mentionId)
+
+  def rank: Int = this match {
+    case _: DblpPerson => 0
+    case _: OpenAlexAuthor => 1
+    case _: Mention => 2
+  }
+}
+
+object IdentityAnchor {
+
+  /** Parses a stored (kind, value) pair, normalizing and validating the value. */
+  def parse(kind: String, value: String): Either[String, IdentityAnchor] = kind match {
+    case "dblp-pid" => ExternalIds.normalizeDblpPid(value).map(DblpPerson(_))
+    case "openalex" => ExternalIds.normalizeOpenAlex(value, Some('A')).map(OpenAlexAuthor(_))
+    case "mention" =>
+      StableIds.validate(IdKind.AuthorMention, value).map(_ => Mention(value))
+    case other =>
+      Left(s"unknown identity anchor kind '$other' (allowed: dblp-pid, openalex, mention)")
+  }
+
+  /**
+   * Deterministic anchor selection for a researcher cluster: lowest rank first (DBLP PID, then
+   * OpenAlex author, then mention), and within a rank the smallest value by byte-wise UTF-8 order.
+   */
+  def select(candidates: Iterable[IdentityAnchor]): Option[IdentityAnchor] =
+    candidates.toVector.sortWith { (x, y) =>
+      if (x.rank != y.rank) x.rank < y.rank else IdEncoding.compareUtf8(x.value, y.value) < 0
+    }.headOption
+}
+
+object StableIds {
+
+  private def hashed(kind: IdKind, fields: Field*): String =
+    kind.prefix + IdEncoding.digest(kind.tag, fields)
+
+  private def namespaced(kind: IdKind, ns: Namespace, normalized: String): String =
+    s"${kind.prefix}${ns.key}:$normalized"
+
+  /** Rejects empty strings and strings with surrounding whitespace (CONTRACTS.md section 3.2). */
+  private def token(name: String, s: String): Either[String, String] =
+    if (s.isEmpty) Left(s"$name must not be empty")
+    else if (s != s.strip()) Left(s"$name must not have leading or trailing whitespace")
+    else Right(s)
+
+  private def requireId(name: String, kinds: Set[IdKind], s: String): Either[String, String] =
+    validateAny(kinds, s).left.map(e => s"$name: $e").map(_ => s)
+
+  private def nonNegative(name: String, n: Int): Either[String, Int] =
+    if (n < 0) Left(s"$name must not be negative") else Right(n)
+
+  // ---------------------------------------------------------------------------------------------
+  // Groups of kinds accepted where a role allows several.
+  // ---------------------------------------------------------------------------------------------
+  val WorkKinds: Set[IdKind] = Set(IdKind.Work, IdKind.WorkFallback)
+  val ResearcherKinds: Set[IdKind] = Set(IdKind.OrcidResearcher, IdKind.ScholarChainResearcher)
+  val VenueKinds: Set[IdKind] = Set(IdKind.Venue, IdKind.VenueFallback)
+  val InstitutionKinds: Set[IdKind] = Set(IdKind.Institution, IdKind.InstitutionFallback)
+  val TopicKinds: Set[IdKind] = Set(IdKind.Topic, IdKind.TopicFallback)
+
+  // ---------------------------------------------------------------------------------------------
+  // Namespaced entity IDs.
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Work ID: `w1:<namespace>:<normalized source ID>` for namespace doi, arxiv, dblp or openalex
+   * (OpenAlex `W` IDs only). Which namespace a merged work uses is entity-resolution policy; see
+   * [[preferredWorkNamespaces]] for the documented default precedence.
+   */
+  def work(ns: Namespace, rawSourceId: String): Either[String, String] =
+    ns match {
+      case Namespace.OpenAlex =>
+        ExternalIds.normalizeOpenAlex(rawSourceId, Some('W')).map(namespaced(IdKind.Work, ns, _))
+      case Namespace.Doi | Namespace.Arxiv | Namespace.Dblp =>
+        ExternalIds.normalize(ns, rawSourceId).map(namespaced(IdKind.Work, ns, _))
+      case other => Left(s"namespace '${other.key}' cannot identify a work")
+    }
+
+  /** Default precedence when a work has several authoritative IDs: DOI, arXiv, DBLP, OpenAlex. */
+  val preferredWorkNamespaces: Vector[Namespace] =
+    Vector(Namespace.Doi, Namespace.Arxiv, Namespace.Dblp, Namespace.OpenAlex)
+
+  /**
+   * Hashed fallback inputs shared by works, venues, institutions and topics. The source record ID
+   * is normalized first ([[SourceRecordIds.normalizeInput]]), so every accepted form of one record
+   * ID gives one fallback ID.
+   */
+  private def fallback(
+      kind: IdKind,
+      source: SourceType,
+      sourceRecordId: String
+  ): Either[String, String] =
+    SourceRecordIds
+      .normalizeInput(source, sourceRecordId)
+      .map(id => hashed(kind, Field.Str(source.wire), Field.Str(id)))
+
+  /**
+   * Fallback work ID when no authoritative namespaced ID exists: `wf1:` + SHA-256(tag, sourceType
+   * wire value, normalized source record ID).
+   */
+  def workFallback(source: SourceType, sourceRecordId: String): Either[String, String] =
+    fallback(IdKind.WorkFallback, source, sourceRecordId)
+
+  /** Venue ID: `vn1:dblp:<venue key>` or `vn1:openalex:S<digits>`. */
+  def venue(ns: Namespace, rawSourceId: String): Either[String, String] = ns match {
+    case Namespace.Dblp =>
+      ExternalIds.normalizeDblpKey(rawSourceId).map(namespaced(IdKind.Venue, ns, _))
+    case Namespace.OpenAlex =>
+      ExternalIds.normalizeOpenAlex(rawSourceId, Some('S')).map(namespaced(IdKind.Venue, ns, _))
+    case other => Left(s"namespace '${other.key}' cannot identify a venue")
+  }
+
+  def venueFallback(source: SourceType, sourceRecordId: String): Either[String, String] =
+    fallback(IdKind.VenueFallback, source, sourceRecordId)
+
+  /** Institution ID: `in1:openalex:I<digits>`. */
+  def institution(rawOpenAlexId: String): Either[String, String] =
+    ExternalIds
+      .normalizeOpenAlex(rawOpenAlexId, Some('I'))
+      .map(namespaced(IdKind.Institution, Namespace.OpenAlex, _))
+
+  def institutionFallback(source: SourceType, sourceRecordId: String): Either[String, String] =
+    fallback(IdKind.InstitutionFallback, source, sourceRecordId)
+
+  /** Topic ID: `tp1:openalex:T<digits>`. */
+  def topic(rawOpenAlexId: String): Either[String, String] =
+    ExternalIds
+      .normalizeOpenAlex(rawOpenAlexId, Some('T'))
+      .map(namespaced(IdKind.Topic, Namespace.OpenAlex, _))
+
+  def topicFallback(source: SourceType, sourceRecordId: String): Either[String, String] =
+    fallback(IdKind.TopicFallback, source, sourceRecordId)
+
+  // ---------------------------------------------------------------------------------------------
+  // Source record references (review 03 R3-L1).
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Source record reference: `src1:<namespace>:<normalized source record ID>` (CONTRACTS.md section
+   * 3.5). The body is exactly the section 2.1 normal form of the record ID in that source, so a
+   * reference names one source record and nothing else. Only `dblp` (a DBLP record key, any record
+   * type) is defined; other namespaces are rejected until a form is added (additive).
+   */
+  def sourceRecord(ns: Namespace, rawRecordId: String): Either[String, String] = ns match {
+    case Namespace.Dblp =>
+      SourceRecordIds
+        .normalizeInput(SourceType.Dblp, rawRecordId)
+        .map(namespaced(IdKind.SourceRecord, ns, _))
+    case other => Left(s"namespace '${other.key}' cannot name a source record reference")
+  }
+
+  /** Key prefix of DBLP person records (`www` records): `homepages/<pid>`. */
+  val DblpPersonKeyPrefix: String = "homepages/"
+
+  /**
+   * Reference to the DBLP person record of a PID: `src1:dblp:homepages/<pid>`. The PID must already
+   * be in normalized form (section 2); it is never trimmed or rewritten.
+   */
+  def dblpPersonRecord(pid: String): Either[String, String] =
+    for {
+      p <- token("pid", pid)
+      n <- ExternalIds.normalizeDblpPid(p)
+      _ <- if (n == p) Right(()) else Left(s"DBLP PID '$pid' is not in normalized form")
+      r <- sourceRecord(Namespace.Dblp, DblpPersonKeyPrefix + n)
+    } yield r
+
+  /**
+   * The PID that a DBLP person record reference yields: `src1:dblp:homepages/00/0001` gives
+   * `00/0001`. Rejects any other ID, including references to DBLP publication records.
+   */
+  def dblpPidOfPersonRecord(ref: String): Either[String, String] = {
+    val refPrefix = s"${IdKind.SourceRecord.prefix}${Namespace.Dblp.key}:$DblpPersonKeyPrefix"
+    for {
+      _ <- validate(IdKind.SourceRecord, ref)
+      _ <-
+        if (ref.startsWith(refPrefix)) Right(())
+        else Left(s"'$ref' is not a reference to a DBLP person record ($refPrefix<pid>)")
+      pid <- ExternalIds.normalizeDblpPid(ref.drop(refPrefix.length))
+    } yield pid
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Researcher IDs.
+  // ---------------------------------------------------------------------------------------------
+
+  /** Validated ORCID researcher ID: `r1:orcid:<hyphenated ORCID with correct check character>`. */
+  def researcherFromOrcid(rawOrcid: String): Either[String, String] =
+    ExternalIds
+      .normalizeOrcid(rawOrcid)
+      .map(namespaced(IdKind.OrcidResearcher, Namespace.Orcid, _))
+
+  /**
+   * Versioned ScholarChain identity: `sr1:` + SHA-256(tag, anchor kind, anchor value). The anchor
+   * is chosen by [[IdentityAnchor.select]].
+   */
+  def scholarChainResearcher(anchor: IdentityAnchor): Either[String, String] =
+    IdentityAnchor
+      .parse(anchor.kind, anchor.value)
+      .map(a => hashed(IdKind.ScholarChainResearcher, Field.Str(a.kind), Field.Str(a.value)))
+
+  // ---------------------------------------------------------------------------------------------
+  // Mentions, authorships, edges.
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Author mention: `am1:` + SHA-256(tag, sourceType wire, normalized source record ID of the work
+   * in that source, 1-based author position). The work's source record ID is normalized first
+   * ([[SourceRecordIds.normalizeInput]]).
+   */
+  def authorMention(
+      source: SourceType,
+      workSourceRecordId: String,
+      position: Int
+  ): Either[String, String] =
+    for {
+      id <- SourceRecordIds
+        .normalizeInput(source, workSourceRecordId)
+        .left
+        .map(m => s"workSourceRecordId: $m")
+      p <- if (position < 1) Left("position must be at least 1") else Right(position)
+    } yield hashed(IdKind.AuthorMention, Field.Str(source.wire), Field.Str(id), Field.Num(p))
+
+  /** Authorship: `au1:` + SHA-256(tag, work ID, mention ID, researcher ID). */
+  def authorship(workId: String, mentionId: String, researcherId: String): Either[String, String] =
+    for {
+      w <- requireId("workId", WorkKinds, workId)
+      m <- requireId("mentionId", Set(IdKind.AuthorMention), mentionId)
+      r <- requireId("researcherId", ResearcherKinds, researcherId)
+    } yield hashed(IdKind.Authorship, Field.Str(w), Field.Str(m), Field.Str(r))
+
+  /**
+   * Coauthor edge: `ce1:` + SHA-256(tag, researcher A, researcher B, window start year, window end
+   * year, policy version), with (A, B) in canonical order ([[Pairs.canonical]]). Input order does
+   * not matter; a self-pair or an inverted window is rejected.
+   */
+  def coauthorEdge(
+      researcherX: String,
+      researcherY: String,
+      windowStartYear: Int,
+      windowEndYear: Int,
+      policyVersion: String
+  ): Either[String, String] =
+    for {
+      x <- requireId("researcherA", ResearcherKinds, researcherX)
+      y <- requireId("researcherB", ResearcherKinds, researcherY)
+      pair <- Pairs.canonical(x, y)
+      _ <-
+        if (windowStartYear > windowEndYear)
+          Left(s"window start year $windowStartYear exceeds end year $windowEndYear")
+        else Right(())
+      pv <- token("policyVersion", policyVersion)
+    } yield hashed(
+      IdKind.CoauthorEdge,
+      Field.Str(pair._1),
+      Field.Str(pair._2),
+      Field.Num(windowStartYear),
+      Field.Num(windowEndYear),
+      Field.Str(pv)
+    )
+
+  /**
+   * Chunk or profile: `ch1:` + SHA-256(tag, entity ID, source version, document type wire value,
+   * optional ordinal, text hash), where text hash = [[IdEncoding.textHash]] of the text.
+   */
+  def textUnit(
+      entityId: String,
+      sourceVersion: String,
+      documentType: DocumentType,
+      ordinal: Option[Int],
+      textHash: String
+  ): Either[String, String] =
+    for {
+      e <- token("entityId", entityId)
+      v <- token("sourceVersion", sourceVersion)
+      o <- ordinal match {
+        case Some(n) => nonNegative("ordinal", n).map(Some(_))
+        case None => Right(None)
+      }
+      h <-
+        if (IdEncoding.isSha256Hex(textHash)) Right(textHash)
+        else Left("textHash must be 64 lowercase hex characters")
+    } yield hashed(
+      IdKind.TextUnit,
+      Field.Str(e),
+      Field.Str(v),
+      Field.Str(documentType.wire),
+      Field.Opt(o.map(Field.Num(_))),
+      Field.Str(h)
+    )
+
+  /**
+   * Why `id` is not acceptable source evidence for an edge of `edgeType`, or None. The single rule
+   * used by both [[graphEdge]] and the GraphEdge validator: every entry is a ScholarChain stable
+   * ID, and for `COAUTHORED_WITH` a coauthor edge (`ce1:`) ID.
+   */
+  def sourceEvidenceError(edgeType: GraphEdgeType, id: String): Option[String] =
+    kindOf(id) match {
+      case None => Some(s"'$id' is not a ScholarChain stable ID")
+      case Some(k) if edgeType == GraphEdgeType.CoauthoredWith && k != IdKind.CoauthorEdge =>
+        Some(s"COAUTHORED_WITH source evidence must be a CoauthorEdge (ce1:) ID, got '$id'")
+      case Some(_) => None
+    }
+
+  /**
+   * Graph edge: `ge1:` + SHA-256(tag, edge type wire value, from, to, policy version, source
+   * evidence list). Undirected edge types use canonical endpoint order. Source evidence is the
+   * sorted (byte-wise UTF-8), deduplicated, non-empty list of stable IDs of the records the edge is
+   * derived from (for `COAUTHORED_WITH`: the `ce1:` coauthor edge ID); see [[sourceEvidenceError]].
+   */
+  def graphEdge(
+      edgeType: GraphEdgeType,
+      fromId: String,
+      toId: String,
+      policyVersion: String,
+      sourceEvidenceIds: Iterable[String]
+  ): Either[String, String] =
+    for {
+      f <- token("fromId", fromId)
+      t <- token("toId", toId)
+      ends <-
+        if (edgeType.undirected) Pairs.canonical(f, t)
+        else if (f == t) Left(s"self-loop is not allowed: '$f'")
+        else Right((f, t))
+      pv <- token("policyVersion", policyVersion)
+      ev = IdEncoding.sortedDistinct(sourceEvidenceIds)
+      _ <- if (ev.isEmpty) Left("sourceEvidenceIds must not be empty") else Right(())
+      _ <- ev.view.flatMap(sourceEvidenceError(edgeType, _)).headOption.toLeft(())
+    } yield hashed(
+      IdKind.GraphEdge,
+      Field.Str(edgeType.wire),
+      Field.Str(ends._1),
+      Field.Str(ends._2),
+      Field.Str(pv),
+      Field.Many(ev)
+    )
+
+  /**
+   * The graph path that the evidence ID hashes. `COAUTHOR_EDGE` evidence names one undirected edge,
+   * so its path must be exactly its two endpoints and is put in canonical pair order (direction
+   * never changes the ID). Every other type keeps path order: a `GRAPH_PATH` is the ordered answer
+   * from a query's start node to its end node (CONTRACTS.md section 3.5).
+   */
+  def evidenceGraphPath(
+      evidenceType: EvidenceType,
+      graphPath: Option[Vector[String]]
+  ): Either[String, Option[Vector[String]]] =
+    (evidenceType, graphPath) match {
+      case (EvidenceType.CoauthorEdge, Some(Vector(x, y))) =>
+        Pairs.canonical(x, y).map((a, b) => Some(Vector(a, b)))
+      case (EvidenceType.CoauthorEdge, Some(other)) =>
+        Left(s"COAUTHOR_EDGE graphPath must be exactly two endpoints, got ${other.size}")
+      case (_, p) => Right(p)
+    }
+
+  /**
+   * Evidence: `ev1:` + SHA-256(tag, evidence type wire value, source URI, optional work ID,
+   * optional chunk ID, optional graph path from [[evidenceGraphPath]]). Score, text and provenance
+   * are not inputs, so the same evidence retrieved by different runs has the same ID.
+   */
+  def evidence(
+      evidenceType: EvidenceType,
+      sourceUri: String,
+      workId: Option[String],
+      chunkId: Option[String],
+      graphPath: Option[Vector[String]]
+  ): Either[String, String] =
+    for {
+      uri <- token("sourceUri", sourceUri)
+      path <- evidenceGraphPath(evidenceType, graphPath)
+    } yield hashed(
+      IdKind.Evidence,
+      Field.Str(evidenceType.wire),
+      Field.Str(uri),
+      Field.Opt(workId.map(Field.Str(_))),
+      Field.Opt(chunkId.map(Field.Str(_))),
+      Field.Opt(path.map(Field.Many(_)))
+    )
+
+  /**
+   * Match decision: `md1:` + SHA-256(tag, source ID, target ID, policy version, run ID). Source and
+   * target are ScholarChain stable IDs (for example a mention and a researcher), never raw source
+   * record IDs, so no unnormalized source form is hashed.
+   */
+  def matchDecision(
+      sourceId: String,
+      targetId: String,
+      policyVersion: String,
+      runId: String
+  ): Either[String, String] =
+    for {
+      s <- token("sourceId", sourceId)
+      _ <- kindOf(s).toRight(s"sourceId: '$s' is not a ScholarChain stable ID")
+      t <- token("targetId", targetId)
+      _ <- kindOf(t).toRight(s"targetId: '$t' is not a ScholarChain stable ID")
+      pv <- token("policyVersion", policyVersion)
+      r <- requireId("runId", Set(IdKind.Run), runId)
+    } yield hashed(IdKind.MatchDecision, Field.Str(s), Field.Str(t), Field.Str(pv), Field.Str(r))
+
+  /** Evidence bundle: `eb1:` + SHA-256(tag, query plan ID, sorted distinct evidence IDs). */
+  def evidenceBundle(queryId: String, evidenceIds: Iterable[String]): Either[String, String] =
+    requireId("queryId", Set(IdKind.QueryPlan), queryId).map(q =>
+      hashed(
+        IdKind.EvidenceBundle,
+        Field.Str(q),
+        Field.Many(IdEncoding.sortedDistinct(evidenceIds))
+      )
+    )
+
+  /** Query plan: `qp1:` + SHA-256(tag, run ID of the runtime request, question text). */
+  def queryPlan(runId: String, question: String): Either[String, String] =
+    for {
+      r <- requireId("runId", Set(IdKind.Run), runId)
+      q <- if (question.isEmpty) Left("question must not be empty") else Right(question)
+    } yield hashed(IdKind.QueryPlan, Field.Str(r), Field.Str(q))
+
+  /** Claim: `cl1:` + SHA-256(tag, query plan ID, 0-based claim ordinal, claim text). */
+  def claim(queryId: String, ordinal: Int, text: String): Either[String, String] =
+    for {
+      q <- requireId("queryId", Set(IdKind.QueryPlan), queryId)
+      o <- nonNegative("ordinal", ordinal)
+      t <- if (text.isEmpty) Left("claim text must not be empty") else Right(text)
+    } yield hashed(IdKind.Claim, Field.Str(q), Field.Num(o), Field.Str(t))
+
+  /** Answer: `an1:` + SHA-256(tag, query plan ID, evidence bundle ID, answer text). */
+  def answer(
+      queryId: String,
+      evidenceBundleId: String,
+      answerText: String
+  ): Either[String, String] =
+    for {
+      q <- requireId("queryId", Set(IdKind.QueryPlan), queryId)
+      b <- requireId("evidenceBundleId", Set(IdKind.EvidenceBundle), evidenceBundleId)
+      t <- if (answerText.isEmpty) Left("answer text must not be empty") else Right(answerText)
+    } yield hashed(IdKind.Answer, Field.Str(q), Field.Str(b), Field.Str(t))
+
+  private val SnapshotPattern = "^[A-Za-z0-9][A-Za-z0-9._-]*$".r
+
+  /**
+   * True when `s` is an acceptable snapshot label (shared contract S3a, amendment A1; CONTRACTS.md
+   * section 5.1): `^[A-Za-z0-9][A-Za-z0-9._-]*$` (no `:`, space or `/`, so it is safe as an S3 key
+   * segment and a Hadoop or Spark partition value), and not `unresolved` in any case.
+   */
+  def isSnapshotLabel(s: String): Boolean =
+    SnapshotPattern.matches(s) && !s.equalsIgnoreCase("unresolved")
+
+  /** Dataset snapshot node: `ds1:<manifest key>:<snapshot>` (not hashed). */
+  def datasetSnapshot(source: SourceType, snapshot: String): Either[String, String] =
+    if (isSnapshotLabel(snapshot))
+      Right(s"${IdKind.DatasetSnapshot.prefix}${source.manifestKey}:$snapshot")
+    else Left(s"malformed snapshot label '$snapshot'")
+
+  // ---------------------------------------------------------------------------------------------
+  // Validators.
+  // ---------------------------------------------------------------------------------------------
+
+  private val Envelope = "^([a-z]+)([0-9]+):(.*)$".r
+
+  /** Validates `s` as an ID of exactly `kind`, with a clear message when it is not. */
+  def validate(kind: IdKind, s: String): Either[String, Unit] = s match {
+    case Envelope(code, version, body) if code == kind.code =>
+      val v = version.toIntOption.getOrElse(-1)
+      if (!kind.supportedVersions.contains(v) || version.startsWith("0"))
+        Left(
+          s"unsupported ${kind.toString} ID version $version in '$s' " +
+            s"(supported: ${kind.supportedVersions.toVector.sorted.mkString(", ")})"
+        )
+      else validateBody(kind, body).left.map(e => s"malformed ${kind.toString} ID '$s': $e")
+    case _ => Left(s"malformed ${kind.toString} ID '$s': expected prefix '${kind.prefix}'")
+  }
+
+  private def validateBody(kind: IdKind, body: String): Either[String, Unit] = kind.shape match {
+    case IdShape.Hashed =>
+      if (IdEncoding.isSha256Hex(body)) Right(()) else Left("expected 64 lowercase hex characters")
+    case IdShape.Uuid =>
+      if (RunIds.isValid(IdKind.Run.prefix + body)) Right(())
+      else Left("expected a lowercase version-4 UUID")
+    case IdShape.DatasetSnapshot =>
+      body.split(":", 2) match {
+        case Array(key, snap)
+            if SourceType.fromManifestKey(key).isDefined && isSnapshotLabel(snap) =>
+          Right(())
+        case _ => Left("expected <manifest key>:<snapshot>")
+      }
+    case IdShape.Namespaced(allowed) =>
+      body.split(":", 2) match {
+        case Array(nsKey, id) =>
+          Namespace.fromKey(nsKey).filter(allowed.contains) match {
+            case None =>
+              Left(
+                s"namespace '$nsKey' is not allowed (allowed: ${allowed.map(_.key).mkString(", ")})"
+              )
+            case Some(ns) =>
+              val renormalized: Either[String, String] = kind match {
+                case IdKind.Work => work(ns, id)
+                case IdKind.Venue => venue(ns, id)
+                case IdKind.Institution => institution(id)
+                case IdKind.Topic => topic(id)
+                case IdKind.OrcidResearcher => researcherFromOrcid(id)
+                case IdKind.SourceRecord => sourceRecord(ns, id)
+                case _ => Left("unsupported namespaced kind")
+              }
+              renormalized.flatMap(expected =>
+                if (expected == s"${kind.prefix}$body") Right(())
+                else Left(s"source ID is not in normalized form (expected '$expected')")
+              )
+          }
+        case _ => Left("expected <namespace>:<source ID>")
+      }
+  }
+
+  /** Validates `s` as an ID of any of `kinds`. */
+  def validateAny(kinds: Set[IdKind], s: String): Either[String, Unit] = {
+    val results = kinds.toVector.sortBy(_.code).map(k => validate(k, s))
+    if (results.exists(_.isRight)) Right(())
+    else {
+      // Prefer the message of the kind whose code matches the ID's prefix.
+      val matching = kinds.toVector.sortBy(_.code).zip(results).collectFirst {
+        case (k, Left(msg))
+            if s.startsWith(k.code) && s.drop(k.code.length).headOption.exists(_.isDigit) =>
+          msg
+      }
+      Left(
+        matching.getOrElse(
+          s"'$s' is not a valid ${kinds.map(_.toString).toVector.sorted.mkString(" or ")} ID"
+        )
+      )
+    }
+  }
+
+  /** Returns the kind of a syntactically valid ID, if any. */
+  def kindOf(s: String): Option[IdKind] = IdKind.values.find(k => validate(k, s).isRight)
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 154532,
+    "sha256": "4b71889b5036e8d5fe56593f145ad03a6eb4f2d1a3ab7412c315bb21fd088ed7"
+  },
+  "evidence_version": 1,
+  "excerpt": "ORCID releases the Public Data File under a&nbsp;<a href=\"https://creativecommons.org/publicdomain/zero/1.0/\" target=\"_blank\" rel=\"noreferrer noopener nofollow external\" data-wpel-link=\"external\">CC0 1.0 Public Domain Dedication</a>",
+  "http_status": 200,
+  "id": "license-cc0",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "orcid",
+  "supports": "datasets.orcid.license",
+  "url": "https://info.orcid.org/what-is-orcid/services/annual-data-files/"
+}

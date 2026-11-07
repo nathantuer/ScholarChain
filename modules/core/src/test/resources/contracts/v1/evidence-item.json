@@ -1,0 +1,31 @@
+{
+  "chunkId": "ch1:3d9f9c84149189f525a247e2fee10c475e1488920134c3ebeba0cfa0620eafa4",
+  "evidenceId": "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+  "evidenceType": "TEXT_CHUNK",
+  "graphPath": null,
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "w1:doi:10.5555/12345678"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "score": 0.82,
+  "sourceUri": "s3://example-derived-bucket-placeholder/derived/scholarchain/snapshot=run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21/chunks/part-00000.json",
+  "text": "Synthetic abstract text about coauthorship contracts.",
+  "workId": "w1:doi:10.5555/12345678"
+}

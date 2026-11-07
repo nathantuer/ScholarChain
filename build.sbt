@@ -141,6 +141,7 @@ lazy val sparkTestJavaOptions = Seq(
 // Dependencies (all versions from the ledger)
 // ---------------------------------------------------------------------------------------------
 lazy val upickle = "com.lihaoyi" %% "upickle" % Versions.upickle
+lazy val typesafeConfig = "com.typesafe" % "config" % Versions.typesafeConfig
 lazy val slf4jApi = "org.slf4j" % "slf4j-api" % Versions.slf4j
 lazy val logbackClassic = "ch.qos.logback" % "logback-classic" % Versions.logback
 // Shaded Hadoop client (Java API), the same artifacts Spark 4 builds against.
@@ -180,7 +181,7 @@ lazy val core = project
   .settings(
     commonSettings,
     name := "scholarchain-core",
-    libraryDependencies += upickle
+    libraryDependencies ++= Seq(upickle, typesafeConfig)
   )
 
 lazy val hadoop = project

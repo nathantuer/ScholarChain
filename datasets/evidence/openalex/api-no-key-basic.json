@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 40826,
+    "sha256": "ddf8c44157365de1a903107f0933355e1c656f7f7b5cf0c2a45365a32c8470e8"
+  },
+  "evidence_version": 1,
+  "excerpt": "OpenAlex data is free, and so is casual use of the API — you can make basic queries with no key at all.",
+  "http_status": 200,
+  "id": "api-no-key-basic",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "openalex",
+  "supports": "datasets.openalex.api_access (basic queries without a key)",
+  "url": "https://help.openalex.org/api/authentication/"
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 14211,
+    "sha256": "a6e5083e10f0992f357ae5eeff338c423dfaed106c024160fe9f6db8df247b93"
+  },
+  "evidence_version": 1,
+  "excerpt": "Public releases land on the second Wednesday of January, April, July and October (UTC).\nSchedule and sync guidance: https://help.openalex.org/access/sync/\n\nRELEASE 2026-10-14",
+  "http_status": 200,
+  "id": "latest-release",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "openalex",
+  "supports": "datasets.openalex.snapshot.latest_release_observed (first RELEASE line) and the quarterly schedule",
+  "url": "https://openalex.s3.amazonaws.com/RELEASE_NOTES.txt"
+}

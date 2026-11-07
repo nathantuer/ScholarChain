@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 2512,
+    "sha256": "d7f93f498f766a98dc9b67a9e4ab4eb2547ca5836450868b9fdb97fe841f8034"
+  },
+  "evidence_version": 1,
+  "excerpt": "<a href=\"dblp.dtd\">dblp.dtd</a></td><td align=\"right\">2023-06-28 16:19  </td><td align=\"right\"> 13K</td>",
+  "http_status": 200,
+  "id": "dtd-listing",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "dblp",
+  "supports": "datasets.dblp.schema_version (dblp.dtd date and listed size)",
+  "url": "https://dblp.org/xml/"
+}

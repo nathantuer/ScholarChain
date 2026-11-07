@@ -1,0 +1,38 @@
+{
+  "institutionIds": [],
+  "mentionId": "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+  "normalizedName": "alex sample",
+  "orcid": null,
+  "position": 2,
+  "provenance": {
+    "policyVersion": "er-policy-1",
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+      "md1:277e13c620ab398864dcfb7116781103d59c9cfecc5f9b4852e356da60764c4a",
+      "src1:dblp:homepages/00/0001"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "rawName": "Alex Sample",
+  "schemaVersion": 1,
+  "sourceAuthorIds": [
+    {
+      "id": "00/0001",
+      "namespace": "dblp-pid"
+    }
+  ],
+  "workId": "w1:doi:10.5555/12345678"
+}

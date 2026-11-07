@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 172729,
+    "sha256": "2f7b6e801d65d82202b855759a5e12115a069f278806f09158773038d36ff8fa"
+  },
+  "evidence_version": 1,
+  "excerpt": "For the XSD required to interpret the files, see&nbsp;the <a href=\"https://github.com/ORCID/orcid-model/blob/master/src/main/resources/record_3.0/README.md#xsds-and-current-state-all-stable\"",
+  "http_status": 200,
+  "id": "schema-record-3-0",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "orcid",
+  "supports": "datasets.orcid.schema_version (record 3.0 XSD)",
+  "url": "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/"
+}

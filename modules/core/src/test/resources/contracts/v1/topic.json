@@ -1,0 +1,23 @@
+{
+  "externalIds": [
+    {
+      "id": "T10001",
+      "namespace": "openalex"
+    }
+  ],
+  "name": "Synthetic Collaboration Networks",
+  "parentTopicId": null,
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-09-30",
+    "sourceRecordIds": [
+      "T10001"
+    ],
+    "sourceType": "OPENALEX",
+    "upstreamSnapshots": []
+  },
+  "schemaVersion": 1,
+  "topicId": "tp1:openalex:T10001"
+}

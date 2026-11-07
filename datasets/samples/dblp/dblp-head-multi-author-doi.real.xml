@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE dblp SYSTEM "dblp.dtd">
+<dblp>
+<incollection mdate="2020-03-11" key="reference/vision/SrivastavaPKTA14" publtype="encyclopedia">
+<author>Gaurav Srivastava 0004</author>
+<author>Johnny Park</author>
+<author>Avinash C. Kak</author>
+<author>Birgi Tamersoy</author>
+<author>J. K. Aggarwal</author>
+<title>Multi-camera Human Action Recognition.</title>
+<pages>501-511</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_776</ee>
+<url>db/reference/vision/vision2014.html#SrivastavaPKTA14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/PoggioU14" publtype="encyclopedia">
+<author>Tomaso A. Poggio</author>
+<author>Shimon Ullman</author>
+<title>Machine Recognition of Objects.</title>
+<pages>469-472</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_793</ee>
+<url>db/reference/vision/vision2014.html#PoggioU14</url>
+</incollection>
+<incollection mdate="2024-05-10" key="reference/vision/ShenGCB14" publtype="encyclopedia">
+<author>Rui Shen 0002</author>
+<author>Gaopeng Gou</author>
+<author>Irene Cheng 0001</author>
+<author>Anup Basu</author>
+<title>Active Calibration.</title>
+<pages>5</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_283</ee>
+<url>db/reference/vision/vision2014.html#ShenGCB14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/DickinsonSS14" publtype="encyclopedia">
+<author>Sven J. Dickinson</author>
+<author>Ali Shokoufandeh</author>
+<author>Kaleem Siddiqi</author>
+<title>Shock Graph.</title>
+<pages>729-737</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_655</ee>
+<url>db/reference/vision/vision2014.html#DickinsonSS14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/RamanathD14b" publtype="encyclopedia">
+<author>Rajeev Ramanath</author>
+<author>Mark S. Drew</author>
+<title>Gamut Mapping.</title>
+<pages>318-325</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_456</ee>
+<url>db/reference/vision/vision2014.html#RamanathD14b</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/RamanathD14a" publtype="encyclopedia">
+<author>Rajeev Ramanath</author>
+<author>Mark S. Drew</author>
+<title>Color Spaces.</title>
+<pages>123-132</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_452</ee>
+<url>db/reference/vision/vision2014.html#RamanathD14a</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/PereraBZ14" publtype="encyclopedia">
+<author>Samunda Perera</author>
+<author>Nick Barnes</author>
+<author>Alexander Zelinsky</author>
+<title>Exploration: Simultaneous Localization and Mapping (SLAM).</title>
+<pages>268-275</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_280</ee>
+<url>db/reference/vision/vision2014.html#PereraBZ14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/LangguthG14a" publtype="encyclopedia">
+<author>Fabian Langguth</author>
+<author>Michael Goesele</author>
+<title>Radiance.</title>
+<pages>655-656</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_526</ee>
+<url>db/reference/vision/vision2014.html#LangguthG14a</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/RamanathD14d" publtype="encyclopedia">
+<author>Rajeev Ramanath</author>
+<author>Mark S. Drew</author>
+<title>Planckian Locus.</title>
+<pages>613-616</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_566</ee>
+<url>db/reference/vision/vision2014.html#RamanathD14d</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/SrivastavaKK14" publtype="encyclopedia">
+<author>Anuj Srivastava</author>
+<author>Sebastian Kurtek</author>
+<author>Eric Klassen</author>
+<title>Statistical Shape Analysis.</title>
+<pages>760-770</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_778</ee>
+<url>db/reference/vision/vision2014.html#SrivastavaKK14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/BertalmioCMS14" publtype="encyclopedia">
+<author orcid="0000-0002-1023-8325">Marcelo Bertalm&iacute;o</author>
+<author>Vicent Caselles</author>
+<author>Simon Masnou</author>
+<author>Guillermo Sapiro</author>
+<title>Inpainting.</title>
+<pages>401-416</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_249</ee>
+<url>db/reference/vision/vision2014.html#BertalmioCMS14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/YuS14" publtype="encyclopedia">
+<author>Guoshen Yu</author>
+<author>Guillermo Sapiro</author>
+<title>Image Enhancement and Restoration.</title>
+<pages>376-379</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_233</ee>
+<url>db/reference/vision/vision2014.html#YuS14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/AmitF14" publtype="encyclopedia">
+<author>Yali Amit</author>
+<author>Pedro F. Felzenszwalb</author>
+<title>Object Detection.</title>
+<pages>537-542</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_660</ee>
+<url>db/reference/vision/vision2014.html#AmitF14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/MatovskiNC14" publtype="encyclopedia">
+<author>Darko S. Matovski</author>
+<author>Mark S. Nixon</author>
+<author>John N. Carter</author>
+<title>Gait Recognition.</title>
+<pages>309-318</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_375</ee>
+<url>db/reference/vision/vision2014.html#MatovskiNC14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/ShottonK14" publtype="encyclopedia">
+<author>Jamie Shotton</author>
+<author>Pushmeet Kohli</author>
+<title>Semantic Image Segmentation.</title>
+<pages>713-716</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_251</ee>
+<url>db/reference/vision/vision2014.html#ShottonK14</url>
+</incollection>
+<incollection mdate="2023-04-24" key="reference/vision/SunS14" publtype="encyclopedia">
+<author>Min Sun 0001</author>
+<author>Silvio Savarese</author>
+<title>Model-Based Object Recognition.</title>
+<pages>488-492</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_334</ee>
+<url>db/reference/vision/vision2014.html#SunS14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/BishopF14" publtype="encyclopedia">
+<author>Tom E. Bishop</author>
+<author>Paolo Favaro</author>
+<title>Blind Deconvolution.</title>
+<pages>52-57</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_771</ee>
+<url>db/reference/vision/vision2014.html#BishopF14</url>
+</incollection>
+<incollection mdate="2026-02-25" key="reference/vision/StelldingerL14" publtype="encyclopedia">
+<author orcid="0000-0001-8079-2797">Peer Stelldinger</author>
+<author>Longin Jan Latecki</author>
+<title>Digitization.</title>
+<pages>212-217</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_645</ee>
+<url>db/reference/vision/vision2014.html#StelldingerL14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/ReddyV14" publtype="encyclopedia">
+<author>Dikpal Reddy</author>
+<author>Ashok Veeraraghavan</author>
+<title>Lens Flare and Lens Glare.</title>
+<pages>445-447</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_481</ee>
+<url>db/reference/vision/vision2014.html#ReddyV14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/SankaranarayananB14" publtype="encyclopedia">
+<author>Aswin C. Sankaranarayanan</author>
+<author>Richard G. Baraniuk</author>
+<title>Compressive Sensing.</title>
+<pages>132-136</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_647</ee>
+<url>db/reference/vision/vision2014.html#SankaranarayananB14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/DemirciSD14" publtype="encyclopedia">
+<author>M. Fatih Demirci</author>
+<author>Ali Shokoufandeh</author>
+<author>Sven J. Dickinson</author>
+<title>Many-to-Many Graph Matching.</title>
+<pages>472-477</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_775</ee>
+<url>db/reference/vision/vision2014.html#DemirciSD14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/FlachH14a" publtype="encyclopedia">
+<author>Boris Flach</author>
+<author>V&aacute;clav Hlav&aacute;c</author>
+<title>Expectation Maximization Algorithm.</title>
+<pages>265-268</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_692</ee>
+<url>db/reference/vision/vision2014.html#FlachH14a</url>
+</incollection>
+<incollection mdate="2018-09-24" key="reference/vision/LiuMCRL14" publtype="encyclopedia">
+<author>Yonghuai Liu</author>
+<author>Ralph R. Martin</author>
+<author>Liang Chen 0012</author>
+<author>Xuejun Ren</author>
+<author>Longzhuang Li</author>
+<title>Rigid Registration.</title>
+<pages>681-691</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_184</ee>
+<url>db/reference/vision/vision2014.html#LiuMCRL14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/DickinsonB14" publtype="encyclopedia">
+<author>Sven J. Dickinson</author>
+<author>Irving Biederman</author>
+<title>Geons.</title>
+<pages>338-346</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_431</ee>
+<url>db/reference/vision/vision2014.html#DickinsonB14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/FlachH14" publtype="encyclopedia">
+<author>Boris Flach</author>
+<author orcid="0000-0002-8472-3147">V&aacute;clav Hlav&aacute;c</author>
+<title>Dynamic Programming.</title>
+<pages>229-230</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_690</ee>
+<url>db/reference/vision/vision2014.html#FlachH14</url>
+</incollection>
+</dblp>

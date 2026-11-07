@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 40826,
+    "sha256": "ddf8c44157365de1a903107f0933355e1c656f7f7b5cf0c2a45365a32c8470e8"
+  },
+  "evidence_version": 1,
+  "excerpt": "you’ll want a <strong>free API key</strong>: it raises your daily budget 10×, lets you track your usage, and is required for <a href=\"/api/paging/#cursor-paging\">cursor paging</a> past the first page.",
+  "http_status": 200,
+  "id": "api-key-cursor-paging",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "openalex",
+  "supports": "datasets.openalex.api_access (a key is required for cursor paging past the first page)",
+  "url": "https://help.openalex.org/api/authentication/"
+}

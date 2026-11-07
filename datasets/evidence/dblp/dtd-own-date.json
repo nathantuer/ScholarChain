@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 13134,
+    "sha256": "2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6"
+  },
+  "evidence_version": 1,
+  "excerpt": "Date of this DTD file: May 10, 2023",
+  "http_status": 200,
+  "id": "dtd-own-date",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-time 60 --max-filesize 4194304 -H 'Accept-Encoding: identity' (size checked first with -I)",
+  "retrieved_on": "2026-11-06",
+  "source_key": "dblp",
+  "supports": "datasets.dblp.schema_version.dtd_own_date (the date the DTD states for itself)",
+  "url": "https://dblp.org/xml/dblp.dtd"
+}

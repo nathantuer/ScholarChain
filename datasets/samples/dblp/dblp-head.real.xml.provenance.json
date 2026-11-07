@@ -1,0 +1,100 @@
+{
+  "kind": "real",
+  "license": {
+    "checked_on": "2026-11-05",
+    "evidence": [
+      "evidence/dblp/license-cc0.json",
+      "evidence/dblp/license-odc-by-secondary.json"
+    ],
+    "evidence_url": "https://dblp.org/xml/README.txt",
+    "name": "CC0 1.0 Public Domain Dedication (secondary license: ODC-BY 1.0)",
+    "status": "verified"
+  },
+  "parameters": {
+    "compressed_bytes": 65536,
+    "max_records": 40,
+    "mode": "dblp",
+    "retrieval_date": "2026-11-05",
+    "select": "all",
+    "url": "https://dblp.org/xml/dblp.xml.gz"
+  },
+  "record_count": 40,
+  "record_ids": [
+    "reference/vision/X14bd",
+    "reference/vision/Singh14",
+    "reference/vision/X14ii",
+    "reference/vision/X14m",
+    "reference/vision/Wong14",
+    "reference/vision/X14gt",
+    "reference/vision/Pont14b",
+    "reference/vision/Alexander14",
+    "reference/vision/Fukui14",
+    "reference/vision/X14if",
+    "reference/vision/X14w",
+    "reference/vision/SrivastavaPKTA14",
+    "reference/vision/Zhang14q",
+    "reference/vision/Gall14",
+    "reference/vision/X14ew",
+    "reference/vision/X14hp",
+    "reference/vision/Hartley14",
+    "reference/vision/X14au",
+    "reference/vision/X14ay",
+    "reference/vision/X14je",
+    "reference/vision/PoggioU14",
+    "reference/vision/X14fz",
+    "reference/vision/X14gv",
+    "reference/vision/X14gb",
+    "reference/vision/X14gn",
+    "reference/vision/X14av",
+    "reference/vision/X14in",
+    "reference/vision/X14ez",
+    "reference/vision/Zickler14",
+    "reference/vision/X14dl",
+    "reference/vision/Beyerer14",
+    "reference/vision/Rusinkiewicz14",
+    "reference/vision/Agrawal14",
+    "reference/vision/ShenGCB14",
+    "reference/vision/Pietikainen14",
+    "reference/vision/X14jv",
+    "reference/vision/Agrawal14a",
+    "reference/vision/Basri14",
+    "reference/vision/Zach14",
+    "reference/vision/X14dh"
+  ],
+  "request": {
+    "bytes_received": 65536,
+    "method": "GET",
+    "range": "bytes=0-65535",
+    "status": 206,
+    "url": "https://dblp.org/xml/dblp.xml.gz"
+  },
+  "retrieval_date": "2026-11-05",
+  "sample_bytes": 15188,
+  "sample_file": "dblp-head.real.xml",
+  "sample_sha256": "becd80cd12971e7bf69accdb971c5d91bf280609afb70d7212e0474267826e2b",
+  "selection": {
+    "description": "first max_records complete records in dump order, within the first compressed_bytes of the gzip stream, that satisfy the rule",
+    "problems_in_prefix": [],
+    "records_in_prefix": 1491,
+    "rule": "all"
+  },
+  "snapshot": {
+    "label": "rolling-2026-11-05",
+    "label_kind": "rolling",
+    "note": "shared contract S3a: the rolling dblp.xml.gz has no release identity; the version read is identified by etag, last_modified and the publisher MD5 in source_artifact",
+    "publisher_release": null
+  },
+  "source_artifact": {
+    "content_length": 1116572505,
+    "etag": "\"428d8b59-65f7ce20a74ea\"",
+    "last_modified": "Thu, 05 Nov 2026 00:50:33 GMT",
+    "prefix_sha256": "848ef3a6c1294a0bd71c4b43fc32c96049df4c7dbba3eeacdec5b1e3f82b4f91",
+    "publisher_md5_line": "d60b639854632d9839a840226b705e51  dblp.xml.gz",
+    "publisher_md5_url": "https://dblp.org/xml/dblp.xml.gz.md5",
+    "url": "https://dblp.org/xml/dblp.xml.gz"
+  },
+  "source_key": "dblp",
+  "transformations": [
+    "records copied verbatim; only the <dblp> wrapper, XML declaration and DOCTYPE are re-emitted"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 76123,
+    "sha256": "29a586193b5793049ccbc2e035cf231a55a1ff63301a8855adf85ca538d05382"
+  },
+  "evidence_version": 1,
+  "excerpt": "<td>Bibliographic metadata, including references</td><td>Facts, not subject to copyright</td></tr><tr><td>Crossref-generated data</td><td>CC0</td></tr><tr><td>Open Funder Registry, Retraction Watch database</td><td>CC0</td></tr><tr><td>Abstracts</td><td>Copyright held by publisher or author</td>",
+  "http_status": 200,
+  "id": "license-table",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "crossref",
+  "supports": "datasets.crossref.license and the Crossref sample license",
+  "url": "https://www.crossref.org/documentation/retrieve-metadata/"
+}

@@ -1,0 +1,232 @@
+{
+  "formulaFamily": "hash-v1",
+  "generator": "modules/core/src/test/python/stable_id_vectors.py",
+  "note": "Synthetic inputs. Recomputed with Python hashlib, independently of the Scala code.",
+  "vectors": [
+    {
+      "kind": "sr1",
+      "inputs": [
+        "dblp-pid",
+        "00/0001"
+      ],
+      "expected": "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+    },
+    {
+      "kind": "sr1",
+      "inputs": [
+        "openalex",
+        "A5000000001"
+      ],
+      "expected": "sr1:a8f23fdf2b7d3f25a16094dc5c3f2a31c11b7756dcee8b2a78311b5df8232af4"
+    },
+    {
+      "kind": "ce1",
+      "inputs": [
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+        2020,
+        2025,
+        "graph-policy-1"
+      ],
+      "expected": "ce1:0a376fff554688bf70c9bba38916212f0365e6dd9b7e161efbb2e5d6d9979f24"
+    },
+    {
+      "kind": "am1",
+      "inputs": [
+        "DBLP",
+        "conf/example/CarberryS24",
+        2
+      ],
+      "expected": "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889"
+    },
+    {
+      "kind": "am1",
+      "inputs": [
+        "DBLP",
+        "conf/example/CarberryS24",
+        1
+      ],
+      "expected": "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23"
+    },
+    {
+      "kind": "am1",
+      "inputs": [
+        "OPENALEX",
+        "W1000000001",
+        2
+      ],
+      "expected": "am1:9d3e34c64ee47d69f838570f5636acd3715af9da8debbac86e21903733ffc63a"
+    },
+    {
+      "kind": "am1",
+      "inputs": [
+        "CROSSREF",
+        "10.5555/abc.def",
+        1
+      ],
+      "expected": "am1:9ce26f4c624d67c451870f9f9daaef5b90207e3b2afe93ed321d8a84b9ee559b"
+    },
+    {
+      "kind": "wf1",
+      "inputs": [
+        "CROSSREF",
+        "10.5555/12345678"
+      ],
+      "expected": "wf1:800650a7ff7b13c89f316a17fdd767a7fc1e41ff8f0dabeeff1dacc3d4936985"
+    },
+    {
+      "kind": "vnf1",
+      "inputs": [
+        "CROSSREF",
+        "10.5555/12345678"
+      ],
+      "expected": "vnf1:b5f3b600448a7fc9a307924b5f72ef7796ebb6d4d7c62098f921e73086b095d7"
+    },
+    {
+      "kind": "inf1",
+      "inputs": [
+        "OPENALEX",
+        "I1000000001"
+      ],
+      "expected": "inf1:aab54e760070bfb24d478794d54807e1de0b55062a41bbc67cf0c770a8f92dc0"
+    },
+    {
+      "kind": "tpf1",
+      "inputs": [
+        "OPENALEX",
+        "T10001"
+      ],
+      "expected": "tpf1:7fbe649b474969e857ad7ce33cc0767e07359933c93cd4cd596f4e9235f45219"
+    },
+    {
+      "kind": "text",
+      "inputs": [
+        "Synthetic abstract text about coauthorship contracts."
+      ],
+      "expected": "3d71c6c32be9b1afe6a8c263059000a76694fc7f01e2a388048aca8ed8444a67"
+    },
+    {
+      "kind": "text",
+      "inputs": [
+        "Cafe\u0301 re\u0301sume\u0301"
+      ],
+      "expected": "d4dde0b4606354c9f5283ed44e9e3b0901c6527d5f5779af41c0631c880ad4aa"
+    },
+    {
+      "kind": "ch1",
+      "inputs": [
+        "w1:doi:10.5555/12345678",
+        "2026-10-01",
+        "WORK_ABSTRACT",
+        0,
+        "3d71c6c32be9b1afe6a8c263059000a76694fc7f01e2a388048aca8ed8444a67"
+      ],
+      "expected": "ch1:3d9f9c84149189f525a247e2fee10c475e1488920134c3ebeba0cfa0620eafa4"
+    },
+    {
+      "kind": "ch1",
+      "inputs": [
+        "w1:doi:10.5555/12345678",
+        "2026-10-01",
+        "WORK_ABSTRACT",
+        null,
+        "3d71c6c32be9b1afe6a8c263059000a76694fc7f01e2a388048aca8ed8444a67"
+      ],
+      "expected": "ch1:724e678cf95e73774b2b32c14a798a8aed1437285dff8b51a61971ed9388e4e8"
+    },
+    {
+      "kind": "ge1",
+      "inputs": [
+        "COAUTHORED_WITH",
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+        "graph-policy-1",
+        [
+          "ce1:0a376fff554688bf70c9bba38916212f0365e6dd9b7e161efbb2e5d6d9979f24"
+        ]
+      ],
+      "expected": "ge1:f678f1b3658d216eb66f165e3588060da4d8ea75722821203a148ac095a964f6"
+    },
+    {
+      "kind": "ev1",
+      "inputs": [
+        "COAUTHOR_EDGE",
+        "s3://example-derived-bucket-placeholder/derived/scholarchain/snapshot=run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21/coauthor-edges/part-00000.json",
+        null,
+        null,
+        [
+          "r1:orcid:0000-0002-1825-0097",
+          "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+        ]
+      ],
+      "expected": "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+    },
+    {
+      "kind": "ev1",
+      "inputs": [
+        "TEXT_CHUNK",
+        "s3://example-derived-bucket-placeholder/derived/scholarchain/snapshot=run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21/coauthor-edges/part-00000.json",
+        "w1:doi:10.5555/12345678",
+        "ch1:3d9f9c84149189f525a247e2fee10c475e1488920134c3ebeba0cfa0620eafa4",
+        null
+      ],
+      "expected": "ev1:fb28cb9309cb06211af620b79794d95def4785bc12d0cd040a41d337f2513b58"
+    },
+    {
+      "kind": "md1",
+      "inputs": [
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+        "er-policy-1",
+        "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21"
+      ],
+      "expected": "md1:277e13c620ab398864dcfb7116781103d59c9cfecc5f9b4852e356da60764c4a"
+    },
+    {
+      "kind": "au1",
+      "inputs": [
+        "w1:doi:10.5555/12345678",
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+      ],
+      "expected": "au1:8cb3a41f7ed729eaf45274afccbb78a3bfff6e7ed4ee145c685d6115ea2fb863"
+    },
+    {
+      "kind": "qp1",
+      "inputs": [
+        "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+        "Have Josiah Carberry and Alex Sample published together between 2020 and 2025?"
+      ],
+      "expected": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9"
+    },
+    {
+      "kind": "eb1",
+      "inputs": [
+        "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+        [
+          "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016",
+          "ev1:fb28cb9309cb06211af620b79794d95def4785bc12d0cd040a41d337f2513b58"
+        ]
+      ],
+      "expected": "eb1:14c9b22249146e8903cf28f57124d02d8cc12d2291c9aa660a108fb96c590813"
+    },
+    {
+      "kind": "cl1",
+      "inputs": [
+        "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+        0,
+        "Josiah Carberry and Alex Sample coauthored 2 works, in 2023 and 2024."
+      ],
+      "expected": "cl1:efdd5b9816e2d9710ad110588a499b5b118d611fe2ae0c88bd0d9f4c343cbd92"
+    },
+    {
+      "kind": "an1",
+      "inputs": [
+        "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+        "eb1:14c9b22249146e8903cf28f57124d02d8cc12d2291c9aa660a108fb96c590813",
+        "Yes. They coauthored 2 works in the 2020-2025 window (2023 and 2024)."
+      ],
+      "expected": "an1:25859c10b162a8181e105746e1d8a1702971cd4b12313b00454dc1730b5eb480"
+    }
+  ]
+}

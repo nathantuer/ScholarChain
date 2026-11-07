@@ -1,0 +1,89 @@
+{
+  "bundleId": "eb1:f7f7fb26d4107745fb97757afebaae3c62cfe36d80edaad9fb6d270f50fb72cb",
+  "items": [
+    {
+      "chunkId": null,
+      "evidenceId": "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016",
+      "evidenceType": "COAUTHOR_EDGE",
+      "graphPath": [
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+      ],
+      "provenance": {
+        "policyVersion": "graph-policy-1",
+        "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "schemaVersion": 1,
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceRecordIds": [
+          "ce1:0a376fff554688bf70c9bba38916212f0365e6dd9b7e161efbb2e5d6d9979f24"
+        ],
+        "sourceType": "SCHOLARCHAIN",
+        "upstreamSnapshots": [
+          {
+            "snapshot": "2026-10-01",
+            "sourceType": "DBLP"
+          },
+          {
+            "snapshot": "2026-09-30",
+            "sourceType": "OPENALEX"
+          }
+        ]
+      },
+      "schemaVersion": 1,
+      "score": 1,
+      "sourceUri": "s3://example-derived-bucket-placeholder/derived/scholarchain/snapshot=run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21/coauthor-edges/part-00000.json",
+      "text": null,
+      "workId": null
+    },
+    {
+      "chunkId": "ch1:3d9f9c84149189f525a247e2fee10c475e1488920134c3ebeba0cfa0620eafa4",
+      "evidenceId": "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+      "evidenceType": "TEXT_CHUNK",
+      "graphPath": null,
+      "provenance": {
+        "policyVersion": null,
+        "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "schemaVersion": 1,
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceRecordIds": [
+          "w1:doi:10.5555/12345678"
+        ],
+        "sourceType": "SCHOLARCHAIN",
+        "upstreamSnapshots": [
+          {
+            "snapshot": "2026-10-01",
+            "sourceType": "DBLP"
+          },
+          {
+            "snapshot": "2026-09-30",
+            "sourceType": "OPENALEX"
+          }
+        ]
+      },
+      "schemaVersion": 1,
+      "score": 0.82,
+      "sourceUri": "s3://example-derived-bucket-placeholder/derived/scholarchain/snapshot=run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21/chunks/part-00000.json",
+      "text": "Synthetic abstract text about coauthorship contracts.",
+      "workId": "w1:doi:10.5555/12345678"
+    }
+  ],
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "schemaVersion": 1,
+    "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "sourceRecordIds": [
+      "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+      "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceType": "SCHOLARCHAIN"
+      }
+    ]
+  },
+  "queryId": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+  "schemaVersion": 1
+}

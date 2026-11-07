@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 671964,
+    "sha256": "2b3d611b3ec93912b7b655ee139310936048a689c0f3508052a73af03a6c453f"
+  },
+  "evidence_version": 1,
+  "excerpt": "\"date\": \"2026-10-14\",\n  \"format\": \"jsonl\",\n  \"meta\": {\n    \"record_count\": 586176148,\n    \"content_length\": 755513952946\n  },\n  \"entities\": [\n    {\n      \"entity\": \"works\",\n      \"record_count\": 464765485,\n      \"content_length\": 675298563638",
+  "http_status": 200,
+  "id": "works-size",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "openalex",
+  "supports": "datasets.openalex.size.expected (works entity of release 2026-10-14)",
+  "url": "https://openalex.s3.amazonaws.com/data/jsonl/manifest.json"
+}

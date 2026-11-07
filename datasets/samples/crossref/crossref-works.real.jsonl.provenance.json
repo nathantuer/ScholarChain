@@ -1,0 +1,129 @@
+{
+  "access": "anonymous public API: no account, no API key, no mailto/polite-pool parameter",
+  "kind": "real",
+  "license": {
+    "checked_on": "2026-11-05",
+    "evidence": [
+      "evidence/crossref/license-table.json"
+    ],
+    "evidence_url": "https://www.crossref.org/documentation/retrieve-metadata/",
+    "name": "Bibliographic metadata, including references: facts, not subject to copyright; Crossref-generated data: CC0; abstracts: copyright held by the publisher or author",
+    "status": "verified"
+  },
+  "missing": [],
+  "parameters": {
+    "dois": [
+      "10.1007/978-0-387-31439-6_776",
+      "10.1007/978-0-387-31439-6_793",
+      "10.1007/978-0-387-31439-6_283",
+      "10.1007/978-0-387-31439-6_655",
+      "10.1007/978-0-387-31439-6_456"
+    ],
+    "max_record_bytes": 262144,
+    "max_records": 5,
+    "mode": "crossref",
+    "retrieval_date": "2026-11-05"
+  },
+  "record_count": 5,
+  "record_ids": [
+    "10.1007/978-0-387-31439-6_283",
+    "10.1007/978-0-387-31439-6_456",
+    "10.1007/978-0-387-31439-6_655",
+    "10.1007/978-0-387-31439-6_776",
+    "10.1007/978-0-387-31439-6_793"
+  ],
+  "records": [
+    {
+      "doi": "10.1007/978-0-387-31439-6_283",
+      "envelope": {
+        "message-type": "work",
+        "message-version": "1.0.0"
+      },
+      "record_id": "10.1007/978-0-387-31439-6_283",
+      "removed_fields": [
+        "reference"
+      ],
+      "response_bytes": 7854,
+      "response_sha256": "e9ef00ba8feb5936ad96f3ddea27afe9f9f24f7b6a9ff242509b6c8d476c4af7",
+      "status": 200,
+      "url": "https://api.crossref.org/works/10.1007/978-0-387-31439-6_283"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_456",
+      "envelope": {
+        "message-type": "work",
+        "message-version": "1.0.0"
+      },
+      "record_id": "10.1007/978-0-387-31439-6_456",
+      "removed_fields": [
+        "reference"
+      ],
+      "response_bytes": 3837,
+      "response_sha256": "18f64faac372234722dd064c110d0f965c4baeb1d3ff6ce8c91e350a1f6deded",
+      "status": 200,
+      "url": "https://api.crossref.org/works/10.1007/978-0-387-31439-6_456"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_655",
+      "envelope": {
+        "message-type": "work",
+        "message-version": "1.0.0"
+      },
+      "record_id": "10.1007/978-0-387-31439-6_655",
+      "removed_fields": [
+        "reference"
+      ],
+      "response_bytes": 12859,
+      "response_sha256": "e7eefef481564e32653e1f2d7fd83a12cc2ea8e67a32904d1b8b2cb2e9ba288b",
+      "status": 200,
+      "url": "https://api.crossref.org/works/10.1007/978-0-387-31439-6_655"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_776",
+      "envelope": {
+        "message-type": "work",
+        "message-version": "1.0.0"
+      },
+      "record_id": "10.1007/978-0-387-31439-6_776",
+      "removed_fields": [
+        "reference"
+      ],
+      "response_bytes": 14197,
+      "response_sha256": "c7d284094b12b1df6f8489196a75a3d4ab4ca3e0de2e738bd305ac8e96327379",
+      "status": 200,
+      "url": "https://api.crossref.org/works/10.1007/978-0-387-31439-6_776"
+    },
+    {
+      "doi": "10.1007/978-0-387-31439-6_793",
+      "envelope": {
+        "message-type": "work",
+        "message-version": "1.0.0"
+      },
+      "record_id": "10.1007/978-0-387-31439-6_793",
+      "removed_fields": [
+        "reference"
+      ],
+      "response_bytes": 14532,
+      "response_sha256": "6477e58b687db2a605113b60dccddecfa21b5ab1c8c852b543613f773c3f7618",
+      "status": 200,
+      "url": "https://api.crossref.org/works/10.1007/978-0-387-31439-6_793"
+    }
+  ],
+  "retrieval_date": "2026-11-05",
+  "sample_bytes": 11638,
+  "sample_file": "crossref-works.real.jsonl",
+  "sample_sha256": "ba21e52fd80ef53a014f7f35ea86bddfa0444ed6892362b62eb76ec24f2b75d8",
+  "snapshot": {
+    "label": "api-2026-11-05",
+    "label_kind": "api",
+    "note": "shared contract S3a: single-record retrievals from the live REST API, which names no release",
+    "publisher_release": null
+  },
+  "source_key": "crossref",
+  "transformations": [
+    "response body parsed and re-serialised as canonical JSON (sorted keys) on one line",
+    "fields removed when present: abstract, reference",
+    "lines sorted by lower-cased DOI",
+    "Crossref: the REST API envelope (status, message-type, message-version) is dropped; each line is the message object"
+  ]
+}

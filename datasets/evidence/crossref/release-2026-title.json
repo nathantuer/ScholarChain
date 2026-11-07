@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 46249,
+    "sha256": "bdbd441d4cdf94d1d4d14c56b538762c9dd1d86f4f10918df74238a57e5831d9"
+  },
+  "evidence_version": 1,
+  "excerpt": "<meta property=\"dc:title\" content=\"2026 public data file now available\">",
+  "http_status": 200,
+  "id": "release-2026-title",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "crossref",
+  "supports": "datasets.crossref.snapshot.latest_release_observed (release name)",
+  "url": "https://www.crossref.org/blog/2026-public-data-file-now-available/"
+}

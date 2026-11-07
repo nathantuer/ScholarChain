@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 46,
+    "sha256": "70469625d403988b71a92944b7d8b8d1665edf342687c65516ef471719ca37a3"
+  },
+  "evidence_version": 1,
+  "excerpt": "d60b639854632d9839a840226b705e51  dblp.xml.gz",
+  "http_status": 200,
+  "id": "publisher-md5",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' (HEAD: -I)",
+  "retrieved_on": "2026-11-05",
+  "source_key": "dblp",
+  "supports": "datasets.dblp.integrity.checksum (publisher MD5 of the rolling dblp.xml.gz)",
+  "url": "https://dblp.org/xml/dblp.xml.gz.md5"
+}
