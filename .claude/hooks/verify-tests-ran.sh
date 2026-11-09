@@ -3,8 +3,9 @@
 #
 # Wired in .claude/settings.json to BOTH the Stop event (orchestrator / main thread) and the
 # SubagentStop event (every subagent). Hook timeout in settings: 900 s. The internal bound for
-# `sbt check` is 840 s, so this script always decides before Claude Code's timeout fires (a hook
-# timeout would otherwise be a non-blocking error, which would let completion through).
+# `sbt check` is 840 s, plus a 10 s kill grace after it for a timed-out attempt (worst case about
+# 850 s), so this script always decides before Claude Code's timeout fires (a hook timeout would
+# otherwise be a non-blocking error, which would let completion through).
 #
 # D4 behavior:
 #   (a) no relevant source changed since the marker .claude/.last-test-run -> allow completion.
@@ -12,12 +13,20 @@
 #       bounded timeout; refuse completion unless it passes.
 #   (c) marker missing or stale and no build exists yet -> refuse, naming the required test command.
 #
-# "Relevant source" (D4 hardening 3), repository-relative:
-#   build.sbt and any *.sbt; .scalafmt.conf; project/**; modules/** (sources, tests, and module
-#   configuration); tests/**; datasets/** and prompts/** (inputs read by contract and evaluation
-#   tests); any *.scala, *.sc, *.java file anywhere.
-#   Excluded: Markdown (*.md, *.markdown), .claude/** (control plane), docs/**, .git/**, and build
-#   output (target/, .bsp/, .bloop/, .metals/, .idea/).
+# "Relevant source" (D4 hardening 3; m5, Phase 4), repository-relative. The first matching rule
+# decides (docs/agents.md section 8.1); is_relevant and project/TestMarker.scala must list the same
+# patterns in the same order, or the hook and markTestRun compute different hashes:
+#   1. excluded: .git/**, .claude/** (control plane), and build output (target/, .bsp/, .bloop/,
+#      .metals/, .idea/, at any depth);
+#   2. relevant, Markdown and documentation that tests read: modules/core/CONTRACTS.md,
+#      docs/agent-runs/phase-03/h1-spot-check-worksheet.md, datasets/schemas/*.md, and every file
+#      under datasets/samples/ and datasets/evidence/ (the manifest validator fails on any file
+#      there that the manifest does not list or reference);
+#   3. excluded: the rest of docs/**, and all other Markdown (*.md, *.MD, *.markdown);
+#   4. relevant: build.sbt and any *.sbt; .scalafmt.conf; project/**; modules/** (sources, tests,
+#      and module configuration); tests/**; datasets/** and prompts/** (inputs read by contract and
+#      evaluation tests); any *.scala, *.sc, *.java file anywhere;
+#   5. anything else is not relevant.
 #
 # "Changed since the marker":
 #   * Hash mode (D4 item 4, prepared): if the marker contains the lines
@@ -55,6 +64,21 @@
 # Tradeoff (disclosed): with a permanently failing build, the agent is refused on every stop attempt
 # until the human interrupts it.
 #
+# Concurrency (F6, Phase 4): the gate is evaluated, then evaluated again under a per-repository
+# lock in the state directory, so concurrent stops (parallel subagents, or the orchestrator while
+# subagents stop) run `sbt check` one at a time, and a waiter is let through by a marker that the
+# previous holder's passing run refreshed. A lock whose holder process has exited, or that has had
+# no recorded holder for 60 s, is stale and is broken. The lock wait and every `sbt check` attempt
+# share one budget (840 s from the start of the hook); a timed-out attempt gets a 10 s kill grace
+# after the budget, so the worst case is about 850 s, under the 900 s settings timeout. Only a first
+# attempt that started without a lock wait records a timeout as a failure; a timeout of a late
+# attempt (after a lock wait or a retry) refuses and writes no failure record (MINOR-2). An attempt
+# that fails only on a concurrency signature (another sbt holds the boot server socket, or
+# markTestRun saw relevant inputs change) is retried while attempts (3) and time (120 s) remain;
+# otherwise the hook refuses with a concurrency message and writes no failure record, so the next
+# stop runs `sbt check` again.
+# Every path that does not end in a passing `sbt check` or a current marker still refuses.
+#
 # Exit codes: 0 = allow; 2 = refuse completion (reason on stderr). Internal errors fail closed (2)
 # with an actionable message, never an allow (HIGH-4): the state directory cannot be created or is
 # not a writable directory; mktemp fails; `git status` or `git ls-files` exits non-zero; hashing a
@@ -63,10 +87,42 @@
 
 set -uo pipefail
 
-trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then echo "verify-tests-ran.sh: internal error (status $rc); refusing completion (fail closed). Report BLOCKED-ON factory-engineer." >&2; exit 2; fi' EXIT
+LOCK_DIR=""
+LOCK_HELD=0
+# F6: releases the per-repository lock when this process holds it. Called from the EXIT trap, so
+# every exit (allow, refuse, internal error) releases it.
+release_lock() {
+  if [ "$LOCK_HELD" -eq 1 ] && [ -n "$LOCK_DIR" ]; then
+    LOCK_HELD=0
+    if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ]; then
+      rm -f "$LOCK_DIR/pid" 2>/dev/null
+      rmdir "$LOCK_DIR" 2>/dev/null
+    fi
+  fi
+  return 0
+}
+
+trap 'rc=$?; release_lock; if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then echo "verify-tests-ran.sh: internal error (status $rc); refusing completion (fail closed). Report BLOCKED-ON factory-engineer." >&2; exit 2; fi; exit "$rc"' EXIT
 
 TEST_CMD="sbt check"
-SBT_TIMEOUT=840
+# F6: one budget for the lock wait and every `sbt check` attempt; the 10 s kill grace of a timed-out
+# attempt comes after it. 840 s plus the 10 s kill grace stays inside the 900 s settings timeout.
+# The environment may only lower the budget (4-839 s) and the poll interval (1-4 s), for
+# guard-selftest.sh; a lower value can only make the hook refuse sooner, never allow.
+HOOK_START="$(date +%s)"
+BUDGET=840
+case "${SCHOLARCHAIN_STOPHOOK_BUDGET:-}" in
+  [4-9]|[1-9][0-9]|[1-7][0-9][0-9]|8[0-3][0-9]) BUDGET="$SCHOLARCHAIN_STOPHOOK_BUDGET" ;;
+esac
+POLL=5
+case "${SCHOLARCHAIN_STOPHOOK_POLL:-}" in
+  [1-4]) POLL="$SCHOLARCHAIN_STOPHOOK_POLL" ;;
+esac
+DEADLINE=$((HOOK_START + BUDGET))
+MIN_SBT=120
+if [ $((BUDGET / 2)) -lt "$MIN_SBT" ]; then MIN_SBT=$((BUDGET / 2)); fi
+MAX_ATTEMPTS=3
+CONCURRENCY_RE='BootServerSocket|ServerAlreadyBootingException|sbt server is already booting|markTestRun: relevant inputs changed'
 
 INPUT="$(cat)"
 if ! command -v jq >/dev/null 2>&1; then
@@ -129,10 +185,51 @@ new_tmp() { # $1 = name stem; prints a fresh temp file path in STATE_DIR, or ref
   return 1
 }
 
+# F6: per-repository lock. mkdir is atomic; the holder records its process ID in the lock.
+LOCK_DIR="$STATE_DIR/sbt-lock-$(printf '%s' "$ROOT" | sha256_stdin | cut -c1-16)"
+LOCK_HOLDER=""
+# MINOR-2: set to 1 when acquire_lock had to wait for another holder, so the first `sbt check`
+# attempt did not start with the full budget.
+LOCK_WAITED=0
+# Returns 0 with the lock held; 1 when it could not be taken while more than MIN_SBT seconds of the
+# budget remained. A holder that has exited, or a lock with no recorded holder for 60 s, is stale:
+# it is moved aside atomically (one breaker wins) and removed.
+acquire_lock() {
+  local now t age
+  while :; do
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+      LOCK_HELD=1
+      printf '%s\n' "$$" > "$LOCK_DIR/pid" 2>/dev/null || true
+      return 0
+    fi
+    LOCK_HOLDER="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    now="$(date +%s)"
+    case "$LOCK_HOLDER" in
+      ''|*[!0-9]*)
+        t="$(mtime "$LOCK_DIR" 2>/dev/null || printf '%s' "$now")"
+        age=$((now - t)) ;;
+      *)
+        if kill -0 "$LOCK_HOLDER" 2>/dev/null; then age=0; else age=60; fi ;;
+    esac
+    if [ "$age" -ge 60 ] && mv "$LOCK_DIR" "$LOCK_DIR.stale.$$" 2>/dev/null; then
+      rm -f "$LOCK_DIR.stale.$$/pid" 2>/dev/null
+      rmdir "$LOCK_DIR.stale.$$" 2>/dev/null || true
+      continue
+    fi
+    [ $((DEADLINE - now)) -gt "$MIN_SBT" ] || return 1
+    LOCK_WAITED=1
+    sleep "$POLL"
+  done
+}
+
+# Keep identical, pattern for pattern and in the same order, to project/TestMarker.scala (m5).
 is_relevant() {
   case "$1" in
-    .git/*|.claude/*|docs/*) return 1 ;;
+    .git/*|.claude/*) return 1 ;;
     target/*|*/target/*|.bsp/*|*/.bsp/*|.bloop/*|*/.bloop/*|.metals/*|*/.metals/*|.idea/*|*/.idea/*) return 1 ;;
+    modules/core/CONTRACTS.md|docs/agent-runs/phase-03/h1-spot-check-worksheet.md) return 0 ;;
+    datasets/schemas/*.md|datasets/samples/*|datasets/evidence/*) return 0 ;;
+    docs/*) return 1 ;;
     *.md|*.MD|*.markdown) return 1 ;;
     build.sbt|*.sbt|.scalafmt.conf) return 0 ;;
     project/*|modules/*|tests/*|datasets/*|prompts/*) return 0 ;;
@@ -188,6 +285,10 @@ valid_failure_record_for() { # $1 fingerprint
   [ "$sum" = "checksum=$(printf '%s\n' "$body" | sha256_stdin)" ]
 }
 
+# F6: the input evaluation below is one function, run before and again after the lock is taken.
+# It exits through allow() when tests are current; otherwise it leaves MODE, STALE, REASON, have,
+# and CHANGED set for the steps after it.
+gate_inputs() {
 # ---------------------------------------------------------------------------------------------
 # Collect candidate changed paths
 # ---------------------------------------------------------------------------------------------
@@ -224,7 +325,7 @@ else
     p="${p#./}"
     is_relevant "$p" && CHANGED="$CHANGED$p"$'\n'
   done <<EOF
-$(find . -type f \( -path ./.git -o -path ./.claude -o -path ./docs \) -prune -o -type f -print 2>/dev/null)
+$(find . -type f \( -path ./.git -o -path ./.claude \) -prune -o -type f -print 2>/dev/null)
 EOF
 fi
 CHANGED="$(printf '%s' "$CHANGED" | sed '/^$/d' | LC_ALL=C sort -u)"
@@ -318,6 +419,15 @@ fi
 if [ "$STALE" -eq 0 ]; then
   allow   # case (a): marker is fresh
 fi
+}
+
+gate_inputs
+# F6: take the per-repository lock, then evaluate again: a run that finished while this hook waited
+# may have refreshed the marker, and the inputs may have changed.
+if ! acquire_lock; then
+  refuse "Another test-stop hook for this repository is still running '$TEST_CMD' (lock $LOCK_DIR, holder process ${LOCK_HOLDER:-unknown}), and this hook's ${BUDGET}s budget is nearly spent. Tests are not current. This is not a test failure. Stop again after the other run has finished. Orchestrator: run editing agents one at a time (docs/agents.md section 8.3)."
+fi
+gate_inputs
 
 LIST="$(printf '%s\n' "$CHANGED" | sed '/^$/d' | head -15 | sed 's/^/  - /')"
 [ -z "$LIST" ] && LIST="  (hash mode: see reason)"
@@ -354,36 +464,65 @@ fi
 
 LOG="$STATE_DIR/$KEY.sbt-check.log"
 TIMED_OUT_FLAG="$STATE_DIR/$KEY.timed-out"
-rm -f "$TIMED_OUT_FLAG"
-sbt -batch check > "$LOG" 2>&1 < /dev/null &
-SBT_PID=$!
-(
-  sleep "$SBT_TIMEOUT"
-  if kill -0 "$SBT_PID" 2>/dev/null; then
-    : > "$TIMED_OUT_FLAG"
-    pkill -TERM -P "$SBT_PID" 2>/dev/null || true
-    kill -TERM "$SBT_PID" 2>/dev/null || true
-    sleep 10
-    pkill -KILL -P "$SBT_PID" 2>/dev/null || true
-    kill -KILL "$SBT_PID" 2>/dev/null || true
+attempt=0
+while :; do
+  attempt=$((attempt + 1))
+  remaining=$((DEADLINE - $(date +%s)))
+  # F6: never start an attempt after the budget is spent; a retry needs at least MIN_SBT seconds.
+  if [ "$remaining" -le 0 ] || { [ "$attempt" -gt 1 ] && [ "$remaining" -lt "$MIN_SBT" ]; }; then
+    refuse "The hook's ${BUDGET}s budget is nearly spent (${remaining}s left after $((attempt - 1)) '$TEST_CMD' attempt(s)), so '$TEST_CMD' was not started again. Tests are not current. Last log: $LOG"
   fi
-) > /dev/null 2>&1 &
-WATCH_PID=$!
-wait "$SBT_PID"; SBT_RC=$?
-# Stop the watchdog and its sleep child so no process keeps the hook's output pipe open.
-pkill -P "$WATCH_PID" 2>/dev/null || true
-kill "$WATCH_PID" 2>/dev/null || true
-wait "$WATCH_PID" 2>/dev/null || true
-
-if [ -f "$TIMED_OUT_FLAG" ]; then
   rm -f "$TIMED_OUT_FLAG"
-  write_failure_record "$FP" timed-out
-  refuse "'$TEST_CMD' exceeded the ${SBT_TIMEOUT}s bound and was stopped. Log: $LOG"
-fi
-if [ "$SBT_RC" -ne 0 ]; then
+  sbt -batch check > "$LOG" 2>&1 < /dev/null &
+  SBT_PID=$!
+  (
+    sleep "$remaining"
+    if kill -0 "$SBT_PID" 2>/dev/null; then
+      : > "$TIMED_OUT_FLAG"
+      pkill -TERM -P "$SBT_PID" 2>/dev/null || true
+      kill -TERM "$SBT_PID" 2>/dev/null || true
+      sleep 10
+      pkill -KILL -P "$SBT_PID" 2>/dev/null || true
+      kill -KILL "$SBT_PID" 2>/dev/null || true
+    fi
+  ) > /dev/null 2>&1 &
+  WATCH_PID=$!
+  wait "$SBT_PID"; SBT_RC=$?
+  # Stop the watchdog and its sleep child so no process keeps the hook's output pipe open.
+  pkill -P "$WATCH_PID" 2>/dev/null || true
+  kill "$WATCH_PID" 2>/dev/null || true
+  wait "$WATCH_PID" 2>/dev/null || true
+
+  if [ -f "$TIMED_OUT_FLAG" ]; then
+    rm -f "$TIMED_OUT_FLAG"
+    # MINOR-2: only a first attempt that started without a lock wait had the full bound, so only its
+    # timeout is recorded. A late attempt (after a lock wait or a retry) that times out still
+    # refuses, but writes no failure record, so the next stop runs `sbt check` again.
+    if [ "$attempt" -eq 1 ] && [ "$LOCK_WAITED" -eq 0 ]; then
+      write_failure_record "$FP" timed-out
+      refuse "'$TEST_CMD' did not finish within the hook's ${BUDGET}s budget (this attempt had ${remaining}s) and was stopped. Log: $LOG"
+    fi
+    late=""
+    [ "$LOCK_WAITED" -eq 1 ] && late="after waiting for another test-stop hook's lock"
+    [ "$attempt" -gt 1 ] && late="${late:+$late and }after $((attempt - 1)) earlier attempt(s) failed on a concurrency signature"
+    refuse "'$TEST_CMD' did not finish in the ${remaining}s left of the hook's ${BUDGET}s budget and was stopped. This attempt started late ($late), so the timeout is not treated as a test failure: no failure record was written, and the next stop runs '$TEST_CMD' again. Tests are not current. Log: $LOG"
+  fi
+  if [ "$SBT_RC" -eq 0 ]; then
+    allow   # case (b): sbt check passed
+  fi
+  # F6: a failure caused only by another sbt or agent (boot server socket in use, or relevant inputs
+  # changed during the run) is retried. It is not a test failure, so it writes no failure record.
+  if grep -Eq "$CONCURRENCY_RE" "$LOG" 2>/dev/null; then
+    if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+      sleep $((POLL * 3))
+      continue
+    fi
+    refuse "'$TEST_CMD' failed $attempt times because another sbt process or agent is using this repository (the sbt boot server socket was in use, or relevant inputs changed during the run). Tests are not current. This is not a test failure, so no failure record was written and the next stop runs '$TEST_CMD' again. Stop again when no other agent is editing or running sbt. Orchestrator: run editing agents one at a time (docs/agents.md section 8.3). Last log lines:
+$(tail -15 "$LOG" 2>/dev/null)
+Full log: $LOG"
+  fi
   write_failure_record "$FP" failed
   refuse "'$TEST_CMD' failed (exit $SBT_RC); completion refused. Last log lines:
 $(tail -25 "$LOG" 2>/dev/null)
 Full log: $LOG"
-fi
-allow   # case (b): sbt check passed
+done

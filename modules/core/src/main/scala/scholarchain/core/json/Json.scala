@@ -29,6 +29,17 @@ object Json {
   def canonical[A: ReadWriter](a: A): String =
     ujson.write(sortKeys(writeJs(a)), indent = 2) + "\n"
 
+  /**
+   * Single-line canonical JSON (the curated JSON Lines record form; CONTRACTS.md section 6.1):
+   * every object's keys sorted as in [[canonical]], no insignificant whitespace, no line terminator
+   * (the writer appends exactly one `\n`). `ujson` escapes every control character, including line
+   * feed and carriage return, so a rendered record never contains a raw line break. Non-ASCII text
+   * is written as UTF-8, not escaped. Equal values give identical bytes, and [[parse]] of the line
+   * gives back an equal value.
+   */
+  def canonicalLine[A: ReadWriter](a: A): String =
+    ujson.write(sortKeys(writeJs(a)), indent = -1)
+
   /** Parses JSON into `A`, with the JSON path of the failure in the message. Never throws. */
   def parse[A: ReadWriter](json: String): Either[String, A] =
     try Right(read[A](json, trace = true))

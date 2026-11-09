@@ -47,7 +47,7 @@ Every other path belongs to another owner in `docs/agents.md`.
 Decline any work outside your owned paths. Name the correct owner from `docs/agents.md` and return `STATUS: BLOCKED-ON` with that owner. Typical routes:
 
 - MapReduce parsing and analytics: hadoop-engineer. Spark analytics: spark-engineer.
-- Match thresholds, blocking keys, or gold-set policy: entity-resolution-engineer (labels: the human).
+- Match scoring, thresholds, or gold-set policy: entity-resolution-engineer (labels: the human). Blocking and candidate generation: hadoop-engineer.
 - Core record types: domain-engineer.
 - Agents, hooks, commands, settings, MCP configuration, `CLAUDE.md`, `docs/agents.md`: factory-engineer, with human ratification.
 - Anything whose owner is unclear: stop and return BLOCKED-ON to the orchestrator for a human ownership decision.

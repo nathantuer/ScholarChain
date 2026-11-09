@@ -1,7 +1,13 @@
 package scholarchain.core.ids
 
 import scholarchain.core.ids.IdEncoding.Field
-import scholarchain.core.model.{DocumentType, EvidenceType, GraphEdgeType, SourceType}
+import scholarchain.core.model.{
+  DocumentType,
+  EvidenceType,
+  GraphEdgeType,
+  MatchCandidateKind,
+  SourceType
+}
 
 /**
  * Every kind of ScholarChain stable ID. An ID renders as `<code><version>:<body>`. A formula change
@@ -46,6 +52,25 @@ enum IdKind(val code: String, val shape: IdShape) {
    * record cite a source record in provenance. Only the `dblp` namespace is defined so far.
    */
   case SourceRecord extends IdKind("src", IdShape.Namespaced(Vector(Namespace.Dblp)))
+
+  /**
+   * Phase 4 proposal (CONTRACTS.md sections 3.5 and 10.2; proposed, awaiting human sign-off): one
+   * work record as read from one source, `sw1:` + SHA-256(tag, sourceType wire, normalized source
+   * record ID). Keys the mention-level team and names a source work in a work-to-work candidate.
+   */
+  case SourceWork extends IdKind("sw", IdShape.Hashed)
+
+  /**
+   * Phase 4 proposal: one unordered pair of author mentions on one source work record, `mp1:` +
+   * SHA-256(tag, mention A, mention B) in canonical pair order.
+   */
+  case MentionPair extends IdKind("mp", IdShape.Hashed)
+
+  /**
+   * Phase 4 proposal: one pre-entity-resolution match candidate, `mc1:` + SHA-256(tag, candidate
+   * kind wire, left ID, right ID, feature-set version); symmetric kinds use canonical pair order.
+   */
+  case MatchCandidate extends IdKind("mc", IdShape.Hashed)
 
   /** The only version produced by this code. */
   def currentVersion: Int = 1
@@ -519,6 +544,103 @@ object StableIds {
       b <- requireId("evidenceBundleId", Set(IdKind.EvidenceBundle), evidenceBundleId)
       t <- if (answerText.isEmpty) Left("answer text must not be empty") else Right(answerText)
     } yield hashed(IdKind.Answer, Field.Str(q), Field.Str(b), Field.Str(t))
+
+  // ---------------------------------------------------------------------------------------------
+  // Phase 4 proposals: pre-entity-resolution IDs (CONTRACTS.md section 10.2; proposed, awaiting
+  // human sign-off). Same hash-v1 encoding; new domain tags, so no existing ID can collide.
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Source work record: `sw1:` + SHA-256(tag, sourceType wire value, normalized source record ID).
+   * The inputs equal those of `wf1:`, but the domain tag differs, so the two never collide. It
+   * names the record as read from one source (two sources that share a DOI give two `sw1:` IDs and
+   * one `w1:doi:` work ID). `SCHOLARCHAIN` is rejected: a source work comes from a dataset.
+   */
+  def sourceWork(source: SourceType, sourceRecordId: String): Either[String, String] =
+    if (source == SourceType.ScholarChain)
+      Left("a source work record must come from a dataset source, not SCHOLARCHAIN")
+    else
+      SourceRecordIds
+        .normalizeInput(source, sourceRecordId)
+        .map(id => hashed(IdKind.SourceWork, Field.Str(source.wire), Field.Str(id)))
+
+  /**
+   * Mention pair: `mp1:` + SHA-256(tag, mention A, mention B), with (A, B) the canonical order
+   * ([[Pairs.canonical]]) of two author-mention (`am1:`) IDs. Input order does not matter; a
+   * self-pair is rejected. The work is not an input: an `am1:` ID already names its source work.
+   */
+  def mentionPair(mentionX: String, mentionY: String): Either[String, String] =
+    for {
+      x <- requireId("mentionA", Set(IdKind.AuthorMention), mentionX)
+      y <- requireId("mentionB", Set(IdKind.AuthorMention), mentionY)
+      pair <- Pairs.canonical(x, y)
+    } yield hashed(IdKind.MentionPair, Field.Str(pair._1), Field.Str(pair._2))
+
+  /** The ID kinds allowed on the (left, right) sides of a match candidate of each kind. */
+  def matchCandidateSideKinds(kind: MatchCandidateKind): (Set[IdKind], Set[IdKind]) = kind match {
+    case MatchCandidateKind.MentionMention =>
+      (Set(IdKind.AuthorMention), Set(IdKind.AuthorMention))
+    case MatchCandidateKind.WorkWork => (Set(IdKind.SourceWork), Set(IdKind.SourceWork))
+    case MatchCandidateKind.MentionPersonRecord =>
+      (Set(IdKind.AuthorMention), Set(IdKind.SourceRecord))
+  }
+
+  /**
+   * Why `(left, right)` cannot be the compared pair of a candidate of `kind`, or None. Symmetric
+   * kinds require canonical order (never swapped); `MENTION_PERSON_RECORD` requires a DBLP person
+   * record reference (`src1:dblp:homepages/<pid>`) on the right.
+   */
+  def matchCandidateSidesError(
+      kind: MatchCandidateKind,
+      left: String,
+      right: String
+  ): Option[String] = {
+    val (lk, rk) = matchCandidateSideKinds(kind)
+    validateAny(lk, left).left
+      .map(m => s"leftId: $m")
+      .flatMap(_ => validateAny(rk, right).left.map(m => s"rightId: $m"))
+      .flatMap(_ =>
+        if (kind.symmetric) Pairs.check(left, right).toLeft(())
+        else if (left == right) Left(s"self-pair is not allowed: '$left'")
+        else Right(())
+      )
+      .flatMap(_ =>
+        if (kind == MatchCandidateKind.MentionPersonRecord)
+          dblpPidOfPersonRecord(right).left.map(m => s"rightId: $m").map(_ => ())
+        else Right(())
+      )
+      .left
+      .toOption
+  }
+
+  /**
+   * Match candidate: `mc1:` + SHA-256(tag, candidate kind wire value, left ID, right ID,
+   * feature-set version). Symmetric kinds put (left, right) in canonical order first, so input
+   * order does not matter. Block keys, features, run and provenance are not inputs: the same
+   * compared pair under the same feature-set version has one ID in every run and whichever blocks
+   * produced it.
+   */
+  def matchCandidate(
+      kind: MatchCandidateKind,
+      leftId: String,
+      rightId: String,
+      featureSetVersion: String
+  ): Either[String, String] =
+    for {
+      l <- token("leftId", leftId)
+      r <- token("rightId", rightId)
+      sides <-
+        if (kind.symmetric) Pairs.canonical(l, r)
+        else Right((l, r))
+      _ <- matchCandidateSidesError(kind, sides._1, sides._2).toLeft(())
+      fv <- token("featureSetVersion", featureSetVersion)
+    } yield hashed(
+      IdKind.MatchCandidate,
+      Field.Str(kind.wire),
+      Field.Str(sides._1),
+      Field.Str(sides._2),
+      Field.Str(fv)
+    )
 
   private val SnapshotPattern = "^[A-Za-z0-9][A-Za-z0-9._-]*$".r
 

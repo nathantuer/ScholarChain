@@ -5,6 +5,9 @@
 # hook cases MED-5 and HIGH-4; Phase 2 closeout: the B1 plain `git check-ignore` exemption with
 # its adversarial variants (including TAB, CR and non-ASCII bytes), pinned B2-B6 workarounds and
 # deliberate blocks, and the pinned B8 and B9 over-blocks; plus floor and no-over-blocking controls).
+# Phase 4 F6(a): the test-stop hook concurrency cases (retry, per-repository lock, budget); Phase 4
+# B10: the pinned dot-leading glob over-block and its workaround (F640, F641); Phase 4 m5: the
+# Markdown that tests read is relevant to the test-stop hook, and other Markdown is not (T-MD*).
 #
 # Standalone script, not a hook: it is not wired in settings.json (validate-agent-files.sh lists it
 # as the one standalone script in .claude/hooks). Run from the repository root:
@@ -17,7 +20,8 @@
 # Stop-hook cases drive verify-tests-ran.sh with SubagentStop JSON inside throwaway git projects in
 # that directory, with a counting fake sbt (and, where a case needs it, a fake git that fails one
 # subcommand) first on PATH and TMPDIR inside the directory. Real sbt is never run: a case fails
-# without running the hook if `sbt` does not resolve to the fake. No test marker is created.
+# without running the hook if `sbt` does not resolve to the fake. The repository's test marker is never touched;
+# case T-L4 creates a marker only inside its throwaway project.
 # Exit 0 when every case passes; 1 otherwise. Bash 3.2 compatible.
 
 set -uo pipefail
@@ -403,6 +407,11 @@ G56|block|Bash|factory-engineer|jq -r '.permissions.allow[]' .claude/settings.js
 G57|block|Bash|orchestrator|grep -n '`.env`' docs/x.md
 G58|block|Bash|orchestrator|grep -rn '`.env.local`' docs
 G59|block|Bash|orchestrator|grep -rn '`secrets/`' docs
+# B10 (observed in Phase 4): a word that starts with a dot and contains a glob character, such as
+# .** (Markdown bold after a closing parenthesis), matches the marker's basename and is blocked,
+# also inside quotes once ( ) split the quoted text; the colon form is allowed.
+F640|block|Bash|orchestrator|echo 'Note (F6).**'
+F641|allow|Bash|orchestrator|echo 'Note (F6):** done'
 CASES
 
 # L1: the git clean message must not advise a command that settings deny to agents.
@@ -487,28 +496,138 @@ setup_p1() {
     && echo '#!/bin/sh' > .claude/hooks/guard-dangerous.sh && echo '# d' > .claude/commands/deploy.md \
     && echo '{}' > .claude/settings.json && echo '{}' > .claude/settings.local.json && echo '{}' > .mcp.json
 }
+# F6 helpers. stop_lock prints the hook's per-repository lock path for case directory $1.
+sha_hex() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'; else sha256sum | awk '{print $1}'; fi; }
+stop_lock() { printf '%s/tmp/scholarchain-hooks/sbt-lock-%s' "$1" "$(printf '%s' "$1/proj" | sha_hex | cut -c1-16)"; }
+# Timestamp-mode marker (no hash lines), then a relevant change 2 s newer than it.
+setup_ts_stale() {
+  mkdir -p modules/core .claude && echo 'object A' > modules/core/A.scala && echo '// build' > build.sbt \
+    && "$REALGIT" add -A && gcommit -m src && echo 'format=selftest' > .claude/.last-test-run \
+    && sleep 2 && echo 'object B' > modules/core/A.scala
+}
+pre_live_lock() { local lk; lk="$(stop_lock "$1")"; mkdir -p "$lk" && echo "$$" > "$lk/pid"; }
+post_live_lock_kept() {
+  local lk r=1; lk="$(stop_lock "$1")"
+  [ "$(cat "$lk/pid" 2>/dev/null)" = "$$" ] && r=0
+  rm -f "$lk/pid"; rmdir "$lk" 2>/dev/null
+  return "$r"
+}
+pre_dead_lock() {
+  local lk d; lk="$(stop_lock "$1")"
+  sh -c 'exit 0' & d=$!; wait "$d"
+  mkdir -p "$lk" && echo "$d" > "$lk/pid"
+}
+pre_old_empty_lock() { local lk; lk="$(stop_lock "$1")"; mkdir -p "$lk" && touch -t 202001010000 "$lk"; }
+pre_refresh_lock() {
+  local lk; lk="$(stop_lock "$1")"
+  mkdir -p "${lk%/*}" && mkdir "$lk" || return 1
+  sh -c 'echo "$$" > "$1/pid"; sleep 3; touch "$2"; rm -f "$1/pid"; rmdir "$1"' sh "$lk" "$1/proj/.claude/.last-test-run" >/dev/null 2>&1 &
+  sleep 1
+}
+post_no_lock() {
+  local lk s; lk="$(stop_lock "$1")"
+  [ -e "$lk" ] && return 1
+  for s in "$lk".stale.?*; do [ -e "$s" ] && return 1; done
+  return 0
+}
+post_no_record() { post_no_lock "$1" && [ ! -e "$1/tmp/scholarchain-hooks/selftest-stop-a1.failed-check" ]; }
+STOP_SBT_BODY=""; STOP_PRE=""; STOP_POST=""; STOP_BUDGET=""; STOP_POLL=""
+stop_reset() { STOP_SBT_BODY=""; STOP_PRE=""; STOP_POST=""; STOP_BUDGET=""; STOP_POLL=""; }
 stop_case() { # id expect_rc expect_sbt_calls setup [required stderr text]
-  local id="$1" want_rc="$2" want_calls="$3" setup="$4" want_msg="${5:-}" W="$P/stop-$1" rc calls err
-  if [ -z "$REALGIT" ] || [ ! -x "$STOPHOOK" ]; then fail=$((fail + 1)); echo "FAIL  $id  git or $STOPHOOK unavailable"; return; fi
+  # F6 options, reset after every case: STOP_SBT_BODY (shell run by the fake sbt after it counts the
+  # call; @CALLS@ = the call-count file; default "exit 1"), STOP_PRE and STOP_POST (functions run with
+  # the case directory before and after the hook; STOP_POST must succeed), STOP_BUDGET and STOP_POLL
+  # (passed to the hook as SCHOLARCHAIN_STOPHOOK_BUDGET and SCHOLARCHAIN_STOPHOOK_POLL).
+  local id="$1" want_rc="$2" want_calls="$3" setup="$4" want_msg="${5:-}" W="$P/stop-$1" rc calls err body post=0
+  body="${STOP_SBT_BODY:-exit 1}"; body="${body//@CALLS@/$W/sbt-calls}"
+  if [ -z "$REALGIT" ] || [ ! -x "$STOPHOOK" ]; then fail=$((fail + 1)); echo "FAIL  $id  git or $STOPHOOK unavailable"; stop_reset; return; fi
   mkdir -p "$W/proj" "$W/bin" "$W/tmp" && : > "$W/sbt-calls"
-  printf '#!/bin/sh\necho call >> "%s"\nexit 1\n' "$W/sbt-calls" > "$W/bin/sbt" && chmod +x "$W/bin/sbt"
-  if [ "$(PATH="$W/bin:$PATH" command -v sbt)" != "$W/bin/sbt" ]; then fail=$((fail + 1)); echo "FAIL  $id  fake sbt does not shadow sbt; not run"; return; fi
+  printf '#!/bin/sh\necho call >> "%s"\n%s\n' "$W/sbt-calls" "$body" > "$W/bin/sbt" && chmod +x "$W/bin/sbt"
+  if [ "$(PATH="$W/bin:$PATH" command -v sbt)" != "$W/bin/sbt" ]; then fail=$((fail + 1)); echo "FAIL  $id  fake sbt does not shadow sbt; not run"; stop_reset; return; fi
   if ! "$REALGIT" -C "$W/proj" init -q || ! ( cd "$W/proj" && "$setup" "$W" ) >/dev/null 2>&1; then
-    fail=$((fail + 1)); echo "FAIL  $id  setup failed"; return
+    fail=$((fail + 1)); echo "FAIL  $id  setup failed"; stop_reset; return
   fi
+  if [ -n "$STOP_PRE" ] && ! "$STOP_PRE" "$W"; then fail=$((fail + 1)); echo "FAIL  $id  pre-step $STOP_PRE failed"; stop_reset; return; fi
   err="$(jq -cn --arg cwd "$W/proj" '{session_id:"selftest-stop",hook_event_name:"SubagentStop",stop_hook_active:false,cwd:$cwd,agent_id:"a1",agent_type:"test-engineer"}' \
-    | env PATH="$W/bin:$PATH" TMPDIR="$W/tmp" CLAUDE_PROJECT_DIR="$W/proj" ${RUN_SHELL:+"$RUN_SHELL"} "$STOPHOOK" 2>&1 >/dev/null)"; rc=$?
+    | env PATH="$W/bin:$PATH" TMPDIR="$W/tmp" CLAUDE_PROJECT_DIR="$W/proj" SCHOLARCHAIN_STOPHOOK_BUDGET="$STOP_BUDGET" SCHOLARCHAIN_STOPHOOK_POLL="$STOP_POLL" ${RUN_SHELL:+"$RUN_SHELL"} "$STOPHOOK" 2>&1 >/dev/null)"; rc=$?
   calls="$(wc -l < "$W/sbt-calls" | tr -d ' ')"
-  if [ "$rc" = "$want_rc" ] && [ "$calls" = "$want_calls" ] && { [ -z "$want_msg" ] || case "$err" in *"$want_msg"*) true ;; *) false ;; esac; }; then
+  if [ -n "$STOP_POST" ] && ! "$STOP_POST" "$W"; then post=1; fi
+  if [ "$rc" = "$want_rc" ] && [ "$calls" = "$want_calls" ] && [ "$post" -eq 0 ] && { [ -z "$want_msg" ] || case "$err" in *"$want_msg"*) true ;; *) false ;; esac; }; then
     pass=$((pass + 1)); echo "ok    $id  stop hook exit $rc, sbt calls $calls"
   else
-    fail=$((fail + 1)); echo "FAIL  $id  stop hook exit $rc (expected $want_rc), sbt calls $calls (expected $want_calls)${want_msg:+, message must contain '$want_msg'}: $(printf '%s' "$err" | head -1 | cut -c1-160)"
+    fail=$((fail + 1)); echo "FAIL  $id  stop hook exit $rc (expected $want_rc), sbt calls $calls (expected $want_calls)${want_msg:+, message must contain '$want_msg'}${STOP_POST:+, post-check $STOP_POST status $post}: $(printf '%s' "$err" | head -1 | cut -c1-160)"
   fi
+  stop_reset
 }
 echo "stop hook: $STOPHOOK"
 stop_case T-M5 2 1 setup_m5 "'sbt check' failed"
 stop_case T-H4 2 0 setup_h4 "internal error"
 stop_case T-P1 0 0 setup_p1
+# F6 (Phase 4): concurrency. A boot-server collision or an "inputs changed" failure is retried and a
+# later pass is accepted (C1, C3); a persistent collision refuses and writes no failure record (C2);
+# a live lock holder makes the hook wait, then refuse, and its lock is kept (L1); a dead or old empty
+# lock is broken, and the hook's own lock is released on exit (L2, L3); a stop that waited behind a
+# run that refreshed the marker is allowed without running sbt (L4); a hung sbt is stopped within
+# the budget (B1).
+COLLIDE='echo "[error] java.io.IOException: org.scalasbt.ipcsocket.NativeErrorException: [48] Address already in use"; echo "[error]   at sbt.internal.BootServerSocket.newSocket(BootServerSocket.java:1)"'
+FIRST_CALL='[ "$(wc -l < "@CALLS@" | tr -d " ")" -le 1 ]'
+STOP_SBT_BODY="if $FIRST_CALL; then $COLLIDE; exit 2; fi; exit 0"; STOP_POLL=1
+stop_case T-C1 0 2 setup_m5
+STOP_SBT_BODY="$COLLIDE; exit 2"; STOP_POLL=1; STOP_POST=post_no_record
+stop_case T-C2 2 3 setup_m5 "another sbt process or agent"
+STOP_SBT_BODY="if $FIRST_CALL; then echo '[error] markTestRun: relevant inputs changed while tests ran (before: a; after: b)'; exit 1; fi; exit 0"; STOP_POLL=1
+stop_case T-C3 0 2 setup_m5
+STOP_PRE=pre_live_lock; STOP_POST=post_live_lock_kept; STOP_BUDGET=8; STOP_POLL=1
+stop_case T-L1 2 0 setup_m5 "is still running"
+STOP_PRE=pre_dead_lock; STOP_POST=post_no_lock
+stop_case T-L2 2 1 setup_m5 "'sbt check' failed"
+STOP_PRE=pre_old_empty_lock; STOP_POST=post_no_lock
+stop_case T-L3 2 1 setup_m5 "'sbt check' failed"
+STOP_PRE=pre_refresh_lock; STOP_POLL=1
+stop_case T-L4 0 0 setup_ts_stale
+STOP_SBT_BODY="sleep 60; exit 0"; STOP_BUDGET=12; STOP_POLL=1; STOP_POST=post_no_lock
+stop_case T-B1 2 1 setup_m5 "budget"
+# MINOR-2 (G1-D): a first attempt that had the full bound and timed out writes a timed-out failure
+# record (B2, unchanged behaviour). A late attempt that times out still refuses but writes no failure
+# record: after a lock wait (B3) or after a concurrency retry (B4).
+pre_release_lock() {
+  local lk; lk="$(stop_lock "$1")"
+  mkdir -p "${lk%/*}" && mkdir "$lk" || return 1
+  sh -c 'echo "$$" > "$1/pid"; sleep 3; rm -f "$1/pid"; rmdir "$1"' sh "$lk" >/dev/null 2>&1 &
+  sleep 1
+}
+post_timeout_record() { post_no_lock "$1" && grep -qx 'result=timed-out' "$1/tmp/scholarchain-hooks/selftest-stop-a1.failed-check"; }
+STOP_SBT_BODY="sleep 60; exit 0"; STOP_BUDGET=12; STOP_POLL=1; STOP_POST=post_timeout_record
+stop_case T-B2 2 1 setup_m5 "did not finish within the hook's 12s budget"
+STOP_PRE=pre_release_lock; STOP_SBT_BODY="sleep 60; exit 0"; STOP_BUDGET=12; STOP_POLL=1; STOP_POST=post_no_record
+stop_case T-B3 2 1 setup_m5 "started late (after waiting for another test-stop hook's lock), so the timeout is not treated as a test failure: no failure record was written"
+STOP_SBT_BODY="if $FIRST_CALL; then $COLLIDE; exit 2; fi; sleep 60; exit 0"; STOP_BUDGET=12; STOP_POLL=1; STOP_POST=post_no_record
+stop_case T-B4 2 2 setup_m5 "started late (after 1 earlier attempt(s) failed on a concurrency signature), so the timeout is not treated as a test failure: no failure record was written"
+# m5 (Phase 4): docs/agents.md section 8.1 rule 2. With no marker and no build, one relevant file
+# makes the hook refuse without running sbt (case c); Markdown outside rule 2 alone is the Phase 1
+# state and is allowed. In timestamp mode, a newer CONTRACTS.md is stale and a newer README.md is not.
+MD_PATHS=""
+setup_md() {
+  local f
+  for f in $MD_PATHS; do mkdir -p "$(dirname "$f")" && echo '# t' > "$f" || return 1; done
+  "$REALGIT" add -A && gcommit -m md
+}
+setup_md_ts() {
+  mkdir -p modules/core .claude && echo 'object A' > modules/core/A.scala && echo '// build' > build.sbt \
+    && echo '# c' > modules/core/CONTRACTS.md && echo '# r' > README.md && "$REALGIT" add -A && gcommit -m src \
+    && echo 'format=selftest' > .claude/.last-test-run && sleep 2 && echo '# changed' >> "$MD_PATHS"
+}
+MD_PATHS="modules/core/CONTRACTS.md"; stop_case T-MD1 2 0 setup_md "No build exists yet"
+MD_PATHS="docs/agent-runs/phase-03/h1-spot-check-worksheet.md"; stop_case T-MD2 2 0 setup_md "No build exists yet"
+MD_PATHS="datasets/schemas/dblp.md"; stop_case T-MD3 2 0 setup_md "No build exists yet"
+MD_PATHS="datasets/schemas/sub/x.md"; stop_case T-MD4 2 0 setup_md "No build exists yet"
+MD_PATHS="datasets/samples/dblp/notes.md"; stop_case T-MD5 2 0 setup_md "No build exists yet"
+MD_PATHS="datasets/evidence/dblp/notes.MD"; stop_case T-MD6 2 0 setup_md "No build exists yet"
+MD_PATHS="README.md docs/agents.md docs/agent-runs/phase-03/other.md docs/x/CONTRACTS.md modules/hadoop/HADOOP.md modules/core/contracts.md modules/core/sub/CONTRACTS.md datasets/README.md datasets/scripts/notes.md datasets/schemas/x.markdown tests/notes.md prompts/x.md"
+stop_case T-MD0 0 0 setup_md
+MD_PATHS="modules/core/CONTRACTS.md"; stop_case T-MD7 2 1 setup_md_ts "'sbt check' failed"
+MD_PATHS="README.md"; stop_case T-MD8 0 0 setup_md_ts
+MD_PATHS=""
 
 echo "== guard self-test: $pass passed, $fail failed, $skip skipped"
 [ "$fail" -eq 0 ]

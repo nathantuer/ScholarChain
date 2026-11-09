@@ -419,9 +419,12 @@ BIG = 1116572505
 
 
 class ApprovalRecordTest(unittest.TestCase):
-    """H1: the approval is a structured, exact-match record that the human has committed."""
+    """F1 (human decision D2): the approval is a dedicated file docs/agent-runs/approvals/p9-*.md,
+    committed by the approver, whose whole content is exactly the p9-approval: v2 format. Every
+    Phase 3 protection is kept (tracked, unmodified, read from HEAD, exact URL, max-bytes, a real
+    date that is not in the future, hardened git). Each test uses a throwaway git repository."""
 
-    REL = "docs/agent-runs/phase-99/approval.md"
+    REL = support.APPROVAL_REL
 
     def check(self, repo, rel=REL, url=URL, size=BIG):
         return dslib.check_approval(rel, url, size, repo_root=repo)
@@ -431,35 +434,105 @@ class ApprovalRecordTest(unittest.TestCase):
             self.check(repo, rel, url, size)
         self.assertIn(needle, str(cm.exception))
 
-    def test_committed_structured_record_is_accepted(self):
+    def refused_content(self, text, needle):
+        with support.temp_git_repo() as repo:
+            support.commit_bytes(repo, self.REL, text if isinstance(text, bytes) else text.encode("utf-8"))
+            self.assertRefused(repo, needle)
+
+    # -- the valid record ---------------------------------------------------------------------
+
+    def test_valid_record_is_accepted(self):
         with support.temp_git_repo() as repo:
             support.commit_file(repo, self.REL, support.approval_text(URL))
             appr = self.check(repo)
         self.assertEqual((appr.url, appr.max_bytes, appr.approved_by, appr.approved_on), (URL, 2_000_000_000, "Test Human", "2026-01-02"))
+        self.assertEqual(appr.path.name, "p9-test-dump.md")
 
-    def test_plain_lines_without_fence_are_accepted(self):
-        with support.temp_git_repo() as repo:
-            support.commit_file(repo, self.REL, support.approval_text(URL, fenced=False))
-            self.assertEqual(self.check(repo).url, URL)
+    def test_exact_text_of_the_format(self):
+        self.assertEqual(
+            support.approval_text(URL),
+            f"p9-approval: v2\nurl: {URL}\nmax-bytes: 2000000000\napproved-by: Test Human\napproved-on: 2026-01-02\n",
+        )
+        self.assertEqual(dslib.parse_approval_text(support.approval_text(URL), "x")["url"], URL)
 
-    def test_old_substring_forms_are_refused(self):
+    # -- records quoted elsewhere never count -------------------------------------------------
+
+    def test_record_quoted_in_another_file_is_refused(self):
+        text = support.approval_text(URL)
+        for rel in (
+            "docs/agent-runs/phase-99/approval.md",  # the Phase 3 location
+            "docs/agent-runs/approvals/notes.md",  # not p9-*.md
+            "docs/agent-runs/approvals/P9-upper.md",  # not a lower-case slug
+            "docs/agent-runs/approvals/p9-.md",
+            "docs/agent-runs/approvals/sub/p9-nested.md",  # not directly in approvals/
+            "docs/agent-runs/approvals/p9-x.md.txt",
+            "datasets/p9-x.md",
+        ):
+            with support.temp_git_repo() as repo:
+                support.commit_file(repo, rel, text)
+                self.assertRefused(repo, "must be a file p9-<slug>.md directly inside", rel=rel)
+
+    def test_record_embedded_in_an_approval_file_is_refused(self):
+        quoted = support.approval_text(URL, fenced=True)  # the Phase 3 fenced form, inside p9-*.md
+        self.refused_content(quoted, "lines, not 5")
+        self.refused_content("Quoted from the work order:\n" + support.approval_text(URL), "lines, not 5")
+
+    # -- extra content and exact layout --------------------------------------------------------
+
+    def test_extra_content_is_refused(self):
+        good = support.approval_text(URL)
+        cases = [
+            ("# P9 approval\n" + good, "lines, not 5"),
+            (good + "note: approved in the meeting\n", "lines, not 5"),
+            (good + "\n", "exactly one line feed"),
+            (good.rstrip("\n"), "exactly one line feed"),
+            (good + f"url: {URL}\n", "lines, not 5"),  # a duplicate field is extra content
+            (good.replace("approved-by: Test Human", "approved-by: Test Human "), "without surrounding whitespace"),
+            (good.replace("url: ", "url:  "), "without surrounding whitespace"),
+            (good.replace("\n", "\r\n"), "carriage return"),
+            (b"\xef\xbb\xbf" + good.encode(), "byte order mark"),
+            (good.encode("utf-16"), "not UTF-8"),
+            (b"p9-approval: v2\nurl: " + URL.encode() + b"\nmax-bytes: 1\napproved-by: \xff\napproved-on: 2026-01-02\n", "not UTF-8"),
+            (good.replace("approved-by: Test Human", "approved-by: Test\tHuman"), "printable"),
+            ("<!-- comment -->\n" + good, "lines, not 5"),
+        ]
+        for text, needle in cases:
+            with self.subTest(text=text[:40]):
+                self.refused_content(text, needle)
+
+    def test_reordered_fields_are_refused(self):
+        lines = support.approval_lines(URL)
+        orders = [(1, 0, 2, 3, 4), (0, 1, 2, 4, 3), (4, 3, 2, 1, 0), (0, 2, 1, 3, 4)]
+        for order in orders:
+            with self.subTest(order=order):
+                self.refused_content("\n".join(lines[i] for i in order) + "\n", "fixed field order")
+
+    # -- every previous negative case ----------------------------------------------------------
+
+    def test_old_v1_and_substring_forms_are_refused(self):
         token = "APPROVED"
         forms = [
-            f"Human approval: {token} full retrieval of {URL} on 2026-01-01\n",  # the old accepted form
-            f"NOT {token}: {URL}.md5\n",  # review scenario 2
-            f"NOT p9-approval: v1\nNOT url: {URL}\nNOT max-bytes: 1\nNOT approved-by: x\nNOT approved-on: 2026-01-01\n",
-            "- " + support.approval_text(URL, fenced=False).replace("\n", "\n- "),  # list items are not fields
+            (f"Human approval: {token} full retrieval of {URL} on 2026-01-01\n", "lines, not 5"),
+            (f"NOT {token}: {URL}.md5\n", "lines, not 5"),
+            (f"NOT p9-approval: v1\nNOT url: {URL}\nNOT max-bytes: 1\nNOT approved-by: x\nNOT approved-on: 2026-01-01\n", "line 1 must start with 'p9-approval: '"),
+            ("- " + support.approval_text(URL).rstrip("\n").replace("\n", "\n- ") + "\n", "line 1 must start with 'p9-approval: '"),
+            (support.approval_text(URL, version="v1"), "expected 'v2'"),
+            (support.approval_text(URL, version="v1", fenced=True), "lines, not 5"),
         ]
-        for text in forms:
-            with support.temp_git_repo() as repo:
-                support.commit_file(repo, self.REL, text)
-                self.assertRefused(repo, "is missing the field")
+        for text, needle in forms:
+            with self.subTest(text=text[:40]):
+                self.refused_content(text, needle)
 
     def test_url_must_match_exactly_not_as_substring_or_prefix(self):
         for approved, requested in ((URL + ".md5", URL), (URL, URL + ".md5"), (URL + "?x=1", URL), ("https://dblp.org/xml/", URL)):
             with support.temp_git_repo() as repo:
                 support.commit_file(repo, self.REL, support.approval_text(approved))
                 self.assertRefused(repo, "not exactly the request URL", url=requested)
+
+    def test_unusable_urls_are_refused(self):
+        for bad in ("http://dblp.org/xml/dblp.xml.gz", "https://dblp.org/x y.gz", "https://u:p@dblp.org/x.gz", "https://dblp.org/x.gz?mailto=a"):
+            with self.subTest(url=bad):
+                self.refused_content(support.approval_text(bad), "approval record")
 
     def test_untracked_file_is_refused(self):
         with support.temp_git_repo() as repo:
@@ -490,38 +563,30 @@ class ApprovalRecordTest(unittest.TestCase):
 
     def test_each_missing_field_is_refused(self):
         for field in dslib.APPROVAL_FIELDS:
-            with support.temp_git_repo() as repo:
-                support.commit_file(repo, self.REL, support.approval_text(URL, drop=field))
-                self.assertRefused(repo, f"missing the field '{field}: ...'")
-
-    def test_duplicate_field_is_refused(self):
-        with support.temp_git_repo() as repo:
-            support.commit_file(repo, self.REL, support.approval_text(URL, extra=f"url: {URL}\n"))
-            self.assertRefused(repo, "exactly once")
+            with self.subTest(field=field):
+                self.refused_content(support.approval_text(URL, drop=field), "lines, not 5")
 
     def test_bad_field_values_are_refused(self):
         cases = [
-            (support.approval_text(URL).replace("p9-approval: v1", "p9-approval: v2"), "expected 'v1'"),
+            (support.approval_text(URL, version="v3"), "expected 'v2'"),
             (support.approval_text(URL).replace("max-bytes: 2000000000", "max-bytes: 2 GB"), "expected a positive integer"),
             (support.approval_text(URL).replace("max-bytes: 2000000000", "max-bytes: 0"), "expected a positive integer"),
+            (support.approval_text(URL).replace("max-bytes: 2000000000", "max-bytes: 02000"), "expected a positive integer"),
             (support.approval_text(URL, on="2026-13-01"), "approved-on"),
+            (support.approval_text(URL, on="2026-1-02"), "approved-on"),
             (support.approval_text(URL, on="2999-01-01"), "dated in the future"),
+            (support.approval_text(URL, by="x" * 101), "longer than 100"),
         ]
         for text, needle in cases:
-            with support.temp_git_repo() as repo:
-                support.commit_file(repo, self.REL, text)
-                self.assertRefused(repo, needle)
-
-    def test_committed_record_outside_agent_runs_is_refused(self):
-        with support.temp_git_repo() as repo:
-            support.commit_file(repo, "datasets/approval.md", support.approval_text(URL))
-            self.assertRefused(repo, "must live under", rel="datasets/approval.md")
+            with self.subTest(needle=needle):
+                self.refused_content(text, needle)
 
     def test_missing_approval_and_missing_file(self):
         with support.temp_git_repo() as repo:
             with self.assertRaises(dslib.DatasetError) as cm:
                 dslib.check_approval(None, URL, BIG, repo_root=repo)
-            self.assertIn("p9-approval: v1", str(cm.exception))
+            self.assertIn("p9-approval: v2", str(cm.exception))
+            self.assertIn("docs/agent-runs/approvals/p9-<slug>.md", str(cm.exception))
             self.assertRefused(repo, "approval record not found")
 
     def test_cli_has_no_approvals_root_option(self):
@@ -531,18 +596,71 @@ class ApprovalRecordTest(unittest.TestCase):
         full = fs.build_parser()._subparsers._group_actions[0].choices["full"]
         self.assertFalse([a for a in full._actions if "root" in " ".join(a.option_strings)])
 
-    def test_default_root_is_this_repositorys_agent_runs(self):
-        self.assertEqual(dslib.APPROVALS_ROOT, dslib.REPO_ROOT / "docs" / "agent-runs")
+    def test_default_root_is_this_repositorys_approvals_directory(self):
+        self.assertEqual(dslib.APPROVALS_ROOT, dslib.REPO_ROOT / "docs" / "agent-runs" / "approvals")
         with tempfile.TemporaryDirectory() as tmp:
-            other = Path(tmp) / "a.md"
+            other = Path(tmp) / "p9-a.md"
             other.write_text(support.approval_text(URL), encoding="utf-8")
             with self.assertRaises(dslib.DatasetError) as cm:
                 dslib.check_approval(str(other), URL, BIG)
-        self.assertIn("must live under", str(cm.exception))
+        self.assertIn("must be a file p9-<slug>.md directly inside", str(cm.exception))
+
+    # -- new F1 rules: approver versus committer, immutability, single use, file type ----------
+
+    def test_approver_must_be_the_author_of_the_adding_commit(self):
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, self.REL, support.approval_text(URL, by="Test Human"), author="An Agent")
+            self.assertRefused(repo, "has git author 'An Agent'")
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, self.REL, support.approval_text(URL, by="Somebody Else"))
+            self.assertRefused(repo, "the approver must commit the approval")
+
+    def test_record_changed_after_it_was_added_is_refused(self):
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, self.REL, support.approval_text(URL, max_bytes=10))
+            support.commit_file(repo, self.REL, support.approval_text(URL))  # raised in a second commit
+            self.assertRefused(repo, "was changed after it was added (2 commits")
+
+    def test_single_use_one_url_one_record(self):
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, self.REL, support.approval_text(URL))
+            support.commit_file(repo, "docs/agent-runs/approvals/p9-second.md", support.approval_text(URL, max_bytes=5))
+            self.assertRefused(repo, "authorised by more than one approval record")
+            self.assertRefused(repo, "authorised by more than one approval record", rel="docs/agent-runs/approvals/p9-second.md")
+        with support.temp_git_repo() as repo:  # another URL, or a malformed sibling, does not interfere
+            support.commit_file(repo, self.REL, support.approval_text(URL))
+            support.commit_file(repo, "docs/agent-runs/approvals/p9-other.md", support.approval_text("https://example.org/other.gz"))
+            support.commit_file(repo, "docs/agent-runs/approvals/p9-broken.md", "# not an approval\n" + support.approval_text(URL))
+            self.assertEqual(self.check(repo).url, URL)
+            self.assertEqual(self.check(repo).url, URL)  # presenting the same record again (resume) is allowed
+
+    def test_symbolic_link_and_executable_file_are_refused(self):
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, "docs/agent-runs/phase-99/real.md", support.approval_text(URL))
+            link = repo / "docs/agent-runs/approvals/p9-link.md"
+            link.parent.mkdir(parents=True)
+            link.symlink_to("../phase-99/real.md")
+            support.git(repo, "add", "--", "docs/agent-runs/approvals/p9-link.md")
+            support.git(repo, "commit", "-q", "-m", "link")
+            self.assertRefused(repo, "must not be a symbolic link", rel="docs/agent-runs/approvals/p9-link.md")
+        with support.temp_git_repo() as repo:
+            p = repo / self.REL
+            p.parent.mkdir(parents=True)
+            p.write_text(support.approval_text(URL), encoding="utf-8")
+            p.chmod(0o755)
+            support.git(repo, "add", "--", self.REL)
+            support.git(repo, "commit", "-q", "-m", "exec")
+            self.assertRefused(repo, "regular, non-executable file")
+
+    def test_symlinked_approvals_directory_is_refused(self):
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, "docs/agent-runs/phase-99/p9-test-dump.md", support.approval_text(URL))
+            (repo / "docs/agent-runs/approvals").symlink_to("phase-99")
+            self.assertRefused(repo, "the approvals directory must be docs/agent-runs/approvals")
 
 
 class FullRetrievalTest(unittest.TestCase):
-    REL = "docs/agent-runs/phase-99/approval.md"
+    REL = support.APPROVAL_REL
 
     def argv(self, repo, *extra, out="datasets/raw/dblp/dblp.xml.gz"):
         return [
@@ -650,7 +768,7 @@ class FullRetrievalTest(unittest.TestCase):
             support.commit_file(repo, self.REL, support.approval_text(URL))
             code, out, err = self.run_full(repo, f, "--full-retrieval", "--approval", self.REL)
         self.assertEqual(code, 1)
-        self.assertIn("proceeding under committed approval approval.md", out)
+        self.assertIn("proceeding under committed approval p9-test-dump.md", out)
         self.assertIn("incomplete download", err)
 
     def test_unknown_size_streams_at_most_max_bytes(self):

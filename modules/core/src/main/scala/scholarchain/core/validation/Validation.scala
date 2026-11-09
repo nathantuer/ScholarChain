@@ -16,6 +16,7 @@ import scholarchain.core.ids.{
   StableIds
 }
 import scholarchain.core.model.*
+import scholarchain.core.normalize.BlockingKeys
 
 /** One validation failure. `path` is a JSON-path-like location such as `$.provenance.runId`. */
 final case class ValidationError(path: String, message: String) {
@@ -620,6 +621,89 @@ object Validators {
     token.filter(_.isLetterOrDigit).toLowerCase(java.util.Locale.ROOT).contains("dblppid")
 
   /**
+   * Words that name an entity-resolution outcome rather than a preliminary feature (P4-2; review A
+   * n5; CONTRACTS.md section 7.1). Each word and its plural.
+   */
+  val DecisionWords: Vector[String] = Vector(
+    "score",
+    "scores",
+    "decision",
+    "decisions",
+    "threshold",
+    "thresholds",
+    "confidence",
+    "confidences",
+    "probability",
+    "probabilities",
+    "match",
+    "matches"
+  )
+
+  /**
+   * The words of a feature name: split at every character that is not a letter or digit, and inside
+   * a run of letters and digits before an upper-case letter that follows a lower-case letter or a
+   * digit (`titleTokenJaccard` gives `title`, `token`, `jaccard`), and before the last upper-case
+   * letter of an upper-case run that is followed by a lower-case letter (`MLScore` gives `ml`,
+   * `score`). Words are lower-cased with `Locale.ROOT`.
+   */
+  def featureNameWords(name: String): Vector[String] = {
+    val words = Vector.newBuilder[String]
+    val cur = new java.lang.StringBuilder
+    def flush(): Unit = if (cur.length > 0) {
+      words += cur.toString.toLowerCase(java.util.Locale.ROOT); cur.setLength(0)
+    }
+    val cps = name.codePoints().toArray
+    cps.indices.foreach { i =>
+      val cp = cps(i)
+      if (!Character.isLetterOrDigit(cp)) flush()
+      else {
+        if (i > 0 && Character.isUpperCase(cp)) {
+          val prev = cps(i - 1)
+          val next = if (i + 1 < cps.length) Some(cps(i + 1)) else None
+          if (Character.isLowerCase(prev) || Character.isDigit(prev)) flush()
+          else if (Character.isUpperCase(prev) && next.exists(Character.isLowerCase)) flush()
+        }
+        cur.appendCodePoint(cp)
+      }
+    }
+    flush()
+    words.result()
+  }
+
+  /**
+   * Why a `MatchCandidate` feature name would carry an entity-resolution decision, or None (P4-2;
+   * review A n5). A name is rejected when
+   *   1. any of its words ([[featureNameWords]]) is a [[DecisionWords]] entry (so a name equal to,
+   *      starting with, containing or ending in such a word: `score`, `matchScore`, `name_match`,
+   *      `scoreDelta`, `isMatch`, `MATCH_PROBABILITY`), or
+   *   2. its letters and digits, lower-cased with `Locale.ROOT`, end in a [[DecisionWords]] entry
+   *      (catches names without word boundaries, such as `matchscore` or `NAMEMATCH`).
+   * Rule 2 deliberately over-rejects some names whose last word merely ends in such a word
+   * (`yearMismatch`, `underscore`); a feature must then use another name (`yearDiffers`).
+   */
+  def decisionLikeFeatureName(name: String): Option[String] = {
+    val words = featureNameWords(name)
+    val squashed =
+      name.filter(_.isLetterOrDigit).toLowerCase(java.util.Locale.ROOT)
+    words.find(DecisionWords.contains) match {
+      case Some(w) =>
+        Some(
+          s"feature name '$name' contains the word '$w', which names an entity-resolution " +
+            "score, decision, threshold, confidence, probability or match; those belong to " +
+            "entity resolution, not to a match candidate (P4-2)"
+        )
+      case None =>
+        DecisionWords
+          .find(squashed.endsWith)
+          .map(w =>
+            s"feature name '$name' ends in '$w', which names an entity-resolution score, " +
+              "decision, threshold, confidence, probability or match; those belong to entity " +
+              "resolution, not to a match candidate (P4-2)"
+          )
+    }
+  }
+
+  /**
    * Review 03 R3-L1, rescoped in repair round 4 (CONTRACTS.md sections 3.6 and 7). The only
    * supported DBLP mention source is the bulk XML (`dblp.xml` under `dblp.dtd`), whose `author`
    * element declares no PID attribute, so a mention has no source-supplied DBLP PID that a decision
@@ -993,4 +1077,314 @@ object Validators {
         s"$path.provenance.sourceType",
         "a run manifest is a SCHOLARCHAIN record"
       )
+
+  // ---------------------------------------------------------------------------------------------
+  // Pre-entity-resolution records (Phase 4 proposal; CONTRACTS.md sections 5.3 and 7.1).
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Fields shared by the mention-level team, authorship and pair records: a dataset source (not
+   * `SCHOLARCHAIN`), a normalized source record ID, the recomputed `sw1:` source work ID, a work
+   * ID, an optional year, and derived (`SCHOLARCHAIN`) provenance that cites the source work ID and
+   * lists an upstream snapshot of the source.
+   */
+  private def sourceWorkFields(
+      path: String,
+      sourceWorkId: String,
+      source: SourceType,
+      sourceRecordId: String,
+      workId: String,
+      year: Option[Int],
+      p: Provenance
+  ): Errors =
+    (if (source == SourceType.ScholarChain)
+       err(s"$path.source", "must be a dataset source, not SCHOLARCHAIN")
+     else
+       SourceRecordIds
+         .check(source, sourceRecordId)
+         .fold(ok)(m => err(s"$path.sourceRecordId", m)) ++
+         recomputed(
+           s"$path.sourceWorkId",
+           sourceWorkId,
+           StableIds.sourceWork(source, sourceRecordId)
+         )) ++
+      idAny(s"$path.workId", StableIds.WorkKinds, workId) ++
+      optYear(s"$path.year", year) ++
+      check(
+        p.sourceType == SourceType.ScholarChain,
+        s"$path.provenance.sourceType",
+        "a pre-entity-resolution record is derived by its run: provenance must be SCHOLARCHAIN"
+      ) ++
+      check(
+        p.sourceRecordIds.contains(sourceWorkId),
+        s"$path.provenance.sourceRecordIds",
+        s"must contain the source work ID '$sourceWorkId'"
+      ) ++
+      check(
+        source == SourceType.ScholarChain || p.upstreamSnapshots.exists(_.sourceType == source),
+        s"$path.provenance.upstreamSnapshots",
+        s"must list a snapshot of the record's source ${source.wire}"
+      )
+
+  private def mentionOf(
+      path: String,
+      mentionId: String,
+      source: SourceType,
+      sourceRecordId: String,
+      position: Int
+  ): Errors =
+    if (source == SourceType.ScholarChain || position < 1)
+      id(path, IdKind.AuthorMention, mentionId)
+    else recomputed(path, mentionId, StableIds.authorMention(source, sourceRecordId, position))
+
+  /** Every error of a mention-level team (also used by [[MentionPairs.expand]]). */
+  def mentionTeamErrors(path: String, t: MentionTeam): Errors =
+    common(path, t.schemaVersion, t.provenance) ++
+      sourceWorkFields(
+        path,
+        t.sourceWorkId,
+        t.source,
+        t.sourceRecordId,
+        t.workId,
+        t.year,
+        t.provenance
+      ) ++
+      check(
+        t.authorCount >= 0,
+        s"$path.authorCount",
+        s"must not be negative, got ${t.authorCount}"
+      ) ++
+      check(
+        t.mentionIds.size == t.authorCount,
+        s"$path.mentionIds",
+        s"lists ${t.mentionIds.size} mentions but authorCount is ${t.authorCount}"
+      ) ++
+      distinct(s"$path.mentionIds", t.mentionIds) ++
+      t.mentionIds.zipWithIndex.flatMap((m, i) =>
+        mentionOf(s"$path.mentionIds[$i]", m, t.source, t.sourceRecordId, i + 1)
+      )
+
+  given Validator[MentionTeam] = (t, path) => mentionTeamErrors(path, t)
+
+  given Validator[MentionAuthorship] = (a, path) =>
+    common(path, a.schemaVersion, a.provenance) ++
+      sourceWorkFields(
+        path,
+        a.sourceWorkId,
+        a.source,
+        a.sourceRecordId,
+        a.workId,
+        a.year,
+        a.provenance
+      ) ++
+      check(
+        a.authorCount >= 1,
+        s"$path.authorCount",
+        s"must be at least 1, got ${a.authorCount}"
+      ) ++
+      check(
+        a.position >= 1 && a.position <= a.authorCount,
+        s"$path.position",
+        s"position ${a.position} is outside 1..${a.authorCount}"
+      ) ++
+      mentionOf(s"$path.mentionId", a.mentionId, a.source, a.sourceRecordId, a.position)
+
+  given Validator[MentionPairCandidate] = (c, path) => {
+    def position(name: String, v: Int): Errors =
+      check(
+        v >= 1 && v <= c.teamSize,
+        s"$path.$name",
+        s"$name $v is outside 1..${c.teamSize}"
+      )
+    common(path, c.schemaVersion, c.provenance) ++
+      sourceWorkFields(
+        path,
+        c.sourceWorkId,
+        c.source,
+        c.sourceRecordId,
+        c.workId,
+        c.year,
+        c.provenance
+      ) ++
+      check(
+        c.teamSize >= 2,
+        s"$path.teamSize",
+        s"a pair needs a team of at least 2, got ${c.teamSize}"
+      ) ++
+      position("positionA", c.positionA) ++
+      position("positionB", c.positionB) ++
+      check(
+        c.positionA != c.positionB,
+        s"$path.positionB",
+        "positionA and positionB must differ"
+      ) ++
+      Pairs.check(c.mentionA, c.mentionB).fold(ok)(m => err(s"$path.mentionB", m)) ++
+      mentionOf(s"$path.mentionA", c.mentionA, c.source, c.sourceRecordId, c.positionA) ++
+      mentionOf(s"$path.mentionB", c.mentionB, c.source, c.sourceRecordId, c.positionB) ++
+      recomputed(s"$path.pairId", c.pairId, StableIds.mentionPair(c.mentionA, c.mentionB))
+  }
+
+  given Validator[MatchCandidate] = (c, path) => {
+    val mentionSide =
+      Vector(c.leftId, c.rightId).find(s => StableIds.kindOf(s).contains(IdKind.AuthorMention))
+    common(path, c.schemaVersion, c.provenance) ++
+      StableIds
+        .matchCandidateSidesError(c.candidateKind, c.leftId, c.rightId)
+        .fold(ok)(m => err(s"$path.rightId", m)) ++
+      check(c.blockKeys.nonEmpty, s"$path.blockKeys", "must not be empty") ++
+      c.blockKeys.zipWithIndex.flatMap((k, i) =>
+        BlockingKeys.syntaxError(k).fold(ok)(m => err(s"$path.blockKeys[$i]", m))
+      ) ++
+      sortedDistinct(s"$path.blockKeys", c.blockKeys) ++
+      check(c.features.nonEmpty, s"$path.features", "must not be empty") ++
+      mapKeys(s"$path.features", c.features.keys) ++
+      c.features.toVector.sortBy(_._1).flatMap((k, v) => finite(s"$path.features.$k", v)) ++
+      c.features.keys.toVector.sorted.flatMap(k =>
+        decisionLikeFeatureName(k).fold(ok)(m => err(s"$path.features.$k", m))
+      ) ++
+      mentionSide.fold(ok)(m =>
+        c.features.keys.toVector.sorted
+          .filter(assertsDblpPidEquality)
+          .flatMap(k =>
+            err(
+              s"$path.features.$k",
+              s"'$k' asserts DBLP-PID equality, but '$m' is an author mention, and the supported " +
+                "DBLP mention source, the bulk XML (dblp.xml under dblp.dtd), supplies no author " +
+                "PID (CONTRACTS.md section 3.6)"
+            )
+          )
+      ) ++
+      token(s"$path.featureSetVersion", c.featureSetVersion) ++
+      check(
+        c.provenance.sourceType == SourceType.ScholarChain,
+        s"$path.provenance.sourceType",
+        "a match candidate is derived by its run: provenance must be SCHOLARCHAIN"
+      ) ++
+      check(
+        c.provenance.sourceRecordIds.contains(c.leftId) &&
+          c.provenance.sourceRecordIds.contains(c.rightId),
+        s"$path.provenance.sourceRecordIds",
+        "must contain both compared IDs (leftId and rightId)"
+      ) ++
+      recomputed(
+        s"$path.candidateId",
+        c.candidateId,
+        StableIds.matchCandidate(c.candidateKind, c.leftId, c.rightId, c.featureSetVersion)
+      )
+  }
+
+  /**
+   * An unsupported identifier (P4-3; CONTRACTS.md sections 5.6 and 7.1): a dataset source and its
+   * normalized record ID; a field path without whitespace or control characters and without a
+   * leading `/`; a non-blank raw label and raw value; for `UNSUPPORTED_NAMESPACE`, no core
+   * namespace, and a label that is not itself a core namespace key (case-insensitive, after
+   * `strip`); for `INVALID_FOR_NAMESPACE`, a core namespace key under which the raw value does
+   * **not** normalize (a value that normalizes is supported and must be an `ExternalId`); and the
+   * source's own provenance citing the carrying record.
+   */
+  given Validator[UnsupportedIdentifier] = (u, path) => {
+    val sourceErrors =
+      if (u.source == SourceType.ScholarChain)
+        err(s"$path.source", "must be a dataset source, not SCHOLARCHAIN")
+      else
+        SourceRecordIds
+          .check(u.source, u.sourceRecordId)
+          .fold(ok)(m => err(s"$path.sourceRecordId", m))
+    val fieldPathErrors =
+      if (u.fieldPath.isEmpty) err(s"$path.fieldPath", "must not be empty")
+      else if (u.fieldPath.exists(c => Character.isWhitespace(c) || Character.isISOControl(c)))
+        err(s"$path.fieldPath", "must not contain whitespace or control characters")
+      else check(!u.fieldPath.startsWith("/"), s"$path.fieldPath", "must not start with '/'")
+    val labelKey = u.rawNamespace.strip().toLowerCase(java.util.Locale.ROOT)
+    val reasonErrors = u.reason match {
+      case UnsupportedIdentifierReason.UnsupportedNamespace =>
+        check(
+          u.coreNamespace.isEmpty,
+          s"$path.coreNamespace",
+          "must be null for UNSUPPORTED_NAMESPACE"
+        ) ++
+          check(
+            Namespace.fromKey(labelKey).isEmpty,
+            s"$path.rawNamespace",
+            s"label '${u.rawNamespace}' is the core namespace '$labelKey', which is supported: " +
+              "emit an ExternalId, or report INVALID_FOR_NAMESPACE when the value fails its rule"
+          )
+      case UnsupportedIdentifierReason.InvalidForNamespace =>
+        u.coreNamespace match {
+          case None =>
+            err(s"$path.coreNamespace", "must name a core namespace for INVALID_FOR_NAMESPACE")
+          case Some(k) =>
+            Namespace.fromKey(k) match {
+              case None => err(s"$path.coreNamespace", s"unknown core namespace '$k'")
+              case Some(ns) =>
+                ExternalIds.normalize(ns, u.rawValue) match {
+                  case Left(_) => ok
+                  case Right(n) =>
+                    err(
+                      s"$path.rawValue",
+                      s"value normalizes to '$n' under '$k', so it is supported: emit an " +
+                        "ExternalId, not an unsupported identifier"
+                    )
+                }
+            }
+        }
+    }
+    common(path, u.schemaVersion, u.provenance) ++
+      sourceErrors ++
+      fieldPathErrors ++
+      nonBlank(s"$path.rawNamespace", u.rawNamespace) ++
+      nonBlank(s"$path.rawValue", u.rawValue) ++
+      reasonErrors ++
+      check(
+        u.provenance.sourceType == u.source,
+        s"$path.provenance.sourceType",
+        s"an unsupported identifier is read from its source: provenance must be ${u.source.wire}"
+      ) ++
+      check(
+        u.provenance.sourceRecordIds.contains(u.sourceRecordId),
+        s"$path.provenance.sourceRecordIds",
+        s"must contain the carrying record '${u.sourceRecordId}'"
+      )
+  }
+
+  /**
+   * R3-N1 (CONTRACTS.md section 5.5): checks that `linked`, the entity-resolution version of an
+   * author mention, is a supersession of `ingest`, the version read from the source: same
+   * `mentionId`; `ingest` under its source's provenance and `linked` under `SCHOLARCHAIN`
+   * provenance that cites the ingest mention; every source field equal; every source-supplied
+   * author ID kept. Only `sourceAuthorIds` may grow (an entity-resolution-attached PID) and only
+   * provenance may differ.
+   */
+  def linkedMentionErrors(ingest: AuthorMention, linked: AuthorMention): Errors = {
+    def same[A](field: String, f: AuthorMention => A): Errors =
+      check(f(ingest) == f(linked), s"$$.linked.$field", s"must equal the ingest version's $field")
+    check(
+      ingest.provenance.sourceType != SourceType.ScholarChain,
+      "$.ingest.provenance.sourceType",
+      "the ingest version is under its source's provenance, not SCHOLARCHAIN"
+    ) ++
+      check(
+        linked.provenance.sourceType == SourceType.ScholarChain,
+        "$.linked.provenance.sourceType",
+        "the linked version is a SCHOLARCHAIN record"
+      ) ++
+      same("mentionId", _.mentionId) ++
+      same("schemaVersion", _.schemaVersion) ++
+      same("workId", _.workId) ++
+      same("position", _.position) ++
+      same("rawName", _.rawName) ++
+      same("normalizedName", _.normalizedName) ++
+      same("orcid", _.orcid) ++
+      same("institutionIds", _.institutionIds) ++
+      check(
+        ingest.sourceAuthorIds.forall(linked.sourceAuthorIds.contains),
+        "$.linked.sourceAuthorIds",
+        "must keep every author ID of the ingest version"
+      ) ++
+      check(
+        linked.provenance.sourceRecordIds.contains(ingest.mentionId),
+        "$.linked.provenance.sourceRecordIds",
+        s"must cite the ingest mention '${ingest.mentionId}'"
+      )
+  }
 }

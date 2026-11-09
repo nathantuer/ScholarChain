@@ -5,6 +5,12 @@ rule, and the pair canonicalization rule in this file need human sign-off (autho
 `docs/agents.md` §6). Until then, downstream modules may build against them, but no data produced
 with them is considered durable.
 
+**Phase 3 acceptance and Phase 4 proposals.** The human approved §10 items 1-11 on 2026-11-07
+(`docs/agent-runs/phase-03/human-gate.md`, decisions D1 and D1a). The Phase 4 additions (§2.2,
+§2.3, the `sw1:`, `mp1:` and `mc1:` rows of §3.5, §4.5, §5.3-§5.5, §6.1, §6.2, §7.1, §8.1) are
+**proposed, awaiting human sign-off** and are listed in §10.2. They are additive: no accepted v1
+record, field, meaning, validation rule or ID changed (§11.5).
+
 Owner: domain-engineer (`modules/core/**`). Shared interface: `docs/agent-runs/phase-03/shared-contract.md`
 (S1-S5, with amendments A1 in S3a and A2 in S4), which this file follows and does not change.
 Changes made in repair 01 (after code review 01) and repair 02 (after code review 02) are listed
@@ -26,6 +32,13 @@ Sources (package `scholarchain.core`):
 | Validation | `src/main/scala/scholarchain/core/validation/Validation.scala` |
 | JSON | `src/main/scala/scholarchain/core/json/Json.scala` |
 | Configuration | `src/main/scala/scholarchain/core/config/ScholarChainConfig.scala`, `src/main/resources/reference.conf` |
+| Pre-entity-resolution records (Phase 4) | `src/main/scala/scholarchain/core/model/PreResolutionRecords.scala` |
+| Mention pair expansion and consolidation (Phase 4) | `src/main/scala/scholarchain/core/model/MentionPairs.scala` |
+| Title and name normalization, blocking keys (Phase 4) | `src/main/scala/scholarchain/core/normalize/TextNormalization.scala` |
+| Abstract references (Phase 4) | `src/main/scala/scholarchain/core/ids/AbstractRefs.scala` |
+| Curated layout, JSON Lines files, record keys (Phase 4) | `src/main/scala/scholarchain/core/layout/CuratedLayout.scala` |
+| Hadoop configuration (Phase 4) | `src/main/scala/scholarchain/core/config/HadoopConfig.scala` |
+| Unsupported identifiers (Phase 4, P4-3) | `src/main/scala/scholarchain/core/model/UnsupportedIdentifier.scala` |
 
 ## 1. Enums and wire values
 
@@ -43,6 +56,8 @@ All enums are written as fixed, case-sensitive strings. Any other string is reje
 | `GraphEdgeType` | `AUTHORED`, `RESOLVES_TO`, `COAUTHORED_WITH` (the only undirected type), `PUBLISHED_IN`, `AFFILIATED_WITH`, `HAS_TOPIC`, `DERIVED_FROM`, `SUPPORTED_BY` |
 | `DocumentType` (added; chunk/profile ID input) | `WORK_ABSTRACT`, `WORK_METADATA`, `RESEARCHER_PROFILE`, `COLLABORATION_SUMMARY` |
 | `VenueType` (added) | `CONFERENCE`, `JOURNAL`, `WORKSHOP`, `BOOK`, `REPOSITORY`, `OTHER` |
+| `MatchCandidateKind` (Phase 4, proposed) | `MENTION_MENTION` (two `am1:` mentions; symmetric), `WORK_WORK` (two `sw1:` source works; symmetric), `MENTION_PERSON_RECORD` (an `am1:` mention, left, and a DBLP person record `src1:dblp:homepages/<pid>`, right; directed) |
+| `UnsupportedIdentifierReason` (Phase 4, proposed; §5.6) | `UNSUPPORTED_NAMESPACE`, `INVALID_FOR_NAMESPACE` |
 
 ## 2. External identifier normalization (shared contract S2)
 
@@ -93,6 +108,16 @@ dataset-engineer's schema notes name the raw field and cite this table.
 | `SCHOLARCHAIN` | a ScholarChain stable ID that validates (§3.8), including a source record reference `src1:` (§3.5) | no rewriting | `w1:doi:10.5555/12345678`, `ds1:dblp:2026-10-01`, `src1:dblp:homepages/00/0001` |
 | `SEMANTIC_SCHOLAR`, `OPENCITATIONS` | **none defined yet** (not selected in Phase 3) | every value is rejected until a form is added (an additive change) | - |
 
+**Identifiers outside these namespaces (Phase 4, P4-3).** An identifier that a selected source
+carries but that has no §2 namespace (for example OpenAlex `ids.mag`, ORCID `other-id`, a
+Semantic Scholar `CorpusId:…` or 40-hex paper ID, an unknown `ids` key), or whose value fails its
+namespace rule, is never discarded silently and never becomes an `ExternalId`, a stable-ID input
+or a match key: it is preserved and reported as an `UnsupportedIdentifier` record (§5.6).
+**Semantic Scholar recognition is deferred.** Core defines no `semantic_scholar` namespace, no
+normalization rule and no stable-ID formula for it, because the documented formats
+(`datasets/schemas/semantic-scholar-identifiers.md`) were read without an evidence record and are
+unverified. Adding one is a human decision item (§10.2 P4-k) after the human verifies the formats.
+
 Two uses, one rule:
 
 - **ID functions normalize first.** `am1`, `wf1`, `vnf1`, `inf1` and `tpf1` reject an empty value or
@@ -109,6 +134,89 @@ Two uses, one rule:
   a linked PID) cites it as `src1:<namespace>:<normal form of this table>`, for example
   `src1:dblp:homepages/00/0001` (§3.5). The body is exactly the normal form above, so the
   reference names the same record as the source's own provenance would.
+
+### 2.2 Title and name normalization (Phase 4, P4-2; proposed, awaiting human sign-off)
+
+`WorkRecord.normalizedTitle` and `AuthorMention.normalizedName` are produced by
+`TextNormalization.title` and `TextNormalization.name` in every job and every language; other
+implementations cite this section rather than redefine it. Both are pure, locale-independent
+(`Locale.ROOT`), idempotent, and reject blank input and input that normalizes to the empty string.
+The record validators are unchanged: they still check only that both fields are non-blank (§7), so
+accepted v1 data keeps validating.
+
+**Title, rule `title-norm-v1`**, in order:
+
+1. Unicode NFC.
+2. **Markup removed, text kept.** A tag is `<name>`, `</name>` or `<name/>`, where name is an XML
+   name (letters, digits, `_ - . :`; for example `i`, `sub`, `jats:italic`, `mml:mi`) with only
+   `name="value"` or `name='value'` attributes. Tags are deleted without a space, so
+   `H<sub>2</sub>O` gives `h2o`. Text such as `a<b and c>d` is not a tag.
+3. **Entities decoded once.** The five predefined XML entities (`&amp; &lt; &gt; &quot; &apos;`)
+   and numeric references (`&#233;`, `&#xE9;`; a reference to 0, a surrogate or beyond U+10FFFF
+   stays text) are decoded in one pass; the decoded text is not scanned again (`&amp;lt;` gives the
+   text `&lt;`, which step 5 turns into `lt`). DTD entities (for example DBLP `&uuml;`) are decoded
+   by the XML parser before this rule.
+4. NFC, then lower case with `String.toLowerCase(Locale.ROOT)`. This is not full case folding:
+   `ß` stays `ß`.
+5. **Removed:** format characters (`Cf`, for example U+00AD soft hyphen, U+200B zero-width space)
+   are deleted. **Replaced by a space:** every code point that is not a letter (`L*`), mark (`M*`)
+   or number (`N*`), that is all punctuation (`P*`), symbols (`S*`), separators (`Z*`), controls
+   (`Cc`), private-use, surrogate and unassigned code points. Runs of spaces collapse to one space;
+   leading and trailing spaces are removed.
+6. NFC.
+
+Diacritics are kept (`Café` gives `café`). Examples (tested in `NormalizationSuite`):
+`A Synthetic Study of Coauthorship Contracts` gives `a synthetic study of coauthorship contracts`;
+`Graphs:\tA\u00a0Survey—(2nd ed.) C++ & © 2020!` gives `graphs a survey 2nd ed c 2020`.
+
+**Name, rule `name-norm-v1`:**
+
+1. Unicode NFC.
+2. Whitespace (Java `Character.isWhitespace`), space separators (`Z*`, including U+00A0) and
+   controls (`Cc`) become a space; runs collapse to one space; the ends are stripped. Format
+   characters (`Cf`, for example U+200C and U+200D, which some scripts need) are kept.
+3. Lower case with `Locale.ROOT`, then NFC.
+
+Nothing else changes. **DBLP disambiguation suffixes are preserved, never stripped**
+(`Irene Cheng 0001` gives `irene cheng 0001`, which differs from `irene cheng`). Punctuation
+(hyphens, apostrophes, periods, commas), diacritics and name order are kept. A diacritic-folded,
+initials or suffix-free form is a separate, named blocking-key function (§2.3), never
+`normalizedName`.
+
+### 2.3 Blocking-key primitives (Phase 4, P4-2; proposed, awaiting human sign-off)
+
+`BlockingKeys` (key-function set version `blocking-keys-v1`) gives pure, deterministic keys for
+Hadoop job 4. Hadoop decides which keys to emit and how to bound blocks (§8.1); entity resolution
+decides what a candidate means.
+
+- **Syntax** (`BlockingKeys.syntaxError`): `<function>:<value>`. The function name matches
+  `[a-z][a-z0-9-]*-v[0-9]+` and carries the key function's version; the value is non-empty, has no
+  leading or trailing whitespace and no control character. The Hadoop stage may define further
+  functions (coauthor context, venue, year, affiliation, source) under the same syntax.
+- **Blocking fold** (`BlockingKeys.fold`, for keys only): NFD, every mark (`M*`) removed, lower case
+  (`Locale.ROOT`), then the table `ł`→`l`, `ø`→`o`, `đ`→`d`, `ð`→`d`, `þ`→`th`, `æ`→`ae`, `œ`→`oe`,
+  `ß`→`ss`, `ı`→`i`, `ħ`→`h`, then NFC.
+- **`name-surname-initial-v1:<surname>[ <initial>]`** (`surnameInitial`): the §2.2 name, folded.
+  A trailing DBLP suffix (a final space-separated four-digit token with text before it) is
+  **ignored by this key only**, so `Irene Cheng` and `Irene Cheng 0001` share a block; the suffix
+  stays in `normalizedName`, where it remains a distinguishing feature, and the key does not claim
+  the names are equal. With a comma, the part before the first comma holds the surname and the
+  rest the given names; otherwise the last token is the surname. The surname is the last token of
+  its part; the initial is the first letter or digit of the first given token; tokens keep only
+  letters and digits (`O'Brien` gives `obrien`). `Jan van der Berg` and `van der Berg, Jan` both
+  give `name-surname-initial-v1:berg j`; a single-token name gives the surname alone.
+- **`title-prefix<n>-v1:<words>`** (`titlePrefix(title, n)`): the first `n` space-separated words
+  of the folded §2.2 title (all words when fewer); `n` >= 1 comes from configuration. A title with
+  no word left after folding (for example only combining marks, which §2.2 keeps and the fold
+  removes) is rejected (`Left`); a key with an empty value is never returned, and every returned
+  key passes the syntax check (review A m1). Short words count as words here: the minimum length
+  applies to title-token keys only.
+- **`title-token-v1:<word>`** (`titleTokens(title, minLength)`): one key per distinct folded title
+  word of at least `minLength` code points, sorted byte-wise and distinct; `minLength` >= 1 comes
+  from configuration. The result may be empty (no word long enough, or only combining marks); it
+  never contains a key with an empty value.
+- **Locale independence:** every function above lower-cases with `Locale.ROOT`; results do not
+  depend on the JVM default locale (tested under `tr` and `az`, review A n4).
 
 ## 3. Stable IDs
 
@@ -194,6 +302,9 @@ wire value. "Canonical (A, B)" is §4.
 | Dataset snapshot node | `ds1:` | `ds1:<manifest key>:<snapshot>` (not hashed) |
 | Source record reference | `src1:` | `src1:<ns>:<normalized source record ID>` (not hashed), `ns` = `dblp` only, body = the §2.1 DBLP record key (`StableIds.sourceRecord`). Used in `SCHOLARCHAIN` provenance to cite a source record (§2.1, §3.6). A DBLP person record of PID `p` is `src1:dblp:homepages/<p>` (`StableIds.dblpPersonRecord`); `StableIds.dblpPidOfPersonRecord` gives the PID back and rejects any reference that is not under `homepages/`. Other namespaces are rejected until a form is added (additive). Added in review 03 R3-L1; proposed, needs sign-off (§10 item 11). |
 | Run | `run1:` | `run1:<lowercase UUID version 4>`, §3.7 |
+| Source work record (Phase 4, **proposed, awaiting human sign-off**) | `sw1:` | `H(scholarchain/sw1; sourceType, normalized sourceRecordId)` (§2.1, normalize-first). Names one work record as read from one source: a DBLP record and a Crossref record that share a DOI have one work ID `w1:doi:` and two `sw1:` IDs. Same inputs as `wf1:`, different tag, so the two never collide. `SCHOLARCHAIN` is rejected. Keys `MentionTeam` and is a side of a `WORK_WORK` candidate (§5.3). |
+| Mention pair (Phase 4, **proposed**) | `mp1:` | `H(scholarchain/mp1; A, B)` with (A, B) the canonical order (§4) of two `am1:` IDs; self-pairs rejected. The work is not an input, because an `am1:` ID already names one position of one source work. |
+| Match candidate (Phase 4, **proposed**) | `mc1:` | `H(scholarchain/mc1; candidateKind, leftId, rightId, featureSetVersion)`. For the symmetric kinds `MENTION_MENTION` and `WORK_WORK`, (left, right) is the canonical order (§4); `MENTION_PERSON_RECORD` is directed (left `am1:`, right `src1:dblp:homepages/<pid>`). Block keys, features, run and provenance are **not** inputs: the same compared pair under the same feature-set version has one ID in every run and from whichever blocks produced it (`StableIds.matchCandidate`, `matchCandidateSidesError`). |
 
 ### 3.6 ScholarChain researcher identity (`sr1:`)
 
@@ -376,6 +487,28 @@ hash; record validation recomputes every ID whose inputs are in the record (§7)
 Alternatives the human may prefer (not implemented): assign undated works to a window by a
 source-provided date proxy, or reject undated works at ingestion.
 
+### 4.5 Mention-level pair expansion and consolidation (Phase 4; proposed, awaiting human sign-off)
+
+`MentionPairs` is the reference semantics that Hadoop job 6 must reproduce.
+
+- **Expansion** (`MentionPairs.expand(team, provenance)`): a team of n authors gives exactly
+  n(n-1)/2 `MentionPairCandidate` records (`pairCount`), one per unordered pair of positions, each
+  in canonical mention order (§4) with the positions of `mentionA` and `mentionB`, `teamSize` = n,
+  and the team's source work, work ID and year. A team of 0 or 1 gives none. Results are sorted by
+  `pairId`. **No pair is dropped**: an oversize team (§8.1) is flagged and counted, and all of its
+  pairs are still emitted. An invalid team gives every error, never a partial result.
+- **Consolidation** (`merge`, `consolidate`): an `am1:` ID names one position of one source work,
+  so pairs are already one per unordered pair per source work record. Records with the same
+  `pairId` can only come from reading one source record twice. They must be equal in every field
+  except provenance `sourceRecordIds` and `upstreamSnapshots`, which are unioned and sorted (the
+  §4.3 provenance merge); any other difference is a conflict error, never a silent choice. The
+  merge is commutative, associative and idempotent. Pairs of different works are never merged.
+- **Phase 6 mapping** (spark-engineer): map each mention to its researcher, drop self-pairs created
+  by identity resolution, then build `PairConsolidation.candidate(researcherOf(mentionA),
+  researcherOf(mentionB), workId, year, provenance)` and merge by §4.3. Duplicate works across
+  sources (one `w1:` work ID, several `sw1:` records) collapse there through the work-ID union.
+  `teamSize` lets Phase 6 filter large teams without re-reading teams.
+
 ## 5. Records (schema version 1)
 
 Every record has `schemaVersion: Int` (current 1, supported `{1}`) and a `provenance: Provenance`.
@@ -403,6 +536,8 @@ Every record has `schemaVersion: Int` (current 1, supported `{1}`) and a `proven
 | `AnswerClaim` | 1 | README fields; `verificationStatus` is the enum; added `queryId`, `ordinal` (ID inputs) |
 | `AnswerResponse` | 1 | Fields: `answerId` (`an1:`), `queryId`, `answerText`, `claims`, `evidenceBundleId`, `verificationStatus`, `uncertainty`, `modelVersion` |
 | `RunManifest` | 1 | Fields: `runId`, `stage`, `codeVersion`, `startedAt`, `inputs: Vector[RunInput(sourceType, snapshot, uri)]` (non-empty), `parentRunIds`, `policyVersions`, `parameters` |
+
+Phase 4 adds the pre-entity-resolution records of §5.3 and `UnsupportedIdentifier` (§5.6).
 
 Helper value types (components, not top-level records; covered by their parent's version):
 `SnapshotRef(sourceType, snapshot)`, `ExternalId(namespace, id)`, `QueryStep`, `RunInput`.
@@ -456,6 +591,121 @@ valid work ID, sorted and distinct, with no empty entries. Listing exactly `join
 IDs means the list is complete; listing fewer requires `supportingWorksRef`; listing more is an
 error.
 
+### 5.3 Pre-entity-resolution records (Phase 4, P4-1; schema version 1; proposed, awaiting human sign-off)
+
+Phase 4 runs before any researcher exists, so these records are keyed on author mentions (`am1:`)
+and source work records (`sw1:`). Each is a derived (`SCHOLARCHAIN`) record of the Hadoop run that
+wrote it (§5.1): `snapshot` = `run-<uuid>`, `upstreamSnapshots` lists the source snapshots read.
+Field sets are pinned in `field-sets.json` (§9). The existing `PublicationTeam`, `AuthorshipRecord`
+and `CoauthorPairCandidate` are researcher-level, post-resolution records and are unchanged.
+
+| Record | Key | Fields |
+|---|---|---|
+| `MentionTeam` (README job 6, team) | `sourceWorkId` | `sourceWorkId` (`sw1:`), `schemaVersion`, `source` (dataset source), `sourceRecordId` (§2.1 normal form), `workId` (`w1:`/`wf1:`), `year` (nullable), `mentionIds` (the `am1:` IDs of positions 1..n, **in position order**), `authorCount` (n; 0 records a retained work without author positions, so there is one team per retained work), `provenance` |
+| `MentionAuthorship` (README job 6, author-paper) | `mentionId` | `mentionId` (`am1:`), `schemaVersion`, `sourceWorkId`, `source`, `sourceRecordId`, `workId`, `position` (1-based), `authorCount` (team size, for Phase 6 team-size statistics), `year`, `provenance` |
+| `MentionPairCandidate` (README job 6, pairs) | `pairId` | `pairId` (`mp1:`), `schemaVersion`, `mentionA`, `mentionB` (canonical order, §4), `positionA`, `positionB` (positions of `mentionA`/`mentionB`; `positionA` may exceed `positionB`), `teamSize`, `sourceWorkId`, `source`, `sourceRecordId`, `workId`, `year`, `provenance` |
+| `MatchCandidate` (README job 5; consumed by Phase 5) | `candidateId` | `candidateId` (`mc1:`), `schemaVersion`, `candidateKind` (§1), `leftId`, `rightId` (canonical order for symmetric kinds), `blockKeys` (sorted, distinct, non-empty, §2.3 syntax), `features` (`Map[String, Double]`, non-empty, finite), `featureSetVersion`, `provenance` |
+
+`MatchCandidate` carries **no decision, score, confidence or threshold** (P4-2): those belong to
+entity resolution (Phase 5), which reads candidates and writes `MatchDecision` records. Feature
+names and the feature-set vocabulary are owned by the Hadoop stage; the names in the frozen example
+(`nameExact`, `titleTokenJaccard`, `yearDistance`, `example-feature-set-1`) are illustrative.
+
+### 5.4 `WorkRecord.abstractTextRef` (Phase 4, P4-5; proposed, awaiting human sign-off)
+
+`abstractTextRef` holds a **reference to the abstract field of the actual input source record that
+the run read**, never the abstract text. It is set only when that input record carries an abstract
+and is null otherwise. Form, version `abstract-ref-v1` (`AbstractRefs.render`, `parse`):
+
+```text
+<input URI>#abstract-ref-v1;source=<SOURCE wire>;record=<pct(normalized source record ID)>;field=<pct(field path)>
+```
+
+- `<input URI>`: absolute, no fragment, no whitespace: the file the run read. It must equal one of
+  the run's `RunManifest.inputs` URIs or lie under one of them (`AbstractRefs.inputError`).
+- **No dot segments (review A m2).** Neither the input URI nor a run input URI may contain a `.` or
+  `..` path segment, also percent-encoded (`%2E`, `%2e`, `.%2E`, `%2E%2E`), or an encoded path
+  separator (`%2F`, `%2f`, `%5C`, `%5c`) before any `?` or `#` (`AbstractRefs.dotSegmentError`).
+  URIs are never normalized: `file:///in/../etc/x` is rejected and is not under `file:///in`, and
+  a run input with such a segment matches nothing.
+- `source`: a dataset source (never `SCHOLARCHAIN`); `record`: the §2.1 normal form of the record's
+  ID, which locates the record in the input; `field`: the abstract field's path as the source names
+  it: the source's field names joined with `.`, no leading `/` (rejected), for example `abstract`
+  for Crossref and `abstract_inverted_index` for OpenAlex (review A n3; the same convention as
+  `UnsupportedIdentifier.fieldPath`, §5.6).
+- `pct`: percent-encoding of the UTF-8 bytes keeping only `A-Z a-z 0-9 - . _ ~`, other bytes as
+  upper-case `%XX`. Canonical: a stored value must re-encode to itself.
+- `AbstractRefs.recordError(ref, source, sourceRecordId)` checks that the reference names the
+  work's own record.
+
+A reference implies nothing beyond the input actually read: **no raw archive is claimed**.
+Permission to *use* the abstract follows the source license recorded in the dataset manifest
+(Crossref abstracts, for example, may be under publisher or author copyright).
+
+The accepted v1 `WorkRecord` validator is **unchanged** (it checks only that the value is an
+absolute URI, §7). The new syntax and record checks are separate functions that producers (Hadoop)
+and consumers call; wiring them into the v1 validator would tighten an accepted rule and is left to
+a human decision (§10.2 item P4-g).
+
+### 5.5 Ingest and linked versions of one author mention (R3-N1; proposed, awaiting human sign-off)
+
+One `am1:` ID can name two records: the **ingest version** (under its source's provenance, for
+example `DBLP`, written by the Hadoop stage to `curated/author-mentions/source=dblp/…`) and the
+**linked version** (under `SCHOLARCHAIN` provenance with the entity-resolution `policyVersion`,
+written by entity resolution). Rule:
+
+1. The two are distinguished by provenance `sourceType` (and by layout zone, §6.2), never by
+   timestamp.
+2. In resolved outputs (Phase 5 onward), the linked version **supersedes** the ingest version. When
+   several linked versions exist, the consumer uses the one from the entity-resolution run named in
+   its own `RunManifest.parentRunIds`, never "the latest".
+3. The ingest version stays the source of record for source fields and is never rewritten.
+4. A linked version must equal the ingest version in `mentionId`, `schemaVersion`, `workId`,
+   `position`, `rawName`, `normalizedName`, `orcid` and `institutionIds`; it keeps every ingest
+   `sourceAuthorIds` entry and may only add (an entity-resolution-attached `dblp-pid`, §3.6); its
+   provenance cites the ingest mention. `Validators.linkedMentionErrors(ingest, linked)` checks
+   this; the frozen `author-mention.json` passes it against the ingest mention in `work-record.json`.
+
+### 5.6 Unsupported identifiers (Phase 4, P4-3; schema version 1; proposed, awaiting human sign-off)
+
+`UnsupportedIdentifier` preserves an external identifier that a record of a selected source carries
+but that core cannot accept as an `ExternalId`. It is written by Hadoop job 2 (external source
+normalization) and job 3 (identifier extraction) to `curated/unsupported-identifiers/…` (§6.2,
+source-normalized), next to the records they keep. It is **not a reject**: the carrying record is
+still normalized and written; only the identifier is set aside, labelled, and counted.
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | 1 |
+| `source` | dataset source of the carrying record (never `SCHOLARCHAIN`) |
+| `sourceRecordId` | the carrying record's ID in the §2.1 normal form (so `SEMANTIC_SCHOLAR` and `OPENCITATIONS` records cannot appear: they have no normal form) |
+| `fieldPath` | where the value sits: the source's field names joined with `.`, a 0-based `[i]` per array element (`ids.mag`, `alternative-id[1]`, `external-ids.external-id[2].external-id-value`); locates exactly one value; no whitespace, no control character, no leading `/` |
+| `rawNamespace` | the namespace label exactly as the source gives it (`mag`, `other-id`, `pmc`, `CorpusId`); when the source gives none, the name of the field that holds the value (`alternative-id`); non-blank |
+| `rawValue` | the value exactly as read, never normalized (a JSON number as its JSON text); non-blank |
+| `reason` | `UNSUPPORTED_NAMESPACE`: the label maps to no §2 namespace. `INVALID_FOR_NAMESPACE`: the label maps to a §2 namespace but the value fails its rule |
+| `coreNamespace` | for `INVALID_FOR_NAMESPACE` the §2 namespace key; null for `UNSUPPORTED_NAMESPACE` |
+| `provenance` | the source's own provenance (like `WorkRecord`): `sourceType` = `source`, `sourceRecordIds` contains `sourceRecordId` |
+
+Rules:
+
+- **Opaque.** The value is never normalized, never an input of any stable ID, never a block key,
+  match key or `MatchCandidate` feature, and never resolved against an external service. The record
+  has **no stable ID** and no ID formula is proposed.
+- **File key** (`RecordKeys.unsupportedIdentifier`): `<sourceRecordId> <fieldPath>` (one space;
+  neither part has whitespace). It is unique within one source snapshot because the field path
+  locates one value. It orders lines (§6.1) and is not a match key; the raw value is not in it.
+- **No diversion of supported identifiers.** `UNSUPPORTED_NAMESPACE` is rejected when the label,
+  stripped and lower-cased (`Locale.ROOT`), is a §2 namespace key (for example `DOI`), and
+  `INVALID_FOR_NAMESPACE` is rejected when the raw value does normalize under `coreNamespace`.
+  Which source labels map to which namespace is defined by the Hadoop stage per source.
+- **Semantic Scholar** values (`CorpusId:…`, 40-hex paper IDs, `externalIds.CorpusId`) are reported
+  as `UNSUPPORTED_NAMESPACE` with their raw label; core does not recognise them (§2.1 note, §10.2
+  P4-k).
+
+Frozen example: `unsupported-identifier.json` (a synthetic `CorpusId:999999999001` in a Crossref
+`alternative-id`). Negative: `negative/unsupported-identifier-supported-namespace.json` (label
+`DOI` reported as unsupported).
+
 ## 6. JSON wire conventions (uPickle 4.4.3)
 
 Observed and frozen by `JsonSuite` and the contract fixtures:
@@ -480,6 +730,66 @@ Observed and frozen by `JsonSuite` and the contract fixtures:
   independent of map iteration order.
 - `Json.parse` never throws: errors carry the JSON path (for example
   `JSON error at $.verificationStatus: ...`). `Json.parseValidated` parses then validates.
+
+### 6.1 Curated JSON Lines envelope (Phase 4, P4-8; proposed, awaiting human sign-off)
+
+- **Line form** (`Json.canonicalLine`): the §6 canonical tree (every object's keys sorted) written
+  with no insignificant whitespace and no line terminator; the writer appends exactly one `\n`
+  after every record, including the last. UTF-8 without a byte-order mark; non-ASCII text is not
+  escaped; `ujson` escapes every control character, so a record never contains a raw line break.
+  Parsing a line with `Json.parse` gives back an equal value (tested for every frozen example).
+- **Files** (`JsonLinesFiles`): part files `part-r-NNNNN.jsonl.gz` (five-digit zero-padded
+  partition number, 0..99999), gzip, one gzip stream per file (Hadoop `GzipCodec` compatible). An
+  empty partition is an empty part file or no file; readers accept both.
+- **Order**: inside one part file, lines are sorted byte-wise (UTF-8) by the record key
+  (`RecordKeys`: `WorkRecord` `sourceRecordId`; `AuthorMention` and `MentionAuthorship`
+  `mentionId`; `MentionTeam` `sourceWorkId`; `MentionPairCandidate` `pairId`; `MatchCandidate`
+  `candidateId`; `Venue`, `Institution`, `Topic` their IDs; `UnsupportedIdentifier`
+  `<sourceRecordId> <fieldPath>`, §5.6). A key is unique in one output directory
+  and never spans two part files (Hadoop partitions by it).
+- **Completion**: an empty `_SUCCESS` file is written last in every output directory (the job's
+  output committer). A directory without it is incomplete and must not be read. Names starting with
+  `_` or `.` are not data.
+- **Run manifest**: each run writes one `RunManifest` (§3.7, reused unchanged; `stage` for example
+  `hadoop-ingest`) as one canonical JSON line plus `\n`, uncompressed, at
+  `CuratedLayout.runManifest(root, runId)` (§6.2), once, never rewritten. Its `inputs` are the
+  source snapshots and URIs read; its `parameters` carry the §8.1 values used.
+- **Spark (Phase 6)**: read a directory with the JSON reader (gzip is detected by extension), only
+  after `_SUCCESS` exists; the Hive-style segments `source=`, `snapshot=`, `run=` become partition
+  columns. Parse with the core codecs (or an equivalent schema) and validate; never re-parse raw
+  datasets.
+
+### 6.2 Curated output layout (Phase 4, P4-6; proposed, awaiting human sign-off)
+
+`CuratedLayout` (version `curated-layout-v1`) renders, for any Hadoop FileSystem root URI:
+
+```text
+{root}/curated/{record-type}/source={source_key}/snapshot={label}/run=run-<uuid>/
+```
+
+- Source-normalized records (`works`, `author-mentions`, `venues`, `institutions`, `topics`,
+  `unsupported-identifiers`):
+  `source` = the dataset manifest key, `snapshot` = its S3a label (`sourceNormalized`; `SCHOLARCHAIN`
+  rejected).
+- Derived records (`mention-teams`, `mention-authorships`, `mention-pair-candidates`,
+  `match-candidates`, `run-manifests`): `source=scholarchain`, `snapshot=run-<uuid>` (S3a), equal to
+  the `run=` segment (`derived`).
+- Root (`validateRoot`): absolute hierarchical URI, lower-case scheme, no query, fragment,
+  whitespace, trailing `/`, `:` in the path, or empty/`.`/`..` segment; never rewritten. Examples:
+  `file:///tmp/out`, `s3a://bucket`, `hdfs://namenode:8020/x`. Record types match `[a-z][a-z0-9-]*`.
+- Every segment the renderer adds is colon-free, and equal inputs render equal paths (tested).
+- `StorageConfig.prefix` and `runPrefix` (§8) are unchanged.
+
+**Reconciliation.** README line 2269 recommends `s3://scholarchain-curated/works/snapshot=…/run_id=…/`
+and shared contract S3 gives `s3://{bucket}/{zone}/{source_key}/snapshot={snapshot}/`. This layout
+keeps S3's zone segment, source key and `snapshot=` label, and the README's record-type-first
+grouping, with three deliberate differences: (1) `run=run-<uuid>` instead of `run_id=`, because a
+run ID `run1:<uuid>` contains `:`, which S3a forbids in a segment; (2) an explicit `source=`
+segment, because two sources can share a snapshot label (for example the same ISO date); (3) the
+record type comes before the source, so Spark reads one record type across sources and snapshots
+with partition discovery. The zone root comes from configuration (§8.1), so the curated bucket of
+S3 (`scholarchain.storage.curated-bucket`) maps to `{root}` = `s3a://<curated bucket>`. These are
+refinements of S3 for the Hadoop curated output, listed for sign-off (§10.2).
 
 ## 7. Validation rules
 
@@ -579,6 +889,48 @@ Per record:
   `SCHOLARCHAIN` with the same run ID, and its `sourceRecordIds` are the sorted, distinct `ds1:` IDs
   of the inputs.
 
+### 7.1 Validation of the Phase 4 records (proposed, awaiting human sign-off)
+
+Common rules (§7) apply. In addition:
+
+- `MentionTeam`, `MentionAuthorship`, `MentionPairCandidate`: `source` is a dataset source (not
+  `SCHOLARCHAIN`); `sourceRecordId` is in §2.1 normal form; `sourceWorkId` is recomputed; `workId`
+  is a work ID; years 1000..9999; provenance is `SCHOLARCHAIN`, its `sourceRecordIds` contain the
+  `sourceWorkId`, and its `upstreamSnapshots` list a snapshot of `source`.
+- `MentionTeam`: `authorCount` >= 0 and equal to the number of `mentionIds`; mention IDs distinct;
+  `mentionIds[i]` recomputed as `am1(source, sourceRecordId, i + 1)` (so order and uniqueness are
+  checked).
+- `MentionAuthorship`: `authorCount` >= 1; `position` in 1..`authorCount`; `mentionId` recomputed
+  from (`source`, `sourceRecordId`, `position`).
+- `MentionPairCandidate`: `teamSize` >= 2; both positions in 1..`teamSize` and different; canonical
+  pair (a self-pair or wrong order is rejected, never swapped); each mention recomputed from its
+  position; `pairId` recomputed.
+- `MatchCandidate`: side kinds per `candidateKind` (§1), canonical order for symmetric kinds, no
+  self-pair, a person-record reference on the right of `MENTION_PERSON_RECORD`; `blockKeys`
+  non-empty, each valid (§2.3), sorted and distinct; `features` non-empty, keys non-empty tokens,
+  values finite (NaN and infinities rejected); `featureSetVersion` a token; provenance
+  `SCHOLARCHAIN` citing both `leftId` and `rightId`; `candidateId` recomputed. When a side is an
+  `am1:` mention, a feature key that asserts DBLP-PID equality (the §7 `dblppid` token rule) is
+  rejected.
+- `MatchCandidate` **decision-word rule** (P4-2 boundary; review A n5;
+  `Validators.decisionLikeFeatureName`): the reserved words are `score`, `decision`, `threshold`,
+  `confidence`, `probability`, `match` and their plurals (`Validators.DecisionWords`). A feature
+  name is rejected when (1) any of its words is reserved, where words are split at every character
+  that is not a letter or digit and at camel-case boundaries (lower-case or digit followed by
+  upper-case; and before the last capital of a capital run followed by a lower-case letter), then
+  lower-cased with `Locale.ROOT` (`featureNameWords`); or (2) its letters and digits, lower-cased,
+  end in a reserved word. So `score`, `matchScore`, `name_match`, `isMatch`, `scoreDelta`,
+  `MATCH_PROBABILITY`, `matchscore` and `NAMEMATCH` are rejected; `nameExact`,
+  `titleTokenJaccard`, `yearDistance`, `doiEqual` pass. Rule (2) knowingly over-rejects names such
+  as `yearMismatch` or `underscore`; the Hadoop stage picks another name. Scores, thresholds and
+  decisions belong to entity resolution (`MatchDecision`), which this rule does not touch.
+- `UnsupportedIdentifier` (§5.6): `source` a dataset source; `sourceRecordId` in §2.1 normal
+  form; `fieldPath` non-empty, no whitespace or control character, no leading `/`; `rawNamespace`
+  and `rawValue` non-blank; `UNSUPPORTED_NAMESPACE` needs a null `coreNamespace` and a label that
+  is not a §2 key (case-insensitive, after `strip`); `INVALID_FOR_NAMESPACE` needs a known
+  `coreNamespace` under which `rawValue` fails to normalize; provenance `sourceType` equals
+  `source` and its `sourceRecordIds` contain `sourceRecordId`.
+
 ## 8. Configuration (`ConfigLoader`)
 
 HOCON through Typesafe Config 1.4.9. `scholarchain.config-version` must be in `{1}`; any other value
@@ -639,6 +991,28 @@ run's prefix, for example `s3://<bucket>/derived/scholarchain/snapshot=run-<uuid
 
 Example environment file (placeholders only): `src/test/resources/config/local-example.conf`.
 
+### 8.1 Hadoop configuration (`HadoopConfigLoader`; Phase 4, P4-9; proposed, awaiting human sign-off)
+
+An additive section `scholarchain.hadoop`, loaded by its own loader with the §8 rules (injected
+environment map, explicit mapping, file, `reference.conf`, no system access, errors accumulate,
+secret-like keys rejected). `ConfigLoader` ignores the section, so existing files load unchanged
+with or without it (tested). `reference.conf` gains no key: every key below is **required**.
+
+| Key | Environment variable | Validation |
+|---|---|---|
+| `scholarchain.config-version` | `SCHOLARCHAIN_CONFIG_VERSION` | integer in `{1}` (default 1) |
+| `scholarchain.hadoop.output-root` | `SCHOLARCHAIN_HADOOP_OUTPUT_ROOT` | `CuratedLayout.validateRoot` (§6.2) |
+| `scholarchain.hadoop.oversize-team-threshold` | `SCHOLARCHAIN_HADOOP_OVERSIZE_TEAM_THRESHOLD` | integer >= 2. A team with more authors is **flagged and counted only**; never dropped (`HadoopConfig.isOversizeTeam`) |
+| `scholarchain.hadoop.max-block-size` | `SCHOLARCHAIN_HADOOP_MAX_BLOCK_SIZE` | integer >= 2 |
+| `scholarchain.hadoop.oversize-block-policy` | `SCHOLARCHAIN_HADOOP_OVERSIZE_BLOCK_POLICY` | matches `[a-z][a-z0-9-]*`. Core checks syntax only; the Hadoop stage defines the policy names it implements, rejects any other at job setup, and reports every candidate a policy does not emit (P4-9) |
+| `scholarchain.hadoop.reduce-tasks` | `SCHOLARCHAIN_HADOOP_REDUCE_TASKS` | integer in 1..100000 (part-file numbers are five digits); default of every job |
+| `scholarchain.hadoop.job-reduce-tasks.<job>` | none (file only; optional) | object of job name (`[a-z][a-z0-9-]*`) to an integer in 1..100000 (`HadoopConfig.reduceTasksFor`) |
+| `scholarchain.hadoop.blocking.title-prefix-words` | `SCHOLARCHAIN_HADOOP_BLOCKING_TITLE_PREFIX_WORDS` | integer >= 1 (`BlockingKeys.titlePrefix`) |
+| `scholarchain.hadoop.blocking.title-word-min-length` | `SCHOLARCHAIN_HADOOP_BLOCKING_TITLE_WORD_MIN_LENGTH` | integer >= 1 (`BlockingKeys.titleTokens`) |
+
+The blocking keys say "words", not "tokens", because the §8 secret-key rule rejects any key whose
+last segment contains `token`. Example (placeholders): `src/test/resources/config/hadoop-local-example.conf`.
+
 ## 9. Frozen wire examples
 
 `src/test/resources/contracts/v1/` holds one canonical example per record type (21 files, all
@@ -658,12 +1032,30 @@ PID
 `contracts/v1/field-sets.json` pins the sorted top-level key set of every v1 record type.
 `ContractSuite` checks that each frozen file and each Scala record has exactly that set.
 
+Phase 4 (additive, proposed): four positive examples, `mention-team.json`,
+`mention-authorship.json`, `mention-pair-candidate.json` and `match-candidate.json` (25 positive
+files in total; `field-sets.json` gains their four entries and no existing entry changes), and six
+negatives: `mention-pair-wrong-order.json`, `mention-pair-position-outside-team.json`,
+`mention-pair-team-size-one.json`, `mention-team-duplicate-mention.json`,
+`match-candidate-unsorted-block-keys.json`, `match-candidate-self-pair.json`.
+
+Phase 4 A4 (additive, proposed): one positive example, `unsupported-identifier.json` (26 positive
+files in total; `field-sets.json` gains its entry and no existing entry changes), and one negative,
+`unsupported-identifier-supported-namespace.json`.
+
 Independent stable-ID vectors (review 01 N2): `src/test/python/stable_id_vectors.py` re-implements
 the §3.1 encoding with the Python standard library only (no ScholarChain code) and writes
 `src/test/resources/stable-ids/vectors-v1.json`. To regenerate:
 `python3 -I modules/core/src/test/python/stable_id_vectors.py modules/core/src/test/resources/stable-ids/vectors-v1.json`.
 `StableIdVectorSuite` checks every vector against the Scala functions, requires a vector for every
 hashed kind, and checks that the frozen sample IDs appear among the vectors.
+
+The proposed Phase 4 kinds have their own script and file, so `vectors-v1.json` stays
+byte-identical: `src/test/python/stable_id_vectors_p4.py` writes
+`src/test/resources/stable-ids/vectors-p4-proposed.json` (status field "proposed, awaiting human
+sign-off"; 12 vectors of `sw1`, `mp1` and `mc1`). To regenerate:
+`python3 -I modules/core/src/test/python/stable_id_vectors_p4.py modules/core/src/test/resources/stable-ids/vectors-p4-proposed.json`.
+`StableIdVectorSuite` checks both files; hashed-kind coverage is over their union.
 
 ### 9.1 Change policy (review 01 L8)
 
@@ -727,6 +1119,35 @@ optional field, is a new schema version of that record.**
   Phase 4 or 5.
 - **X3.** Distinguish candidate from verified matches in the Phase 5 match policy. `MatchOutcome`
   has no candidate state today, and no wire change is made now.
+
+### 10.2 Phase 4 proposals (awaiting human sign-off; matrix gate G2)
+
+None of these is accepted. Each is additive.
+
+- **P4-a.** ID formulas (§3.5): `sw1:` = `H(scholarchain/sw1; sourceType, normalized
+  sourceRecordId)`; `mp1:` = `H(scholarchain/mp1; A, B)` over canonical `am1:` pairs; `mc1:` =
+  `H(scholarchain/mc1; candidateKind, leftId, rightId, featureSetVersion)` with canonical order
+  for symmetric kinds and block keys, features, run and provenance excluded. Independent vectors:
+  `vectors-p4-proposed.json`.
+- **P4-b.** The four records and their fields (§5.3), `MatchCandidateKind` (§1), and the §7.1
+  validation rules, including teams of 0 authors and the `dblppid` rule applied to candidate
+  features.
+- **P4-c.** Expansion and consolidation (§4.5).
+- **P4-d.** Title and name normalization (§2.2; suffixes preserved, diacritics kept, entities
+  decoded once, no full case folding) and blocking keys (§2.3; the suffix-ignoring surname key).
+- **P4-e.** Layout (§6.2), including the three differences from README line 2269 and shared
+  contract S3.
+- **P4-f.** JSON Lines envelope, part-file naming, line order, `_SUCCESS`, run manifest (§6.1).
+- **P4-g.** Abstract references (§5.4), and whether to wire the syntax check into the accepted v1
+  `WorkRecord` validator (a tightening of an accepted rule, not done).
+- **P4-h.** The R3-N1 supersession rule (§5.5).
+- **P4-i.** The Hadoop configuration keys (§8.1).
+- **P4-j.** The `UnsupportedIdentifier` record, `UnsupportedIdentifierReason`, its file key and
+  layout record type (§5.6), and the `MatchCandidate` decision-word rule (§7.1).
+- **P4-k (human decision item).** Semantic Scholar identifier recognition is **deferred** until the
+  human verifies the documented formats (no evidence record exists; both size checks got HTTP 429).
+  Until then core has no `semantic_scholar` namespace, normalization or stable-ID formula, and such
+  values are preserved as `UNSUPPORTED_NAMESPACE` (§5.6).
 
 ## 11. Change log (contract not yet accepted; still proposed, awaiting human sign-off)
 
@@ -844,3 +1265,40 @@ citation check rejects a `SCHOLARCHAIN` `dblp-pid` carrier without the citations
 rule's message text changed. Downstream modules affected: entity-resolution (it must emit both
 citations on every record it attaches a PID to), and any consumer that matches on the old R3-L1
 message text. Sign-off item 11 (§10) is affected.
+
+### 11.5 Phase 4 work package A2 (additive; proposed, awaiting human sign-off)
+
+Added: §2.2, §2.3, three §3.5 rows (`sw1:`, `mp1:`, `mc1:`), §4.5, §5.3-§5.5, §6.1, §6.2, §7.1,
+§8.1, §10.2, the `MatchCandidateKind` enum, the files listed in the source table, four positive and
+six negative fixtures, four `field-sets.json` entries, and `vectors-p4-proposed.json` with its
+script. Test suites added: `PreResolutionSuite`, `NormalizationSuite`, `LayoutSuite`,
+`HadoopConfigSuite`; `ContractSuite` and `StableIdVectorSuite` extended.
+
+**Unchanged:** every accepted v1 record, field, meaning, validation rule and ID; every frozen v1
+fixture except the additive `field-sets.json` entries; `vectors-v1.json` (byte-identical);
+`reference.conf`; `ConfigLoader` behaviour (its loading procedure was factored into a shared
+`loadWith`, with identical precedence and errors); `StorageConfig.prefix` and `runPrefix`.
+
+**Behaviour that widens (stated, not hidden):** the three new ID kinds are valid stable IDs, so
+`StableIds.kindOf` recognizes them, and wherever any stable ID is accepted (`SCHOLARCHAIN`
+provenance `sourceRecordIds`, `MatchDecision` source and target, graph-edge source evidence) an
+`sw1:`, `mp1:` or `mc1:` ID is now accepted. This mirrors the `src1:` addition in §11.3.
+
+### 11.6 Phase 4 work package A4 (review A repairs and P4-3; additive; proposed)
+
+| Finding | Change |
+|---|---|
+| m1 | `BlockingKeys.titlePrefix` returns `Left` when no word remains after folding and checks every key it returns with `syntaxError` (§2.3). Tests: titles of only combining marks, only format characters, only short words, only punctuation (`NormalizationSuite`). |
+| m2 | `AbstractRefs.dotSegmentError`: input URIs and run input URIs with a `.`/`..` segment (also percent-encoded) or an encoded separator are rejected; `file:///in/../etc/x` is not under `file:///in` (§5.4, `LayoutSuite`). |
+| n3 | §5.4 and `AbstractRefs` agree: field paths are dotted source field names without a leading `/` (`abstract_inverted_index`); a leading `/` is rejected. The `LayoutSuite` OpenAlex example now uses `abstract_inverted_index`. |
+| n4 | `NormalizationSuite` runs normalization, blocking keys and `pct` under the `tr` and `az` default locales, restoring every locale category in `finally`. |
+| n5 | `MatchCandidate` decision-word rule (§7.1), `PreResolutionSuite`. |
+| P4-3 | `UnsupportedIdentifier` (§5.6), `UnsupportedIdentifierReason` (§1), `RecordKeys.unsupportedIdentifier`, layout record type `unsupported-identifiers`; frozen positive and negative fixtures; §2.1 note that Semantic Scholar recognition is deferred (§10.2 P4-k). |
+
+**Unchanged:** every accepted v1 record, field, meaning, validation rule, ID and frozen fixture;
+`vectors-v1.json` and `vectors-p4-proposed.json`; no new ID formula. `field-sets.json` gains one
+entry. **Behaviour that narrows (Phase 4 proposals only):** `titlePrefix` rejects mark-only titles
+instead of emitting an empty-valued key; `AbstractRefs.render`, `parse` and `inputError` reject dot
+segments, encoded separators and a leading `/` in the field path; the `MatchCandidate` validator
+rejects decision-word feature names.
+

@@ -1,0 +1,114 @@
+{
+  "formulaFamily": "hash-v1",
+  "status": "proposed, awaiting human sign-off",
+  "generator": "modules/core/src/test/python/stable_id_vectors_p4.py",
+  "note": "Synthetic inputs. Recomputed with Python hashlib, independently of the Scala code.",
+  "vectors": [
+    {
+      "kind": "sw1",
+      "inputs": [
+        "DBLP",
+        "conf/example/CarberryS24"
+      ],
+      "expected": "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241"
+    },
+    {
+      "kind": "sw1",
+      "inputs": [
+        "CROSSREF",
+        "10.5555/12345678"
+      ],
+      "expected": "sw1:fb6813c73195bb1280b1d1b0841d455134eb8d7e266e0744daf39e7e995c2ed0"
+    },
+    {
+      "kind": "sw1",
+      "inputs": [
+        "OPENALEX",
+        "W1000000001"
+      ],
+      "expected": "sw1:bb5f75897a30d3433f14fbcd178608aa0392e966e6bf2b5024fdd6e3bad9d10e"
+    },
+    {
+      "kind": "mp1",
+      "inputs": [
+        "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23",
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889"
+      ],
+      "expected": "mp1:73e17f1ef338b3c77cf6a41b013067463bda7725f8328c9b16ea251c504e2eb9"
+    },
+    {
+      "kind": "mp1",
+      "inputs": [
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23"
+      ],
+      "expected": "mp1:73e17f1ef338b3c77cf6a41b013067463bda7725f8328c9b16ea251c504e2eb9"
+    },
+    {
+      "kind": "mp1",
+      "inputs": [
+        "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23",
+        "am1:927c21290c4f01934b0fe61567d3981972986daf00eec1ab06d33762839d270a"
+      ],
+      "expected": "mp1:c47674424a1372e3fbf60e0153d7858de713a19be67729e4b5f350a8386e0967"
+    },
+    {
+      "kind": "mp1",
+      "inputs": [
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "am1:927c21290c4f01934b0fe61567d3981972986daf00eec1ab06d33762839d270a"
+      ],
+      "expected": "mp1:57bb54f8112a4efd9f24acd5cab5958f3d878d98cc757cf4e7a8a3d5d6d4aea5"
+    },
+    {
+      "kind": "mc1",
+      "inputs": [
+        "MENTION_MENTION",
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "am1:9d3e34c64ee47d69f838570f5636acd3715af9da8debbac86e21903733ffc63a",
+        "example-feature-set-1"
+      ],
+      "expected": "mc1:29ec363d2a98a23717b0cd3431dcc489ed2715dcfd25b68144ebc99c97ff3ce7"
+    },
+    {
+      "kind": "mc1",
+      "inputs": [
+        "MENTION_MENTION",
+        "am1:9d3e34c64ee47d69f838570f5636acd3715af9da8debbac86e21903733ffc63a",
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "example-feature-set-1"
+      ],
+      "expected": "mc1:29ec363d2a98a23717b0cd3431dcc489ed2715dcfd25b68144ebc99c97ff3ce7"
+    },
+    {
+      "kind": "mc1",
+      "inputs": [
+        "WORK_WORK",
+        "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241",
+        "sw1:fb6813c73195bb1280b1d1b0841d455134eb8d7e266e0744daf39e7e995c2ed0",
+        "example-feature-set-1"
+      ],
+      "expected": "mc1:a8904a4cd2f2f3ba05fd210d7ba8fd81d348f516ea438301901de74f74263388"
+    },
+    {
+      "kind": "mc1",
+      "inputs": [
+        "MENTION_PERSON_RECORD",
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "src1:dblp:homepages/00/0001",
+        "example-feature-set-1"
+      ],
+      "expected": "mc1:89ca03b6665c17ce271f80c50c994d53d3693aac95a33bb519e316cd61bfb87d"
+    },
+    {
+      "kind": "mc1",
+      "inputs": [
+        "MENTION_MENTION",
+        "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+        "am1:9d3e34c64ee47d69f838570f5636acd3715af9da8debbac86e21903733ffc63a",
+        "example-feature-set-2"
+      ],
+      "expected": "mc1:0d79ae7a85482c9e090fcc18fad286b1eaf7d39403e468281fe2c7c81501ebdd"
+    }
+  ]
+}

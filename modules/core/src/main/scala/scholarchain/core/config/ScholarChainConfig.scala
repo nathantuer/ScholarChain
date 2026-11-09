@@ -186,9 +186,9 @@ object ConfigLoader {
 
   private val LogLevels = Vector("TRACE", "DEBUG", "INFO", "WARN", "ERROR")
   private val BucketPattern = "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$".r
-  private val SecretLikeKey = "(?i).*(password|secret|token|access-key|private-key).*".r
+  private[config] val SecretLikeKey = "(?i).*(password|secret|token|access-key|private-key).*".r
 
-  private def parseSource(source: ConfigSource): Either[String, Config] = {
+  private[config] def parseSource(source: ConfigSource): Either[String, Config] = {
     val strict = ConfigParseOptions.defaults().setAllowMissing(false)
     try
       Right(source match {
@@ -201,7 +201,7 @@ object ConfigLoader {
     catch { case e: ConfigException => Left(e.getMessage) }
   }
 
-  private def reference: Config =
+  private[config] def reference: Config =
     ConfigFactory.parseResources(getClass.getClassLoader, "reference.conf")
 
   /** Loads, merges by precedence, and validates. Errors accumulate. */
@@ -209,10 +209,22 @@ object ConfigLoader {
       env: Map[String, String],
       source: ConfigSource
   ): Either[Vector[ConfigError], ScholarChainConfig] =
+    loadWith(env, source, EnvironmentMapping)(build)
+
+  /**
+   * The shared loading procedure: parse the file, overlay the mapped environment variables, fall
+   * back to `reference.conf`, resolve without system access, then `build`. Used by [[load]] and by
+   * the additive section loaders (for example [[HadoopConfigLoader]]).
+   */
+  private[config] def loadWith[A](
+      env: Map[String, String],
+      source: ConfigSource,
+      mapping: Vector[(String, String)]
+  )(build: Config => Either[Vector[ConfigError], A]): Either[Vector[ConfigError], A] =
     parseSource(source) match {
       case Left(m) => Left(Vector(ConfigError("(file)", "-", s"cannot read configuration: $m")))
       case Right(fileConf) =>
-        val envEntries = EnvironmentMapping.collect {
+        val envEntries = mapping.collect {
           case (v, k) if env.contains(v) => k -> env(v)
         }.toMap
         val envConf = ConfigFactory.parseMap(envEntries.asJava, "environment variables")
@@ -230,7 +242,7 @@ object ConfigLoader {
         }
     }
 
-  private final class Reader(conf: Config) {
+  private[config] final class Reader(conf: Config) {
     var errors: Vector[ConfigError] = Vector.empty
 
     def fail(key: String, msg: String): Unit =

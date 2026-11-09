@@ -1,0 +1,38 @@
+{
+  "blockKeys": [
+    "title-prefix3-v1:a synthetic study",
+    "name-surname-initial-v1:sample a"
+  ],
+  "candidateId": "mc1:29ec363d2a98a23717b0cd3431dcc489ed2715dcfd25b68144ebc99c97ff3ce7",
+  "candidateKind": "MENTION_MENTION",
+  "featureSetVersion": "example-feature-set-1",
+  "features": {
+    "nameExact": 1,
+    "titleTokenJaccard": 1,
+    "yearDistance": 0
+  },
+  "leftId": "am1:9d3e34c64ee47d69f838570f5636acd3715af9da8debbac86e21903733ffc63a",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "am1:9d3e34c64ee47d69f838570f5636acd3715af9da8debbac86e21903733ffc63a",
+      "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "rightId": "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+  "schemaVersion": 1
+}

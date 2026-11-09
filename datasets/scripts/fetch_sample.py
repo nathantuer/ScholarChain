@@ -19,10 +19,11 @@ Modes (one per selected source, plus a gated full-retrieval mode):
             destination that a committed .gitignore of the repository already ignores (where
             approved full retrievals go is an open human decision, so today this fails
             closed), a HEAD size
-            check, and, above 100 MB or for an unknown size, --approval naming a committed,
-            unmodified record under docs/agent-runs/ with the lines 'p9-approval: v1',
+            check, and, above 100 MB or for an unknown size, --approval naming a file
+            docs/agent-runs/approvals/p9-<slug>.md, committed by the approver and never
+            changed, whose whole content is exactly the five lines 'p9-approval: v2',
             'url: <exact URL>', 'max-bytes: <integer>', 'approved-by: <name>' and
-            'approved-on: <YYYY-MM-DD>' (P9). Resumable only under the stored ETag or
+            'approved-on: <YYYY-MM-DD>' (P9; human decision D2). Resumable only under the stored ETag or
             Last-Modified validator (If-Range); a download from byte 0 sends the strong ETag
             of HEAD as If-Match and refuses on 412; checksummed (SHA-256 and MD5); never under
             datasets/samples/.
@@ -601,7 +602,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--full-retrieval", action="store_true", help="required: confirms a full retrieval is intended")
     f.add_argument(
         "--approval",
-        help="committed docs/agent-runs/... record with p9-approval: v1, url, max-bytes, approved-by, approved-on (needed above 100 MB or for an unknown size)",
+        help="committed docs/agent-runs/approvals/p9-<slug>.md whose whole content is exactly: p9-approval: v2, url, max-bytes, approved-by, approved-on (needed above 100 MB or for an unknown size)",
     )
     f.add_argument("--expected-md5", help="publisher MD5 to verify against")
     # No --manifest option (review 02 NEW-L9): the allow-list is the committed manifest.

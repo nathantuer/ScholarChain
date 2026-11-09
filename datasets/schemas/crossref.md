@@ -55,3 +55,4 @@ Core's functions are in `modules/core/src/main/scala/scholarchain/core/ids/Names
 
 - `samples/crossref/crossref-works.real.jsonl` (real; metadata treated as facts): five works that share their DOIs with the DBLP and OpenAlex samples.
 - `samples/crossref/malformed/crossref-works.synthetic.malformed.jsonl`: five invalid records.
+- `samples/crossref/phase4/` (synthetic, Phase 4): seven works (shared and conflicting DOIs, affiliations, subjects, synthetic JATS abstracts, a Semantic Scholar-style `alternative-id`) and a malformed fixture with seven cases; see `phase4-fixtures.md`.

@@ -36,7 +36,7 @@ import parsers  # noqa: E402
 
 URL = fs.DBLP_DUMP_URL
 BIG = 1116572505
-REL = "docs/agent-runs/phase-99/approval.md"
+REL = support.APPROVAL_REL
 OUT = "datasets/raw/dblp/dblp.xml.gz"
 
 
@@ -116,7 +116,7 @@ class TestOnlyRootsTest(unittest.TestCase):
                 self.assertEqual(dslib.check_approval(REL, URL, BIG, repo_root=inner).url, URL)
 
     def test_the_real_roots_are_accepted_without_the_switch(self):
-        repo, approvals = dslib.resolve_roots(dslib.REPO_ROOT, dslib.REPO_ROOT / "docs" / "agent-runs")
+        repo, approvals = dslib.resolve_roots(dslib.REPO_ROOT, dslib.REPO_ROOT / "docs" / "agent-runs" / "approvals")
         self.assertEqual((repo, approvals), (dslib.REPO_ROOT.resolve(), dslib.APPROVALS_ROOT.resolve()))
 
     def test_a_separate_python_process_cannot_use_a_nested_repository(self):
@@ -209,13 +209,17 @@ class GitHardeningTest(unittest.TestCase):
         self.assertIn("not exactly the request URL", str(cm.exception))
 
     def test_glob_pathspec_does_not_match_another_tracked_file(self):
-        """With literal pathspecs, ``[a].md`` names only the untracked file ``[a].md``, not the
-        committed ``a.md``."""
+        """With literal pathspecs, ``p9-[a].md`` names only the untracked file ``p9-[a].md``, not the
+        committed ``p9-a.md``. The approval name rule (lower-case slug) refuses the glob name
+        first; the git query itself is literal too."""
         with support.temp_git_repo() as repo:
-            support.commit_file(repo, "docs/agent-runs/phase-99/a.md", support.approval_text(URL))
-            (repo / "docs/agent-runs/phase-99/[a].md").write_text(support.approval_text(URL), encoding="utf-8")
+            support.commit_file(repo, "docs/agent-runs/approvals/p9-a.md", support.approval_text(URL))
+            (repo / "docs/agent-runs/approvals/p9-[a].md").write_text(support.approval_text(URL), encoding="utf-8")
             with self.assertRaises(dslib.DatasetError) as cm:
-                dslib.check_approval("docs/agent-runs/phase-99/[a].md", URL, BIG, repo_root=repo)
+                dslib.check_approval("docs/agent-runs/approvals/p9-[a].md", URL, BIG, repo_root=repo)
+            self.assertIn("must be a file p9-<slug>.md", str(cm.exception))
+            with self.assertRaises(dslib.DatasetError) as cm:
+                dslib.committed_bytes(repo, "docs/agent-runs/approvals/p9-[a].md", "approval record")
         self.assertIn("is not tracked by git", str(cm.exception))
 
     def test_staging_check_refuses_glob_characters_in_the_destination(self):

@@ -1,0 +1,1731 @@
+{
+  "encoding": "ISO-8859-1",
+  "expected": {
+    "author_mentions_total": 2659,
+    "distinct_dois_lowercased": 265,
+    "doi_links_total": 265,
+    "dois_on_several_distinct_keys": [],
+    "duplicate_key_groups": [],
+    "max_team_size": 150,
+    "offsets_note": "start and end are byte offsets in the file (end exclusive; start is the '<' of the record's start tag, end follows the '>' of its end tag). A record straddles split size S when start // S != (end - 1) // S.",
+    "pair_count_total": 43312,
+    "publication_records": 140,
+    "record_count": 141,
+    "records": [
+      {
+        "authors": 21,
+        "dois": [],
+        "end": 1615,
+        "key": "journals/synthp4split/S001",
+        "pairs": 210,
+        "start": 311,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 26,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1020",
+          "10.5555/scholarchain-synthetic-p4-1021",
+          "10.5555/scholarchain-synthetic-p4-1022",
+          "10.5555/scholarchain-synthetic-p4-1023"
+        ],
+        "end": 3494,
+        "key": "journals/synthp4split/S002",
+        "pairs": 325,
+        "start": 1616,
+        "type": "incollection"
+      },
+      {
+        "authors": 16,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1030"
+        ],
+        "end": 4680,
+        "key": "journals/synthp4split/S003",
+        "pairs": 120,
+        "start": 3495,
+        "type": "book"
+      },
+      {
+        "authors": 23,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1040",
+          "10.5555/scholarchain-synthetic-p4-1041",
+          "10.5555/scholarchain-synthetic-p4-1042"
+        ],
+        "end": 6179,
+        "key": "journals/synthp4split/S004",
+        "pairs": 253,
+        "start": 4681,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 23,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1050"
+        ],
+        "end": 9235,
+        "key": "journals/synthp4split/S005",
+        "pairs": 253,
+        "start": 6180,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 1,
+        "dois": [],
+        "end": 9632,
+        "key": "journals/synthp4split/S006",
+        "pairs": 0,
+        "start": 9236,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1070",
+          "10.5555/scholarchain-synthetic-p4-1071"
+        ],
+        "end": 10349,
+        "key": "journals/synthp4split/S007",
+        "pairs": 0,
+        "start": 9633,
+        "type": "proceedings"
+      },
+      {
+        "authors": 30,
+        "dois": [],
+        "end": 12051,
+        "key": "journals/synthp4split/S008",
+        "pairs": 435,
+        "start": 10350,
+        "type": "article"
+      },
+      {
+        "authors": 32,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1090",
+          "10.5555/scholarchain-synthetic-p4-1091",
+          "10.5555/scholarchain-synthetic-p4-1092",
+          "10.5555/scholarchain-synthetic-p4-1093"
+        ],
+        "end": 13893,
+        "key": "journals/synthp4split/S009",
+        "pairs": 496,
+        "start": 12052,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 5,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1100"
+        ],
+        "end": 15328,
+        "key": "journals/synthp4split/S010",
+        "pairs": 10,
+        "start": 13894,
+        "type": "incollection"
+      },
+      {
+        "authors": 14,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1110",
+          "10.5555/scholarchain-synthetic-p4-1111"
+        ],
+        "end": 16275,
+        "key": "journals/synthp4split/S011",
+        "pairs": 91,
+        "start": 15329,
+        "type": "book"
+      },
+      {
+        "authors": 27,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1120",
+          "10.5555/scholarchain-synthetic-p4-1121"
+        ],
+        "end": 18066,
+        "key": "journals/synthp4split/S012",
+        "pairs": 351,
+        "start": 16276,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 27,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1130",
+          "10.5555/scholarchain-synthetic-p4-1131",
+          "10.5555/scholarchain-synthetic-p4-1132"
+        ],
+        "end": 19748,
+        "key": "journals/synthp4split/S013",
+        "pairs": 351,
+        "start": 18067,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 36,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1140",
+          "10.5555/scholarchain-synthetic-p4-1141",
+          "10.5555/scholarchain-synthetic-p4-1142"
+        ],
+        "end": 21915,
+        "key": "journals/synthp4split/S014",
+        "pairs": 630,
+        "start": 19749,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1150",
+          "10.5555/scholarchain-synthetic-p4-1151",
+          "10.5555/scholarchain-synthetic-p4-1152"
+        ],
+        "end": 23490,
+        "key": "journals/synthp4split/S015",
+        "pairs": 0,
+        "start": 21916,
+        "type": "proceedings"
+      },
+      {
+        "authors": 13,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1160"
+        ],
+        "end": 24280,
+        "key": "journals/synthp4split/S016",
+        "pairs": 78,
+        "start": 23491,
+        "type": "article"
+      },
+      {
+        "authors": 31,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1170",
+          "10.5555/scholarchain-synthetic-p4-1171",
+          "10.5555/scholarchain-synthetic-p4-1172",
+          "10.5555/scholarchain-synthetic-p4-1173"
+        ],
+        "end": 26425,
+        "key": "journals/synthp4split/S017",
+        "pairs": 465,
+        "start": 24281,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 32,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1180",
+          "10.5555/scholarchain-synthetic-p4-1181",
+          "10.5555/scholarchain-synthetic-p4-1182",
+          "10.5555/scholarchain-synthetic-p4-1183"
+        ],
+        "end": 28481,
+        "key": "journals/synthp4split/S018",
+        "pairs": 496,
+        "start": 26426,
+        "type": "incollection"
+      },
+      {
+        "authors": 11,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1190",
+          "10.5555/scholarchain-synthetic-p4-1191"
+        ],
+        "end": 29357,
+        "key": "journals/synthp4split/S019",
+        "pairs": 55,
+        "start": 28482,
+        "type": "book"
+      },
+      {
+        "authors": 33,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1200",
+          "10.5555/scholarchain-synthetic-p4-1201",
+          "10.5555/scholarchain-synthetic-p4-1202"
+        ],
+        "end": 33336,
+        "key": "journals/synthp4split/S020",
+        "pairs": 528,
+        "start": 29358,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 8,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1210",
+          "10.5555/scholarchain-synthetic-p4-1211",
+          "10.5555/scholarchain-synthetic-p4-1212",
+          "10.5555/scholarchain-synthetic-p4-1213"
+        ],
+        "end": 34497,
+        "key": "journals/synthp4split/S021",
+        "pairs": 28,
+        "start": 33337,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 26,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1220",
+          "10.5555/scholarchain-synthetic-p4-1221",
+          "10.5555/scholarchain-synthetic-p4-1222"
+        ],
+        "end": 36214,
+        "key": "journals/synthp4split/S022",
+        "pairs": 325,
+        "start": 34498,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1230",
+          "10.5555/scholarchain-synthetic-p4-1231"
+        ],
+        "end": 36621,
+        "key": "journals/synthp4split/S023",
+        "pairs": 0,
+        "start": 36215,
+        "type": "proceedings"
+      },
+      {
+        "authors": 16,
+        "dois": [],
+        "end": 37501,
+        "key": "journals/synthp4split/S024",
+        "pairs": 120,
+        "start": 36622,
+        "type": "article"
+      },
+      {
+        "authors": 3,
+        "dois": [],
+        "end": 38556,
+        "key": "journals/synthp4split/S025",
+        "pairs": 3,
+        "start": 37502,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 27,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1260",
+          "10.5555/scholarchain-synthetic-p4-1261",
+          "10.5555/scholarchain-synthetic-p4-1262",
+          "10.5555/scholarchain-synthetic-p4-1263"
+        ],
+        "end": 40418,
+        "key": "journals/synthp4split/S026",
+        "pairs": 351,
+        "start": 38557,
+        "type": "incollection"
+      },
+      {
+        "authors": 37,
+        "dois": [],
+        "end": 42328,
+        "key": "journals/synthp4split/S027",
+        "pairs": 666,
+        "start": 40419,
+        "type": "book"
+      },
+      {
+        "authors": 18,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1280",
+          "10.5555/scholarchain-synthetic-p4-1281"
+        ],
+        "end": 43545,
+        "key": "journals/synthp4split/S028",
+        "pairs": 153,
+        "start": 42329,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 12,
+        "dois": [],
+        "end": 44291,
+        "key": "journals/synthp4split/S029",
+        "pairs": 66,
+        "start": 43546,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 12,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1300",
+          "10.5555/scholarchain-synthetic-p4-1301",
+          "10.5555/scholarchain-synthetic-p4-1302"
+        ],
+        "end": 45892,
+        "key": "journals/synthp4split/S030",
+        "pairs": 66,
+        "start": 44292,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1310"
+        ],
+        "end": 46477,
+        "key": "journals/synthp4split/S031",
+        "pairs": 0,
+        "start": 45893,
+        "type": "proceedings"
+      },
+      {
+        "authors": 14,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1320",
+          "10.5555/scholarchain-synthetic-p4-1321",
+          "10.5555/scholarchain-synthetic-p4-1322",
+          "10.5555/scholarchain-synthetic-p4-1323"
+        ],
+        "end": 47615,
+        "key": "journals/synthp4split/S032",
+        "pairs": 91,
+        "start": 46478,
+        "type": "article"
+      },
+      {
+        "authors": 7,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1330",
+          "10.5555/scholarchain-synthetic-p4-1331",
+          "10.5555/scholarchain-synthetic-p4-1332",
+          "10.5555/scholarchain-synthetic-p4-1333"
+        ],
+        "end": 48368,
+        "key": "journals/synthp4split/S033",
+        "pairs": 21,
+        "start": 47616,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 31,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1340",
+          "10.5555/scholarchain-synthetic-p4-1341",
+          "10.5555/scholarchain-synthetic-p4-1342",
+          "10.5555/scholarchain-synthetic-p4-1343"
+        ],
+        "end": 50442,
+        "key": "journals/synthp4split/S034",
+        "pairs": 465,
+        "start": 48369,
+        "type": "incollection"
+      },
+      {
+        "authors": 40,
+        "dois": [],
+        "end": 53451,
+        "key": "journals/synthp4split/S035",
+        "pairs": 780,
+        "start": 50443,
+        "type": "book"
+      },
+      {
+        "authors": 27,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1360",
+          "10.5555/scholarchain-synthetic-p4-1361"
+        ],
+        "end": 55038,
+        "key": "journals/synthp4split/S036",
+        "pairs": 351,
+        "start": 53452,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 21,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1370",
+          "10.5555/scholarchain-synthetic-p4-1371",
+          "10.5555/scholarchain-synthetic-p4-1372",
+          "10.5555/scholarchain-synthetic-p4-1373"
+        ],
+        "end": 56507,
+        "key": "journals/synthp4split/S037",
+        "pairs": 210,
+        "start": 55039,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 14,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1380",
+          "10.5555/scholarchain-synthetic-p4-1381",
+          "10.5555/scholarchain-synthetic-p4-1382"
+        ],
+        "end": 57828,
+        "key": "journals/synthp4split/S038",
+        "pairs": 91,
+        "start": 56508,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1390",
+          "10.5555/scholarchain-synthetic-p4-1391"
+        ],
+        "end": 58371,
+        "key": "journals/synthp4split/S039",
+        "pairs": 0,
+        "start": 57829,
+        "type": "proceedings"
+      },
+      {
+        "authors": 31,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1400",
+          "10.5555/scholarchain-synthetic-p4-1401",
+          "10.5555/scholarchain-synthetic-p4-1402"
+        ],
+        "end": 61171,
+        "key": "journals/synthp4split/S040",
+        "pairs": 465,
+        "start": 58372,
+        "type": "article"
+      },
+      {
+        "authors": 5,
+        "dois": [],
+        "end": 61951,
+        "key": "journals/synthp4split/S041",
+        "pairs": 10,
+        "start": 61172,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 40,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1420",
+          "10.5555/scholarchain-synthetic-p4-1421",
+          "10.5555/scholarchain-synthetic-p4-1422",
+          "10.5555/scholarchain-synthetic-p4-1423"
+        ],
+        "end": 64527,
+        "key": "journals/synthp4split/S042",
+        "pairs": 780,
+        "start": 61952,
+        "type": "incollection"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1430"
+        ],
+        "end": 64979,
+        "key": "journals/synthp4split/S043",
+        "pairs": 1,
+        "start": 64528,
+        "type": "book"
+      },
+      {
+        "authors": 28,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1440",
+          "10.5555/scholarchain-synthetic-p4-1441",
+          "10.5555/scholarchain-synthetic-p4-1442"
+        ],
+        "end": 66614,
+        "key": "journals/synthp4split/S044",
+        "pairs": 378,
+        "start": 64980,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 31,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1450",
+          "10.5555/scholarchain-synthetic-p4-1451",
+          "10.5555/scholarchain-synthetic-p4-1452"
+        ],
+        "end": 69180,
+        "key": "journals/synthp4split/S045",
+        "pairs": 465,
+        "start": 66615,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 22,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1460",
+          "10.5555/scholarchain-synthetic-p4-1461",
+          "10.5555/scholarchain-synthetic-p4-1462"
+        ],
+        "end": 70769,
+        "key": "journals/synthp4split/S046",
+        "pairs": 231,
+        "start": 69181,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1470"
+        ],
+        "end": 71181,
+        "key": "journals/synthp4split/S047",
+        "pairs": 0,
+        "start": 70770,
+        "type": "proceedings"
+      },
+      {
+        "authors": 17,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1480",
+          "10.5555/scholarchain-synthetic-p4-1481"
+        ],
+        "end": 72291,
+        "key": "journals/synthp4split/S048",
+        "pairs": 136,
+        "start": 71182,
+        "type": "article"
+      },
+      {
+        "authors": 7,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1490",
+          "10.5555/scholarchain-synthetic-p4-1491",
+          "10.5555/scholarchain-synthetic-p4-1492",
+          "10.5555/scholarchain-synthetic-p4-1493"
+        ],
+        "end": 73439,
+        "key": "journals/synthp4split/S049",
+        "pairs": 21,
+        "start": 72292,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 38,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1500",
+          "10.5555/scholarchain-synthetic-p4-1501",
+          "10.5555/scholarchain-synthetic-p4-1502",
+          "10.5555/scholarchain-synthetic-p4-1503"
+        ],
+        "end": 76232,
+        "key": "journals/synthp4split/S050",
+        "pairs": 703,
+        "start": 73440,
+        "type": "incollection"
+      },
+      {
+        "authors": 3,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1510"
+        ],
+        "end": 76936,
+        "key": "journals/synthp4split/S051",
+        "pairs": 3,
+        "start": 76233,
+        "type": "book"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1520",
+          "10.5555/scholarchain-synthetic-p4-1521",
+          "10.5555/scholarchain-synthetic-p4-1522"
+        ],
+        "end": 77397,
+        "key": "journals/synthp4split/S052",
+        "pairs": 1,
+        "start": 76937,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 7,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1530"
+        ],
+        "end": 78104,
+        "key": "journals/synthp4split/S053",
+        "pairs": 21,
+        "start": 77398,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 30,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1540",
+          "10.5555/scholarchain-synthetic-p4-1541",
+          "10.5555/scholarchain-synthetic-p4-1542",
+          "10.5555/scholarchain-synthetic-p4-1543"
+        ],
+        "end": 79867,
+        "key": "journals/synthp4split/S054",
+        "pairs": 435,
+        "start": 78105,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1550",
+          "10.5555/scholarchain-synthetic-p4-1551",
+          "10.5555/scholarchain-synthetic-p4-1552",
+          "10.5555/scholarchain-synthetic-p4-1553"
+        ],
+        "end": 82116,
+        "key": "journals/synthp4split/S055",
+        "pairs": 0,
+        "start": 79868,
+        "type": "proceedings"
+      },
+      {
+        "authors": 17,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1560"
+        ],
+        "end": 83147,
+        "key": "journals/synthp4split/S056",
+        "pairs": 136,
+        "start": 82117,
+        "type": "article"
+      },
+      {
+        "authors": 11,
+        "dois": [],
+        "end": 84018,
+        "key": "journals/synthp4split/S057",
+        "pairs": 55,
+        "start": 83148,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 9,
+        "dois": [],
+        "end": 84683,
+        "key": "journals/synthp4split/S058",
+        "pairs": 36,
+        "start": 84019,
+        "type": "incollection"
+      },
+      {
+        "authors": 24,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1590"
+        ],
+        "end": 86058,
+        "key": "journals/synthp4split/S059",
+        "pairs": 276,
+        "start": 84684,
+        "type": "book"
+      },
+      {
+        "authors": 13,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1600",
+          "10.5555/scholarchain-synthetic-p4-1601",
+          "10.5555/scholarchain-synthetic-p4-1602",
+          "10.5555/scholarchain-synthetic-p4-1603"
+        ],
+        "end": 87895,
+        "key": "journals/synthp4split/S060",
+        "pairs": 78,
+        "start": 86059,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 38,
+        "dois": [],
+        "end": 90118,
+        "key": "journals/synthp4split/S061",
+        "pairs": 703,
+        "start": 87896,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 32,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1620",
+          "10.5555/scholarchain-synthetic-p4-1621"
+        ],
+        "end": 92212,
+        "key": "journals/synthp4split/S062",
+        "pairs": 496,
+        "start": 90119,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [],
+        "end": 92551,
+        "key": "journals/synthp4split/S063",
+        "pairs": 0,
+        "start": 92213,
+        "type": "proceedings"
+      },
+      {
+        "authors": 27,
+        "dois": [],
+        "end": 94045,
+        "key": "journals/synthp4split/S064",
+        "pairs": 351,
+        "start": 92552,
+        "type": "article"
+      },
+      {
+        "authors": 22,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1650",
+          "10.5555/scholarchain-synthetic-p4-1651"
+        ],
+        "end": 96828,
+        "key": "journals/synthp4split/S065",
+        "pairs": 231,
+        "start": 94046,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 28,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1660",
+          "10.5555/scholarchain-synthetic-p4-1661"
+        ],
+        "end": 98472,
+        "key": "journals/synthp4split/S066",
+        "pairs": 378,
+        "start": 96829,
+        "type": "incollection"
+      },
+      {
+        "authors": 34,
+        "dois": [],
+        "end": 100226,
+        "key": "journals/synthp4split/S067",
+        "pairs": 561,
+        "start": 98473,
+        "type": "book"
+      },
+      {
+        "authors": 17,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1680"
+        ],
+        "end": 101584,
+        "key": "journals/synthp4split/S068",
+        "pairs": 136,
+        "start": 100227,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 26,
+        "dois": [],
+        "end": 103232,
+        "key": "journals/synthp4split/S069",
+        "pairs": 325,
+        "start": 101585,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 150,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1700"
+        ],
+        "end": 111885,
+        "key": "journals/synthp4split/S070",
+        "pairs": 11175,
+        "start": 103233,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [],
+        "end": 112212,
+        "key": "journals/synthp4split/S071",
+        "pairs": 0,
+        "start": 111886,
+        "type": "proceedings"
+      },
+      {
+        "authors": 10,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1720",
+          "10.5555/scholarchain-synthetic-p4-1721",
+          "10.5555/scholarchain-synthetic-p4-1722",
+          "10.5555/scholarchain-synthetic-p4-1723"
+        ],
+        "end": 113265,
+        "key": "journals/synthp4split/S072",
+        "pairs": 45,
+        "start": 112213,
+        "type": "article"
+      },
+      {
+        "authors": 29,
+        "dois": [],
+        "end": 114890,
+        "key": "journals/synthp4split/S073",
+        "pairs": 406,
+        "start": 113266,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 4,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1740",
+          "10.5555/scholarchain-synthetic-p4-1741"
+        ],
+        "end": 115668,
+        "key": "journals/synthp4split/S074",
+        "pairs": 6,
+        "start": 114891,
+        "type": "incollection"
+      },
+      {
+        "authors": 29,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1750",
+          "10.5555/scholarchain-synthetic-p4-1751"
+        ],
+        "end": 118192,
+        "key": "journals/synthp4split/S075",
+        "pairs": 406,
+        "start": 115669,
+        "type": "book"
+      },
+      {
+        "authors": 24,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1760",
+          "10.5555/scholarchain-synthetic-p4-1761",
+          "10.5555/scholarchain-synthetic-p4-1762",
+          "10.5555/scholarchain-synthetic-p4-1763"
+        ],
+        "end": 119858,
+        "key": "journals/synthp4split/S076",
+        "pairs": 276,
+        "start": 118193,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 6,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1770"
+        ],
+        "end": 120390,
+        "key": "journals/synthp4split/S077",
+        "pairs": 15,
+        "start": 119859,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 18,
+        "dois": [],
+        "end": 121423,
+        "key": "journals/synthp4split/S078",
+        "pairs": 153,
+        "start": 120391,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1790",
+          "10.5555/scholarchain-synthetic-p4-1791",
+          "10.5555/scholarchain-synthetic-p4-1792",
+          "10.5555/scholarchain-synthetic-p4-1793"
+        ],
+        "end": 122275,
+        "key": "journals/synthp4split/S079",
+        "pairs": 0,
+        "start": 121424,
+        "type": "proceedings"
+      },
+      {
+        "authors": 16,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1800"
+        ],
+        "end": 124132,
+        "key": "journals/synthp4split/S080",
+        "pairs": 120,
+        "start": 122276,
+        "type": "article"
+      },
+      {
+        "authors": 18,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1810",
+          "10.5555/scholarchain-synthetic-p4-1811"
+        ],
+        "end": 125250,
+        "key": "journals/synthp4split/S081",
+        "pairs": 153,
+        "start": 124133,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 10,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1820",
+          "10.5555/scholarchain-synthetic-p4-1821",
+          "10.5555/scholarchain-synthetic-p4-1822",
+          "10.5555/scholarchain-synthetic-p4-1823"
+        ],
+        "end": 126403,
+        "key": "journals/synthp4split/S082",
+        "pairs": 45,
+        "start": 125251,
+        "type": "incollection"
+      },
+      {
+        "authors": 17,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1830",
+          "10.5555/scholarchain-synthetic-p4-1831"
+        ],
+        "end": 127501,
+        "key": "journals/synthp4split/S083",
+        "pairs": 136,
+        "start": 126404,
+        "type": "book"
+      },
+      {
+        "authors": 36,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1840",
+          "10.5555/scholarchain-synthetic-p4-1841",
+          "10.5555/scholarchain-synthetic-p4-1842",
+          "10.5555/scholarchain-synthetic-p4-1843"
+        ],
+        "end": 129682,
+        "key": "journals/synthp4split/S084",
+        "pairs": 630,
+        "start": 127502,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 35,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1850",
+          "10.5555/scholarchain-synthetic-p4-1851",
+          "10.5555/scholarchain-synthetic-p4-1852",
+          "10.5555/scholarchain-synthetic-p4-1853"
+        ],
+        "end": 133081,
+        "key": "journals/synthp4split/S085",
+        "pairs": 595,
+        "start": 129683,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 6,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1860",
+          "10.5555/scholarchain-synthetic-p4-1861",
+          "10.5555/scholarchain-synthetic-p4-1862",
+          "10.5555/scholarchain-synthetic-p4-1863"
+        ],
+        "end": 133845,
+        "key": "journals/synthp4split/S086",
+        "pairs": 15,
+        "start": 133082,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [],
+        "end": 134197,
+        "key": "journals/synthp4split/S087",
+        "pairs": 0,
+        "start": 133846,
+        "type": "proceedings"
+      },
+      {
+        "authors": 37,
+        "dois": [],
+        "end": 136125,
+        "key": "journals/synthp4split/S088",
+        "pairs": 666,
+        "start": 134198,
+        "type": "article"
+      },
+      {
+        "authors": 12,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1890",
+          "10.5555/scholarchain-synthetic-p4-1891",
+          "10.5555/scholarchain-synthetic-p4-1892"
+        ],
+        "end": 137398,
+        "key": "journals/synthp4split/S089",
+        "pairs": 66,
+        "start": 136126,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1900"
+        ],
+        "end": 139236,
+        "key": "journals/synthp4split/S090",
+        "pairs": 1,
+        "start": 137399,
+        "type": "incollection"
+      },
+      {
+        "authors": 6,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1910",
+          "10.5555/scholarchain-synthetic-p4-1911"
+        ],
+        "end": 140226,
+        "key": "journals/synthp4split/S091",
+        "pairs": 15,
+        "start": 139237,
+        "type": "book"
+      },
+      {
+        "authors": 12,
+        "dois": [],
+        "end": 141089,
+        "key": "journals/synthp4split/S092",
+        "pairs": 66,
+        "start": 140227,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 20,
+        "dois": [],
+        "end": 142325,
+        "key": "journals/synthp4split/S093",
+        "pairs": 190,
+        "start": 141090,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 11,
+        "dois": [],
+        "end": 143314,
+        "key": "journals/synthp4split/S094",
+        "pairs": 55,
+        "start": 142326,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1950",
+          "10.5555/scholarchain-synthetic-p4-1951",
+          "10.5555/scholarchain-synthetic-p4-1952",
+          "10.5555/scholarchain-synthetic-p4-1953"
+        ],
+        "end": 145762,
+        "key": "journals/synthp4split/S095",
+        "pairs": 0,
+        "start": 143315,
+        "type": "proceedings"
+      },
+      {
+        "authors": 7,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1960",
+          "10.5555/scholarchain-synthetic-p4-1961"
+        ],
+        "end": 146576,
+        "key": "journals/synthp4split/S096",
+        "pairs": 21,
+        "start": 145763,
+        "type": "article"
+      },
+      {
+        "authors": 30,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1970",
+          "10.5555/scholarchain-synthetic-p4-1971",
+          "10.5555/scholarchain-synthetic-p4-1972"
+        ],
+        "end": 148643,
+        "key": "journals/synthp4split/S097",
+        "pairs": 435,
+        "start": 146577,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 12,
+        "dois": [],
+        "end": 149688,
+        "key": "journals/synthp4split/S098",
+        "pairs": 66,
+        "start": 148644,
+        "type": "incollection"
+      },
+      {
+        "authors": 37,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-1990",
+          "10.5555/scholarchain-synthetic-p4-1991"
+        ],
+        "end": 151582,
+        "key": "journals/synthp4split/S099",
+        "pairs": 666,
+        "start": 149689,
+        "type": "book"
+      },
+      {
+        "authors": 16,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2000",
+          "10.5555/scholarchain-synthetic-p4-2001",
+          "10.5555/scholarchain-synthetic-p4-2002"
+        ],
+        "end": 154002,
+        "key": "journals/synthp4split/S100",
+        "pairs": 120,
+        "start": 151583,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 26,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2010",
+          "10.5555/scholarchain-synthetic-p4-2011",
+          "10.5555/scholarchain-synthetic-p4-2012",
+          "10.5555/scholarchain-synthetic-p4-2013"
+        ],
+        "end": 155643,
+        "key": "journals/synthp4split/S101",
+        "pairs": 325,
+        "start": 154003,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 36,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2020",
+          "10.5555/scholarchain-synthetic-p4-2021"
+        ],
+        "end": 157827,
+        "key": "journals/synthp4split/S102",
+        "pairs": 630,
+        "start": 155644,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2030",
+          "10.5555/scholarchain-synthetic-p4-2031",
+          "10.5555/scholarchain-synthetic-p4-2032",
+          "10.5555/scholarchain-synthetic-p4-2033"
+        ],
+        "end": 158721,
+        "key": "journals/synthp4split/S103",
+        "pairs": 0,
+        "start": 157828,
+        "type": "proceedings"
+      },
+      {
+        "authors": 30,
+        "dois": [],
+        "end": 160328,
+        "key": "journals/synthp4split/S104",
+        "pairs": 435,
+        "start": 158722,
+        "type": "article"
+      },
+      {
+        "authors": 31,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2050"
+        ],
+        "end": 162537,
+        "key": "journals/synthp4split/S105",
+        "pairs": 465,
+        "start": 160329,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 17,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2060",
+          "10.5555/scholarchain-synthetic-p4-2061"
+        ],
+        "end": 163675,
+        "key": "journals/synthp4split/S106",
+        "pairs": 136,
+        "start": 162538,
+        "type": "incollection"
+      },
+      {
+        "authors": 33,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2070"
+        ],
+        "end": 165568,
+        "key": "journals/synthp4split/S107",
+        "pairs": 528,
+        "start": 163676,
+        "type": "book"
+      },
+      {
+        "authors": 11,
+        "dois": [],
+        "end": 166506,
+        "key": "journals/synthp4split/S108",
+        "pairs": 55,
+        "start": 165569,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 24,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2090",
+          "10.5555/scholarchain-synthetic-p4-2091",
+          "10.5555/scholarchain-synthetic-p4-2092"
+        ],
+        "end": 167940,
+        "key": "journals/synthp4split/S109",
+        "pairs": 276,
+        "start": 166507,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 23,
+        "dois": [],
+        "end": 170039,
+        "key": "journals/synthp4split/S110",
+        "pairs": 253,
+        "start": 167941,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [],
+        "end": 170523,
+        "key": "journals/synthp4split/S111",
+        "pairs": 0,
+        "start": 170040,
+        "type": "proceedings"
+      },
+      {
+        "authors": 30,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2120",
+          "10.5555/scholarchain-synthetic-p4-2121"
+        ],
+        "end": 172558,
+        "key": "journals/synthp4split/S112",
+        "pairs": 435,
+        "start": 170524,
+        "type": "article"
+      },
+      {
+        "authors": 35,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2130",
+          "10.5555/scholarchain-synthetic-p4-2131",
+          "10.5555/scholarchain-synthetic-p4-2132",
+          "10.5555/scholarchain-synthetic-p4-2133"
+        ],
+        "end": 174832,
+        "key": "journals/synthp4split/S113",
+        "pairs": 595,
+        "start": 172559,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 12,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2140",
+          "10.5555/scholarchain-synthetic-p4-2141"
+        ],
+        "end": 175845,
+        "key": "journals/synthp4split/S114",
+        "pairs": 66,
+        "start": 174833,
+        "type": "incollection"
+      },
+      {
+        "authors": 35,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2150",
+          "10.5555/scholarchain-synthetic-p4-2151",
+          "10.5555/scholarchain-synthetic-p4-2152"
+        ],
+        "end": 179190,
+        "key": "journals/synthp4split/S115",
+        "pairs": 595,
+        "start": 175846,
+        "type": "book"
+      },
+      {
+        "authors": 4,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2160"
+        ],
+        "end": 179902,
+        "key": "journals/synthp4split/S116",
+        "pairs": 6,
+        "start": 179191,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 8,
+        "dois": [],
+        "end": 180475,
+        "key": "journals/synthp4split/S117",
+        "pairs": 28,
+        "start": 179903,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 4,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2180",
+          "10.5555/scholarchain-synthetic-p4-2181",
+          "10.5555/scholarchain-synthetic-p4-2182"
+        ],
+        "end": 181328,
+        "key": "journals/synthp4split/S118",
+        "pairs": 6,
+        "start": 180476,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [],
+        "end": 181681,
+        "key": "journals/synthp4split/S119",
+        "pairs": 0,
+        "start": 181329,
+        "type": "proceedings"
+      },
+      {
+        "authors": 17,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2200",
+          "10.5555/scholarchain-synthetic-p4-2201",
+          "10.5555/scholarchain-synthetic-p4-2202"
+        ],
+        "end": 184224,
+        "key": "journals/synthp4split/S120",
+        "pairs": 136,
+        "start": 181682,
+        "type": "article"
+      },
+      {
+        "authors": 38,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2210"
+        ],
+        "end": 186558,
+        "key": "journals/synthp4split/S121",
+        "pairs": 703,
+        "start": 184225,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 13,
+        "dois": [],
+        "end": 187618,
+        "key": "journals/synthp4split/S122",
+        "pairs": 78,
+        "start": 186559,
+        "type": "incollection"
+      },
+      {
+        "authors": 22,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2230",
+          "10.5555/scholarchain-synthetic-p4-2231"
+        ],
+        "end": 189176,
+        "key": "journals/synthp4split/S123",
+        "pairs": 231,
+        "start": 187619,
+        "type": "book"
+      },
+      {
+        "authors": 25,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2240"
+        ],
+        "end": 190509,
+        "key": "journals/synthp4split/S124",
+        "pairs": 300,
+        "start": 189177,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 32,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2250",
+          "10.5555/scholarchain-synthetic-p4-2251"
+        ],
+        "end": 193221,
+        "key": "journals/synthp4split/S125",
+        "pairs": 496,
+        "start": 190510,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 35,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2260",
+          "10.5555/scholarchain-synthetic-p4-2261",
+          "10.5555/scholarchain-synthetic-p4-2262",
+          "10.5555/scholarchain-synthetic-p4-2263"
+        ],
+        "end": 195503,
+        "key": "journals/synthp4split/S126",
+        "pairs": 595,
+        "start": 193222,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2270",
+          "10.5555/scholarchain-synthetic-p4-2271",
+          "10.5555/scholarchain-synthetic-p4-2272",
+          "10.5555/scholarchain-synthetic-p4-2273"
+        ],
+        "end": 196299,
+        "key": "journals/synthp4split/S127",
+        "pairs": 0,
+        "start": 195504,
+        "type": "proceedings"
+      },
+      {
+        "authors": 15,
+        "dois": [],
+        "end": 197477,
+        "key": "journals/synthp4split/S128",
+        "pairs": 105,
+        "start": 196300,
+        "type": "article"
+      },
+      {
+        "authors": 16,
+        "dois": [],
+        "end": 198551,
+        "key": "journals/synthp4split/S129",
+        "pairs": 120,
+        "start": 197478,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 37,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2300",
+          "10.5555/scholarchain-synthetic-p4-2301",
+          "10.5555/scholarchain-synthetic-p4-2302"
+        ],
+        "end": 202408,
+        "key": "journals/synthp4split/S130",
+        "pairs": 666,
+        "start": 198552,
+        "type": "incollection"
+      },
+      {
+        "authors": 22,
+        "dois": [],
+        "end": 203932,
+        "key": "journals/synthp4split/S131",
+        "pairs": 231,
+        "start": 202409,
+        "type": "book"
+      },
+      {
+        "authors": 3,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2320",
+          "10.5555/scholarchain-synthetic-p4-2321"
+        ],
+        "end": 204509,
+        "key": "journals/synthp4split/S132",
+        "pairs": 3,
+        "start": 203933,
+        "type": "phdthesis"
+      },
+      {
+        "authors": 4,
+        "dois": [],
+        "end": 205135,
+        "key": "journals/synthp4split/S133",
+        "pairs": 6,
+        "start": 204510,
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 20,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2340",
+          "10.5555/scholarchain-synthetic-p4-2341",
+          "10.5555/scholarchain-synthetic-p4-2342"
+        ],
+        "end": 206614,
+        "key": "journals/synthp4split/S134",
+        "pairs": 190,
+        "start": 205136,
+        "type": "data"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2350",
+          "10.5555/scholarchain-synthetic-p4-2351",
+          "10.5555/scholarchain-synthetic-p4-2352",
+          "10.5555/scholarchain-synthetic-p4-2353"
+        ],
+        "end": 207655,
+        "key": "journals/synthp4split/S135",
+        "pairs": 0,
+        "start": 206615,
+        "type": "proceedings"
+      },
+      {
+        "authors": 33,
+        "dois": [],
+        "end": 209525,
+        "key": "journals/synthp4split/S136",
+        "pairs": 528,
+        "start": 207656,
+        "type": "article"
+      },
+      {
+        "authors": 14,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2370",
+          "10.5555/scholarchain-synthetic-p4-2371",
+          "10.5555/scholarchain-synthetic-p4-2372",
+          "10.5555/scholarchain-synthetic-p4-2373"
+        ],
+        "end": 210976,
+        "key": "journals/synthp4split/S137",
+        "pairs": 91,
+        "start": 209526,
+        "type": "inproceedings"
+      },
+      {
+        "authors": 38,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-2380",
+          "10.5555/scholarchain-synthetic-p4-2381"
+        ],
+        "end": 213203,
+        "key": "journals/synthp4split/S138",
+        "pairs": 703,
+        "start": 210977,
+        "type": "incollection"
+      },
+      {
+        "authors": 29,
+        "dois": [],
+        "end": 214638,
+        "key": "journals/synthp4split/S139",
+        "pairs": 406,
+        "start": 213204,
+        "type": "book"
+      },
+      {
+        "authors": 2,
+        "dois": [],
+        "end": 216465,
+        "key": "journals/synthp4split/S140",
+        "pairs": 1,
+        "start": 214639,
+        "type": "phdthesis"
+      },
+      {
+        "dois": [],
+        "end": 216590,
+        "key": "homepages/zz/9100099",
+        "person_name_elements": 1,
+        "start": 216466,
+        "stresses": "person record at the end",
+        "type": "www"
+      }
+    ],
+    "records_by_type": {
+      "article": 17,
+      "book": 18,
+      "data": 17,
+      "incollection": 18,
+      "inproceedings": 18,
+      "mastersthesis": 17,
+      "phdthesis": 18,
+      "proceedings": 17,
+      "www": 1
+    },
+    "split_straddling_records": {
+      "1024": 127,
+      "16384": 13,
+      "4096": 51,
+      "65536": 3
+    },
+    "team_size_histogram": {
+      "0": 17,
+      "1": 1,
+      "10": 2,
+      "11": 4,
+      "12": 6,
+      "13": 3,
+      "14": 4,
+      "15": 1,
+      "150": 1,
+      "16": 5,
+      "17": 6,
+      "18": 3,
+      "2": 4,
+      "20": 2,
+      "21": 2,
+      "22": 4,
+      "23": 3,
+      "24": 3,
+      "25": 1,
+      "26": 4,
+      "27": 5,
+      "28": 2,
+      "29": 3,
+      "3": 3,
+      "30": 5,
+      "31": 5,
+      "32": 4,
+      "33": 3,
+      "34": 1,
+      "35": 4,
+      "36": 3,
+      "37": 4,
+      "38": 4,
+      "4": 4,
+      "40": 2,
+      "5": 2,
+      "6": 3,
+      "7": 4,
+      "8": 2,
+      "9": 1
+    },
+    "www_records": 1
+  },
+  "files": [
+    {
+      "bytes": 216599,
+      "path": "dblp/phase4/dblp-phase4-split-stress.synthetic.xml",
+      "sha256": "a4bab49015b3a62a8ec51d6147abfc9888d2984874f12b26c435b9447d8beaa9"
+    }
+  ],
+  "fixture_set": "phase4",
+  "generator": "datasets/scripts/make_phase4_fixtures.py",
+  "generator_version": 1,
+  "kind": "synthetic",
+  "license": "synthetic content created for ScholarChain; contains no third-party records",
+  "network": "none",
+  "not_real_data": "synthetic coverage; never evidence that a real dataset parses or validates (P4-4)",
+  "notice": "SYNTHETIC: generated by ScholarChain; not a real person, record or work",
+  "purpose": "Phase 4 record-boundary stress fixture; byte offsets are in the sidecar.",
+  "seed": 20261107,
+  "source_key": "dblp",
+  "synthetic": true
+}

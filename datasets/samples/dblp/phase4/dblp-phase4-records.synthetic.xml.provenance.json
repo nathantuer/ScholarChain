@@ -1,0 +1,368 @@
+{
+  "encoding": "ISO-8859-1",
+  "expected": {
+    "author_mentions_total": 93,
+    "distinct_dois_lowercased": 16,
+    "doi_links_total": 18,
+    "dois_on_several_distinct_keys": [
+      "10.5555/scholarchain-synthetic-p4-0019"
+    ],
+    "duplicate_key_groups": [
+      {
+        "identical": true,
+        "key": "journals/synthp4/DupExact24",
+        "records": 2
+      },
+      {
+        "identical": false,
+        "key": "journals/synthp4/DupConflict24",
+        "records": 2
+      }
+    ],
+    "max_team_size": 50,
+    "pair_count_total": 1292,
+    "publication_records": 21,
+    "record_count": 27,
+    "records": [
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0001"
+        ],
+        "end": 534,
+        "key": "journals/synthp4/Team00",
+        "pairs": 0,
+        "start": 290,
+        "stresses": "team of 0 (no author element)",
+        "type": "article"
+      },
+      {
+        "authors": 1,
+        "dois": [],
+        "end": 752,
+        "key": "journals/synthp4/Team01",
+        "pairs": 0,
+        "start": 535,
+        "stresses": "team of 1; no ee",
+        "type": "article"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0002"
+        ],
+        "end": 1097,
+        "key": "conf/synthp4/Team02",
+        "pairs": 1,
+        "start": 753,
+        "stresses": "team of 2; DOI with conflicting titles in OpenAlex and Crossref; ORCID shared with another name",
+        "type": "inproceedings"
+      },
+      {
+        "authors": 3,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0003"
+        ],
+        "end": 1496,
+        "key": "conf/synthp4/Team03",
+        "pairs": 3,
+        "start": 1098,
+        "stresses": "team of 3; DOI shared with OpenAlex, Crossref and ORCID (same title)",
+        "type": "inproceedings"
+      },
+      {
+        "authors": 4,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0004",
+          "10.5555/scholarchain-synthetic-p4-0005"
+        ],
+        "end": 2096,
+        "key": "books/synthp4/coll/Team04",
+        "pairs": 6,
+        "start": 1497,
+        "stresses": "team of 4; five ee links: two DOIs (doi.org and dx.doi.org forms), a plain URL, an arXiv URL and a Handle URL",
+        "type": "incollection"
+      },
+      {
+        "authors": 10,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0010"
+        ],
+        "end": 2657,
+        "key": "journals/synthp4/Team10",
+        "pairs": 45,
+        "start": 2097,
+        "stresses": "team of 10",
+        "type": "article"
+      },
+      {
+        "authors": 50,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0050"
+        ],
+        "end": 4600,
+        "key": "journals/synthp4/Team50",
+        "pairs": 1225,
+        "start": 2658,
+        "stresses": "team of 50",
+        "type": "article"
+      },
+      {
+        "authors": 0,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0060"
+        ],
+        "end": 4961,
+        "key": "conf/synthp4/2024",
+        "pairs": 0,
+        "start": 4601,
+        "stresses": "proceedings: 2 editors, 0 authors (editors are not team members)",
+        "type": "proceedings"
+      },
+      {
+        "authors": 1,
+        "dois": [],
+        "end": 5186,
+        "key": "books/synthp4/Book24",
+        "pairs": 0,
+        "start": 4962,
+        "stresses": "name with the DTD entity &uuml;",
+        "type": "book"
+      },
+      {
+        "authors": 1,
+        "dois": [],
+        "end": 5409,
+        "key": "phd/synthp4/Thesis24",
+        "pairs": 0,
+        "start": 5187,
+        "stresses": "the same name as a literal ISO-8859-1 byte",
+        "type": "phdthesis"
+      },
+      {
+        "authors": 1,
+        "dois": [],
+        "end": 5646,
+        "key": "ms/synthp4/Masters24",
+        "pairs": 0,
+        "start": 5410,
+        "stresses": "the same name in NFD (u + U+0308 as &#776;)",
+        "type": "mastersthesis"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0012"
+        ],
+        "end": 5934,
+        "key": "data/synthp4/Dataset24",
+        "pairs": 1,
+        "start": 5647,
+        "stresses": "data record; &eacute;, &Ccedil; and a non-Latin-1 character (&#322;)",
+        "type": "data"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0013"
+        ],
+        "end": 6293,
+        "key": "journals/synthp4/Markup24",
+        "pairs": 1,
+        "start": 5935,
+        "stresses": "inline title markup (sub, i, sup, tt) and &amp;; an unsuffixed name and its 0001 homonym in one team",
+        "type": "article"
+      },
+      {
+        "authors": 3,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0014"
+        ],
+        "end": 6694,
+        "key": "journals/synthp4/Homonym24",
+        "pairs": 3,
+        "start": 6294,
+        "stresses": "DBLP homonym suffixes 0001 and 0002; &szlig;",
+        "type": "article"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0015"
+        ],
+        "end": 7047,
+        "key": "journals/synthp4/OrcidConflict24",
+        "pairs": 1,
+        "start": 6695,
+        "stresses": "the ORCID iD of Synthetic Conflict-One on a different name",
+        "type": "article"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0016"
+        ],
+        "end": 7371,
+        "key": "journals/synthp4/DupExact24",
+        "pairs": 1,
+        "start": 7048,
+        "stresses": "duplicate key, byte-identical record",
+        "type": "article"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0016"
+        ],
+        "end": 7695,
+        "key": "journals/synthp4/DupExact24",
+        "pairs": 1,
+        "start": 7372,
+        "stresses": "duplicate key, byte-identical record",
+        "type": "article"
+      },
+      {
+        "authors": 2,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0017"
+        ],
+        "end": 8032,
+        "key": "journals/synthp4/DupConflict24",
+        "pairs": 1,
+        "start": 7696,
+        "stresses": "duplicate key, first of two different records",
+        "type": "article"
+      },
+      {
+        "authors": 3,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0018"
+        ],
+        "end": 8412,
+        "key": "journals/synthp4/DupConflict24",
+        "pairs": 3,
+        "start": 8033,
+        "stresses": "duplicate key, second record with other content",
+        "type": "article"
+      },
+      {
+        "authors": 1,
+        "dois": [
+          "10.5555/scholarchain-synthetic-p4-0019"
+        ],
+        "end": 8697,
+        "key": "journals/synthp4/DupDoiA24",
+        "pairs": 0,
+        "start": 8413,
+        "stresses": "DOI also on another key",
+        "type": "article"
+      },
+      {
+        "authors": 1,
+        "dois": [
+          "10.5555/SCHOLARCHAIN-SYNTHETIC-P4-0019"
+        ],
+        "end": 8978,
+        "key": "conf/synthp4/DupDoiB24",
+        "pairs": 0,
+        "start": 8698,
+        "stresses": "the same DOI in upper case on a different key",
+        "type": "inproceedings"
+      },
+      {
+        "dois": [],
+        "end": 9179,
+        "key": "homepages/zz/9100001",
+        "person_name_elements": 1,
+        "start": 8979,
+        "stresses": "person record of the 0001 homonym",
+        "type": "www"
+      },
+      {
+        "dois": [],
+        "end": 9303,
+        "key": "homepages/zz/9100002",
+        "person_name_elements": 1,
+        "start": 9180,
+        "stresses": "person record of the 0002 homonym",
+        "type": "www"
+      },
+      {
+        "dois": [],
+        "end": 9422,
+        "key": "homepages/zz/9100003",
+        "person_name_elements": 1,
+        "start": 9304,
+        "stresses": "person record of the unsuffixed name",
+        "type": "www"
+      },
+      {
+        "dois": [],
+        "end": 9622,
+        "key": "homepages/zz/9100004",
+        "person_name_elements": 2,
+        "start": 9423,
+        "stresses": "person record with two name variants",
+        "type": "www"
+      },
+      {
+        "dois": [],
+        "end": 9774,
+        "key": "homepages/zz/9100005",
+        "person_name_elements": 1,
+        "start": 9623,
+        "stresses": "person record of Synthetic Conflict-One",
+        "type": "www"
+      },
+      {
+        "dois": [],
+        "end": 9919,
+        "key": "www/synthp4/Project",
+        "person_name_elements": 0,
+        "start": 9775,
+        "stresses": "www record that is not a person page",
+        "type": "www"
+      }
+    ],
+    "records_by_type": {
+      "article": 12,
+      "book": 1,
+      "data": 1,
+      "incollection": 1,
+      "inproceedings": 3,
+      "mastersthesis": 1,
+      "phdthesis": 1,
+      "proceedings": 1,
+      "www": 6
+    },
+    "team_size_histogram": {
+      "0": 2,
+      "1": 6,
+      "10": 1,
+      "2": 7,
+      "3": 3,
+      "4": 1,
+      "50": 1
+    },
+    "www_records": 6
+  },
+  "files": [
+    {
+      "bytes": 9928,
+      "path": "dblp/phase4/dblp-phase4-records.synthetic.xml",
+      "sha256": "aaf5c6302d0bbdfa1bd2451a55e06fba36b4bb2081190af9b00639b25008bc81"
+    }
+  ],
+  "fixture_set": "phase4",
+  "generator": "datasets/scripts/make_phase4_fixtures.py",
+  "generator_version": 1,
+  "kind": "synthetic",
+  "license": "synthetic content created for ScholarChain; contains no third-party records",
+  "network": "none",
+  "not_real_data": "synthetic coverage; never evidence that a real dataset parses or validates (P4-4)",
+  "notice": "SYNTHETIC: generated by ScholarChain; not a real person, record or work",
+  "purpose": "Phase 4 adversarial DBLP records (job 1 and job 6).",
+  "seed": 20261107,
+  "source_key": "dblp",
+  "synthetic": true
+}

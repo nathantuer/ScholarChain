@@ -183,22 +183,43 @@ def temp_git_repo(ignore_rule: str | None = "/datasets/raw/\n", manifest: bool =
             yield repo
 
 
-def commit_file(repo: Path, rel: str, text: str) -> Path:
+def commit_file(repo: Path, rel: str, text: str, author: str | None = None) -> Path:
+    """Write ``text`` (no newline translation) and commit it; ``author`` overrides the git author
+    name (default Test Human)."""
     p = repo / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    p.write_bytes(text.encode("utf-8"))
     git(repo, "add", "--", rel)
-    git(repo, "commit", "-q", "-m", f"add {rel}")
+    extra = ["--author", f"{author} <other@example.invalid>"] if author else []
+    git(repo, "commit", "-q", *extra, "-m", f"add {rel}")
     return p
 
 
-def approval_text(url: str, max_bytes: int = 2_000_000_000, by: str = "Test Human", on: str = "2026-01-02", fenced: bool = True, drop: str | None = None, extra: str = "") -> str:
-    lines = [f"p9-approval: v1", f"url: {url}", f"max-bytes: {max_bytes}", f"approved-by: {by}", f"approved-on: {on}"]
-    lines = [l for l in lines if drop is None or not l.startswith(drop + ":")]
-    body = "\n".join(lines)
+APPROVAL_REL = "docs/agent-runs/approvals/p9-test-dump.md"
+
+
+def approval_lines(url: str, max_bytes: int = 2_000_000_000, by: str = "Test Human", on: str = "2026-01-02", version: str = "v2") -> list[str]:
+    return [f"p9-approval: {version}", f"url: {url}", f"max-bytes: {max_bytes}", f"approved-by: {by}", f"approved-on: {on}"]
+
+
+def approval_text(url: str, max_bytes: int = 2_000_000_000, by: str = "Test Human", on: str = "2026-01-02", fenced: bool = False, drop: str | None = None, extra: str = "", version: str = "v2") -> str:
+    """A P9 approval record. By default the exact whole-file format (five lines, nothing else).
+    ``fenced`` wraps it in a Markdown heading and code fence (the Phase 3 style, now refused);
+    ``drop`` removes one field; ``extra`` appends text after the record."""
+    lines = [l for l in approval_lines(url, max_bytes, by, on, version) if drop is None or not l.startswith(drop + ":")]
+    body = "\n".join(lines) + "\n"
     if fenced:
-        body = "```text\n" + body + "\n```"
-    return f"# P9 approval\n\nRecorded by the human.\n\n{body}\n{extra}"
+        body = "# P9 approval\n\nRecorded by the human.\n\n```text\n" + body + "```\n"
+    return body + extra
+
+
+def commit_bytes(repo: Path, rel: str, data: bytes) -> Path:
+    p = repo / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    git(repo, "add", "--", rel)
+    git(repo, "commit", "-q", "-m", f"add {rel}")
+    return p
 
 
 @contextlib.contextmanager

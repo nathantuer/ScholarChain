@@ -1,0 +1,21 @@
+{
+  "coreNamespace": null,
+  "fieldPath": "alternative-id[0]",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-09-01",
+    "sourceRecordIds": [
+      "10.5555/12345678"
+    ],
+    "sourceType": "CROSSREF",
+    "upstreamSnapshots": []
+  },
+  "rawNamespace": "alternative-id",
+  "rawValue": "CorpusId:999999999001",
+  "reason": "UNSUPPORTED_NAMESPACE",
+  "schemaVersion": 1,
+  "source": "CROSSREF",
+  "sourceRecordId": "10.5555/12345678"
+}

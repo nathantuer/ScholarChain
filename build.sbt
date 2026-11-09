@@ -14,6 +14,13 @@
 //     can change where artifacts come from. Versions are still the ledger's exact pins.
 //   - the JVM running sbt: JAVA_HOME (JDK; Java 17+ required), SBT_OPTS, JAVA_OPTS, and
 //     .jvmopts or .sbtopts files if someone adds them.
+//   - python3 (DatasetChecks, project/DatasetChecks.scala): the first `python3` on PATH runs the
+//     dataset validator and the Python test suite. It must import PyYAML at exactly
+//     Versions.pyyaml (checked at run time; the build installs nothing). The child inherits the
+//     caller's environment plus PYTHONDONTWRITEBYTECODE=1, so PYTHONPATH, PYTHONHOME,
+//     PYTHONNOUSERSITE, PYTHONWARNINGS and the user site directory can change what it imports.
+//     Every child runs with -B -P (Python 3.11+ required and checked), so the working directory
+//     never comes first on sys.path. This is an environment prerequisite outside sbt's control.
 //   - forked test JVMs inherit the caller's whole environment (sbt adds Test / envVars on top; it
 //     cannot remove a variable). Test / envVars below overrides the AWS credential and metadata
 //     variables in every forked test JVM; see awsIsolationEnv.
@@ -30,8 +37,10 @@
 // check       repository definition of done: build policy, format check, compile, all tests
 //             (every module plus the cross-module `tests` project, AWS-requiring tests
 //             excluded), then markTestRun. Each step aborts the sequence on failure.
-//             markTestRun itself re-requires the policy and format checks and runs every test,
-//             so `sbt markTestRun` alone writes a marker only when `check` would pass.
+//             markTestRun itself re-requires the policy and format checks, checks python3 and the
+//             PyYAML pin (datasetPythonEnv), and runs every test plus the Python dataset checks
+//             (datasetManifestValidation, datasetPythonTests; human decision D4), so
+//             `sbt markTestRun` alone writes a marker only when `check` would pass.
 // packageJobs assemble batch job jars (Hadoop and Spark are Provided, so excluded).
 // dockerLocal assemble the services jar and build a local image from docker/services.
 addCommandAlias("fmt", "; scalafmtSbt ; scalafmtAll")
@@ -143,6 +152,9 @@ lazy val sparkTestJavaOptions = Seq(
 lazy val upickle = "com.lihaoyi" %% "upickle" % Versions.upickle
 lazy val typesafeConfig = "com.typesafe" % "config" % Versions.typesafeConfig
 lazy val slf4jApi = "org.slf4j" % "slf4j-api" % Versions.slf4j
+// SLF4J's own simple provider. Test scope only (hadoop): never on a Compile, Runtime, or assembly
+// classpath.
+lazy val slf4jSimple = "org.slf4j" % "slf4j-simple" % Versions.slf4j
 lazy val logbackClassic = "ch.qos.logback" % "logback-classic" % Versions.logback
 // Shaded Hadoop client (Java API), the same artifacts Spark 4 builds against.
 lazy val hadoopClientApi = "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop
@@ -184,6 +196,21 @@ lazy val core = project
     libraryDependencies ++= Seq(upickle, typesafeConfig)
   )
 
+// Local-runner tests (decision P4-7, validated in Phase 4 with a throwaway spike on this exact test
+// classpath): org.apache.hadoop.mapreduce jobs run through Job.waitForCompletion with
+// mapreduce.framework.name=local and fs.defaultFS=file:/// in the forked test JVM on Java 17 with
+// the shaded client jars alone: real shuffle and sort with several reducers, a custom Partitioner,
+// custom counters, map-output compression (DefaultCodec, GzipCodec, and SnappyCodec through
+// snappy-java), and gzip final output. No --add-opens, no minicluster, and no extra dependency are
+// needed. Hadoop logs through SLF4J; without a binding the local runner's task exceptions are
+// invisible (SLF4J NOP), so the Test classpath alone carries slf4j-simple (Phase 4 A1 note (a)).
+// hadoop-client-runtime declares slf4j-api 1.7.36 (runtime scope); slf4j-simple at Versions.slf4j
+// brings slf4j-api 2.0.x, which replaces 1.7.36 on the Test classpath only. SLF4J 2.0 is backward
+// compatible with 1.7 callers, and the cross-module tests project already runs Hadoop on that API.
+// Configure it, if needed, in modules/hadoop/src/test/resources/simplelogger.properties
+// (hadoop-engineer). Tests should set hadoop.tmp.dir, mapreduce.cluster.local.dir and
+// mapreduce.jobtracker.staging.root.dir to a temporary directory; the last otherwise defaults to
+// /tmp/hadoop/mapred/staging.
 lazy val hadoop = project
   .in(file("modules/hadoop"))
   .dependsOn(core)
@@ -193,7 +220,8 @@ lazy val hadoop = project
     name := "scholarchain-hadoop",
     libraryDependencies ++= Seq(
       hadoopClientApi % Provided,
-      hadoopClientRuntime % Provided
+      hadoopClientRuntime % Provided,
+      slf4jSimple % Test
     )
   )
 
@@ -315,6 +343,7 @@ lazy val scholarchain = project
           BuildPolicy.checkSbtVersionLedger(root) ++
           BuildPolicy.checkMetaBuildFiles(root, projectBases) ++
           BuildPolicy.checkImagePin("Versions.javaRuntimeImage", Versions.javaRuntimeImage) ++
+          BuildPolicy.checkExactPin("Versions.pyyaml", Versions.pyyaml) ++
           BuildPolicy.checkScalafmtMirror(root, Versions.scalafmt) ++
           BuildPolicy.checkTestIsolation(testIsolation, awsIsolationEnv, Set("scholarchain"))
       problems.foreach(p => log.error(s"verifyBuildPolicy: $p"))
@@ -323,13 +352,15 @@ lazy val scholarchain = project
       log.info(
         s"verifyBuildPolicy: module graph, ${allDeps.distinct.size} pinned dependencies, " +
           s"${overrides.distinct.size} pinned overrides, plugin and sbt pins, meta-build files, " +
-          "image digest, scalafmt mirror, and forked AWS-isolated tests OK"
+          "image digest, PyYAML pin, scalafmt mirror, and forked AWS-isolated tests OK"
       )
     },
     // markTestRun: load-time hash, policy and format checks, hash before tests (must equal the
     // load-time hash), every Test / test, hash after tests (must equal both), then the marker.
     // Defined only in project/TestMarker.scala; see TestMarker.rootSettings.
     TestMarker.rootSettings,
+    // Python dataset checks required by markTestRun (project/DatasetChecks.scala).
+    DatasetChecks.rootSettings,
     dockerBuildLocal := DockerLocal.build(
       baseDirectory.value.toPath,
       "services",

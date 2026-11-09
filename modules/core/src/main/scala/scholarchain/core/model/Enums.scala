@@ -290,3 +290,57 @@ object VenueType {
   def fromWire(s: String): Option[VenueType] = values.find(_.wire == s)
   given ReadWriter[VenueType] = WireEnum.codec("VenueType", values.toSeq, _.wire)
 }
+
+/**
+ * Kind of a pre-entity-resolution match candidate (Phase 4 proposal; CONTRACTS.md section 5.3). A
+ * candidate names two compared records; it carries no decision, score or threshold, which belong to
+ * entity resolution (Phase 5).
+ */
+enum MatchCandidateKind(val wire: String, val symmetric: Boolean) {
+
+  /** Two author mentions (`am1:`) that may name one researcher. Symmetric: canonical order. */
+  case MentionMention extends MatchCandidateKind("MENTION_MENTION", true)
+
+  /** Two source work records (`sw1:`) that may be one work. Symmetric: canonical order. */
+  case WorkWork extends MatchCandidateKind("WORK_WORK", true)
+
+  /**
+   * An author mention (`am1:`, left) and a DBLP person record (`src1:dblp:homepages/<pid>`, right)
+   * that may name the same person (CONTRACTS.md section 3.6: the only way a PID enters a cluster).
+   * Directed: left is always the mention.
+   */
+  case MentionPersonRecord extends MatchCandidateKind("MENTION_PERSON_RECORD", false)
+}
+
+object MatchCandidateKind {
+  def fromWire(s: String): Option[MatchCandidateKind] = values.find(_.wire == s)
+  given ReadWriter[MatchCandidateKind] =
+    WireEnum.codec("MatchCandidateKind", values.toSeq, _.wire)
+}
+
+/**
+ * Why an external identifier read from a source record is preserved and reported as an
+ * [[UnsupportedIdentifier]] instead of becoming an `ExternalId` (Phase 4 proposal, P4-3;
+ * CONTRACTS.md section 5.6). Neither value is a reject of the carrying record.
+ */
+enum UnsupportedIdentifierReason(val wire: String) {
+
+  /**
+   * The source labels the identifier with a namespace that maps to no core namespace (section 2),
+   * for example OpenAlex `ids.mag`, ORCID `other-id`, a Semantic Scholar `CorpusId:` value, or a
+   * key core does not know. `coreNamespace` is null.
+   */
+  case UnsupportedNamespace extends UnsupportedIdentifierReason("UNSUPPORTED_NAMESPACE")
+
+  /**
+   * The label maps to a core namespace, but the value fails that namespace's section 2 rule (for
+   * example a malformed DOI). `coreNamespace` names the namespace.
+   */
+  case InvalidForNamespace extends UnsupportedIdentifierReason("INVALID_FOR_NAMESPACE")
+}
+
+object UnsupportedIdentifierReason {
+  def fromWire(s: String): Option[UnsupportedIdentifierReason] = values.find(_.wire == s)
+  given ReadWriter[UnsupportedIdentifierReason] =
+    WireEnum.codec("UnsupportedIdentifierReason", values.toSeq, _.wire)
+}

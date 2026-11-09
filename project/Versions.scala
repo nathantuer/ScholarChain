@@ -1,6 +1,7 @@
 // ScholarChain dependency ledger (docs/agents.md section 3.2, P5).
 //
-// Every Scala, library, and container-runtime version literal used by build.sbt lives here.
+// Every Scala, library, and container-runtime version literal used by build.sbt lives here, and so
+// does the PyYAML pin that the Python dataset checks require at run time.
 // sbt itself is pinned in project/build.properties; sbt plugins are pinned in project/plugins.sbt.
 // Those three files together are the single version ledger.
 //
@@ -34,6 +35,8 @@ object Versions {
   // Logging: API at compile scope, implementation at Runtime scope (services only).
   // slf4j-api matches the slf4j version Spark 4.2.1 ships, so the cross-module tests project
   // (which puts Spark and the runtime modules on one classpath) sees no slf4j eviction.
+  // Also the version of slf4j-simple, the Test-only SLF4J provider of the hadoop project
+  // (slf4j-api and slf4j-simple are released in lockstep; one literal keeps them together).
   final val slf4j = "2.0.17"
   final val logback = "1.5.38"
 
@@ -45,6 +48,11 @@ object Versions {
   // scalafmt core. sbt-scalafmt and the scalafmt CLI read the version from .scalafmt.conf, which
   // must carry the same literal; verifyBuildPolicy (part of `sbt check`) fails when they differ.
   final val scalafmt = "3.11.5"
+
+  // PyYAML for the Python dataset checks that `sbt check` runs (datasets/scripts, datasets/tests;
+  // human decision D4). Not a JVM dependency and never installed by the build: DatasetChecks
+  // (project/DatasetChecks.scala) requires the `python3` on PATH to import exactly this version.
+  final val pyyaml = "6.0.2"
 
   // Pinned Java runtime base image for local container builds (docker/**), passed to the
   // Dockerfile as a build argument. Tag and index digest verified against registry-1.docker.io.

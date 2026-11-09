@@ -7,9 +7,9 @@ Policy encoded here (P9; work orders Phase 3 dispatch 02 and repair dispatch 05)
 
 * Every retrieval is bounded. ``RETRIEVAL_CAP_BYTES`` (100 MB, decimal) is the hard cap for
   one retrieval. Anything larger, or of unknown size, needs an explicit full-retrieval flag and
-  a structured approval record (``p9-approval: v1``) that the human has committed under
-  ``docs/agent-runs/`` (``check_approval``). No CLI flag or environment variable can move the
-  approval root. A Python function parameter can, but only while the test support has set
+  an approval file ``docs/agent-runs/approvals/p9-<slug>.md`` whose whole committed content is
+  exactly the format ``p9-approval: v2`` (human decision D2, follow-up F1; ``check_approval``).
+  No CLI flag or environment variable can move the approval root. A Python function parameter can, but only while the test support has set
   ``_TEST_ROOTS_ENABLED`` (``resolve_roots``); otherwise any other root is refused.
 * Scripts write only under ``datasets/``. ``ensure_under_datasets`` resolves symlinks and
   refuses any other destination. A full retrieval also refuses a destination that git does not
@@ -53,7 +53,7 @@ sys.dont_write_bytecode = True
 
 DATASETS_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = DATASETS_ROOT.parent
-APPROVALS_ROOT = REPO_ROOT / "docs" / "agent-runs"
+APPROVALS_ROOT = REPO_ROOT / "docs" / "agent-runs" / "approvals"
 MANIFEST_PATH = DATASETS_ROOT / "dataset-manifest.yaml"
 
 RETRIEVAL_CAP_BYTES = 100 * 1000 * 1000  # P9: 100 MB per retrieval (decimal, the stricter reading)
@@ -279,7 +279,7 @@ def load_yaml(path: Path):
 # Review 02 NEW-L2. The Python parameters ``repo_root`` and ``approvals_root`` of
 # ``check_approval``, ``check_git_ignored``, ``check_size_policy``, ``fetch_sample.run_full`` and
 # ``fetch_sample.main`` exist so the tests can use a throwaway git repository. Outside the tests
-# they must name this repository and its docs/agent-runs/, or the call is refused. Only the test
+# they must name this repository and its docs/agent-runs/approvals/, or the call is refused. Only the test
 # support code (datasets/tests/support.py, ``temp_git_repo``) switches this flag on, by patching
 # the module attribute for the duration of one test. No CLI flag, environment variable or
 # configuration file reads or sets it.
@@ -289,9 +289,9 @@ _TEST_ROOTS_ENABLED = False
 def resolve_roots(repo_root: Path | None = None, approvals_root: Path | None = None) -> tuple[Path, Path]:
     """Return (repository root, approvals root), refusing test-only roots outside the tests."""
     real_repo = REPO_ROOT.resolve()
-    real_approvals = (REPO_ROOT / "docs" / "agent-runs").resolve()
+    real_approvals = (REPO_ROOT / "docs" / "agent-runs" / "approvals").resolve()
     repo = Path(repo_root).resolve() if repo_root is not None else real_repo
-    approvals = Path(approvals_root).resolve() if approvals_root is not None else (repo / "docs" / "agent-runs").resolve()
+    approvals = Path(approvals_root).resolve() if approvals_root is not None else (repo / "docs" / "agent-runs" / "approvals").resolve()
     if not _TEST_ROOTS_ENABLED:
         if repo != real_repo:
             raise DatasetError(
@@ -655,10 +655,26 @@ class UrllibFetcher(Fetcher):
 # Size policy and approvals (P9)
 # --------------------------------------------------------------------------------------------
 
-APPROVAL_FORMAT = "v1"
+APPROVAL_FORMAT = "v2"
 APPROVAL_FIELDS = ("p9-approval", "url", "max-bytes", "approved-by", "approved-on")
-_APPROVAL_LINE_RE = re.compile(r"^(p9-approval|url|max-bytes|approved-by|approved-on): (\S(?:.*\S)?)$")
+APPROVAL_DIR = "docs/agent-runs/approvals"
+APPROVAL_NAME_RE = re.compile(r"^p9-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 _MAX_BYTES_RE = re.compile(r"^[1-9][0-9]{0,15}$")
+_APPROVAL_URL_RE = re.compile(r"^https://[\x21-\x7e]+$")
+_APPROVED_BY_MAX = 100
+APPROVAL_TEMPLATE = (
+    "p9-approval: v2\n"
+    "url: <exact request URL>\n"
+    "max-bytes: <positive integer>\n"
+    "approved-by: <name, equal to the git author name of the commit that adds the file>\n"
+    "approved-on: <YYYY-MM-DD, not in the future>\n"
+)
+# Single use (F1, decided by dataset-engineer in Phase 4; recorded in the manifest's
+# retrieval_policy.approval_record): one approval file authorises exactly one URL with one
+# max-bytes, and a URL may be authorised by at most one approval file at HEAD. The same file may be
+# presented again only for that URL (to resume or re-verify the same bounded retrieval, which
+# If-Match and If-Range pin to one remote version). A ledger of consumed approvals is not
+# implemented: it needs a state location, and where full retrievals go is still undecided (D3).
 
 
 @dataclass(frozen=True)
@@ -670,24 +686,77 @@ class Approval:
     approved_on: str
 
 
-def parse_approval_text(text: str, where: str) -> dict:
-    """Parse the structured P9 approval record (format ``p9-approval: v1``).
+def parse_approval_text(raw: bytes | str, where: str) -> dict:
+    """Parse a P9 approval file as a whole (format ``p9-approval: v2``, human decision D2).
 
-    Every field is one line ``<field>: <value>`` at the start of the line (plain or inside a
-    fenced block), and each field appears exactly once. Lines that do not start with a field name
-    are ignored, so ``NOT p9-approval: v1`` or ``- url: ...`` is not a field.
+    The file must be exactly five lines, in this order and with nothing else (no heading, blank
+    line, fence, comment, trailing space, byte order mark or carriage return), each ending in one
+    line feed::
+
+        p9-approval: v2
+        url: <exact request URL>
+        max-bytes: <positive integer>
+        approved-by: <name>
+        approved-on: <YYYY-MM-DD>
     """
-    found: dict[str, list[str]] = {f: [] for f in APPROVAL_FIELDS}
-    for raw in text.splitlines():
-        m = _APPROVAL_LINE_RE.fullmatch(raw.rstrip("\r"))
-        if m:
-            found[m.group(1)].append(m.group(2))
-    for f in APPROVAL_FIELDS:
-        if not found[f]:
-            raise DatasetError(f"approval record {where} is missing the field '{f}: ...' (format p9-approval: v1)")
-        if len(found[f]) > 1:
-            raise DatasetError(f"approval record {where} has the field '{f}' {len(found[f])} times; it must appear exactly once")
-    return {f: v[0] for f, v in found.items()}
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
+    fmt = f"approval record {where} must be exactly the five lines of format p9-approval: {APPROVAL_FORMAT}, in this order and nothing else:\n{APPROVAL_TEMPLATE}"
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raise DatasetError(f"approval record {where} starts with a byte order mark; {fmt}")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise DatasetError(f"approval record {where} is not UTF-8; {fmt}") from None
+    if "\r" in text:
+        raise DatasetError(f"approval record {where} contains a carriage return; lines end with a line feed only. {fmt}")
+    if not text.endswith("\n") or text.endswith("\n\n"):
+        raise DatasetError(f"approval record {where} must end with exactly one line feed after the last field. {fmt}")
+    lines = text[:-1].split("\n")
+    if len(lines) != len(APPROVAL_FIELDS):
+        raise DatasetError(f"approval record {where} has {len(lines)} lines, not {len(APPROVAL_FIELDS)}: extra content is not allowed. {fmt}")
+    fields: dict = {}
+    for i, (name, line) in enumerate(zip(APPROVAL_FIELDS, lines), start=1):
+        prefix = f"{name}: "
+        if not line.startswith(prefix):
+            raise DatasetError(f"approval record {where} line {i} must start with '{prefix}' (fixed field order: {', '.join(APPROVAL_FIELDS)}). {fmt}")
+        value = line[len(prefix) :]
+        if not value or value != value.strip() or not value.isprintable():
+            raise DatasetError(f"approval record {where} field '{name}' must be a non-empty printable value without surrounding whitespace")
+        fields[name] = value
+    if fields["p9-approval"] != APPROVAL_FORMAT:
+        raise DatasetError(f"approval record {where} has p9-approval {fields['p9-approval']!r}; expected {APPROVAL_FORMAT!r}")
+    if not _APPROVAL_URL_RE.fullmatch(fields["url"]):
+        raise DatasetError(f"approval record {where} has url {fields['url']!r}; expected one https URL of printable ASCII without spaces")
+    try:
+        check_request_url(fields["url"])
+    except DatasetError as exc:
+        raise DatasetError(f"approval record {where}: {exc}") from None
+    if not _MAX_BYTES_RE.fullmatch(fields["max-bytes"]):
+        raise DatasetError(f"approval record {where} has max-bytes {fields['max-bytes']!r}; expected a positive integer")
+    if len(fields["approved-by"]) > _APPROVED_BY_MAX:
+        raise DatasetError(f"approval record {where} has an approved-by value longer than {_APPROVED_BY_MAX} characters")
+    check_date(fields["approved-on"], f"approval record {where} approved-on")
+    if fields["approved-on"] > today_utc():
+        raise DatasetError(f"approval record {where} is dated in the future ({fields['approved-on']})")
+    return fields
+
+
+def committed_bytes(repo: Path, rel: str, what: str) -> bytes:
+    """The exact bytes of ``rel`` at HEAD, only if it is tracked and unmodified against HEAD."""
+    committed_text(repo, rel, what)  # tracked, unmodified, in HEAD
+    shown = git(repo, "show", f"HEAD:{rel}")
+    if shown.returncode != 0:
+        raise DatasetError(f"{what} {rel} is not in HEAD")
+    return shown.stdout
+
+
+def _approval_files_at_head(repo: Path) -> list[str]:
+    res = git(repo, "ls-tree", "-z", "--name-only", "HEAD", "--", APPROVAL_DIR + "/")
+    if res.returncode != 0:
+        raise DatasetError(f"cannot list {APPROVAL_DIR}/ at HEAD")
+    names = [n for n in res.stdout.decode("utf-8", errors="replace").split("\0") if n]
+    return [n for n in names if APPROVAL_NAME_RE.fullmatch(n.rsplit("/", 1)[-1])]
 
 
 def check_approval(
@@ -700,56 +769,86 @@ def check_approval(
 ) -> Approval:
     """Accept a P9 approval only if every check passes; otherwise raise ``DatasetError``.
 
-    1. ``approval`` names a file under ``docs/agent-runs/`` (``approvals_root``) of the
-       repository (``repo_root``). Both roots are Python parameters for tests only; no CLI flag
-       or environment variable moves them, and ``resolve_roots`` refuses any other value unless
-       the test support has switched ``_TEST_ROOTS_ENABLED`` on (review 02 NEW-L2).
-    2. The file is tracked by git (``git ls-files --error-unmatch``) and unmodified against HEAD
-       (``git diff --quiet HEAD --``): only a record the human has committed counts.
-    3. The committed content (``git show HEAD:<path>``) is a structured record with each field
-       exactly once: ``p9-approval: v1``, ``url: <exact URL>``, ``max-bytes: <integer>``,
-       ``approved-by: <name>``, ``approved-on: <YYYY-MM-DD>``.
-    4. ``url`` equals the request URL exactly, and the remote ``size`` (when known) is at most
-       ``max-bytes``. ``approved-on`` is a real date that is not in the future.
+    1. ``approval`` names a file ``p9-<slug>.md`` (lower-case slug) directly inside
+       ``docs/agent-runs/approvals/`` (``approvals_root``) of the repository (``repo_root``); a
+       record quoted in any other file never counts. Both roots are Python parameters for tests
+       only; no CLI flag or environment variable moves them, and ``resolve_roots`` refuses any
+       other value unless the test support has switched ``_TEST_ROOTS_ENABLED`` on (review 02
+       NEW-L2). The path must not be a symbolic link.
+    2. The file is tracked (``git ls-files --error-unmatch``), unmodified against HEAD
+       (``git diff --quiet HEAD --``), and a regular file at HEAD (mode 100644); its committed
+       bytes (``git show HEAD:<path>``) are parsed as a whole by ``parse_approval_text``.
+    3. ``url`` equals the request URL exactly; the remote ``size`` (when known) is at most
+       ``max-bytes``; ``approved-on`` is a real date, not in the future.
+    4. Approver and committer: the file was added in exactly one commit and never changed after,
+       and that commit's git author name equals ``approved-by``.
+    5. Single use: no other approval file at HEAD authorises the same URL.
+    Every git query is hardened (``git``: no replace refs, literal pathspecs, no attributes or
+    excludes file, no system or global configuration).
     """
     if not approval:
         raise DatasetError(
             f"retrieval of {url} needs a recorded human approval (P9): pass --approval "
-            "docs/agent-runs/<phase>/<file>, a committed record with the lines 'p9-approval: v1', "
-            "'url: <exact URL>', 'max-bytes: <integer>', 'approved-by: <name>', 'approved-on: <YYYY-MM-DD>'"
+            f"{APPROVAL_DIR}/p9-<slug>.md, a file the human has committed whose whole content is "
+            f"exactly the five lines of format p9-approval: {APPROVAL_FORMAT}:\n{APPROVAL_TEMPLATE}"
         )
     repo, root = resolve_roots(repo_root, approvals_root)
+    try:
+        root_rel = root.relative_to(repo).as_posix()
+    except ValueError:
+        root_rel = None
+    if root_rel != APPROVAL_DIR:
+        raise DatasetError(f"the approvals directory must be {APPROVAL_DIR} of the repository (not a symbolic link elsewhere); got {root}")
     p = Path(approval)
     if not p.is_absolute():
         p = repo / p
-    p = p.resolve()
+    if p.is_symlink():
+        raise DatasetError(f"approval record must not be a symbolic link: {p}")
+    resolved = p.resolve()
+    if resolved.parent != root or not APPROVAL_NAME_RE.fullmatch(resolved.name):
+        raise DatasetError(
+            f"approval record must be a file p9-<slug>.md directly inside {root} (a record quoted in any "
+            f"other file never counts): {resolved}"
+        )
     try:
-        p.relative_to(root)
+        rel = resolved.relative_to(repo).as_posix()
     except ValueError:
-        raise DatasetError(f"approval record must live under {root}: {p}") from None
-    try:
-        rel = p.relative_to(repo).as_posix()
-    except ValueError:
-        raise DatasetError(f"approval record {p} is not inside the repository {repo}") from None
-    if not p.is_file():
-        raise DatasetError(f"approval record not found: {p}")
-    fields = parse_approval_text(committed_text(repo, rel, "approval record"), rel)
-    if fields["p9-approval"] != APPROVAL_FORMAT:
-        raise DatasetError(f"approval record {rel} has p9-approval {fields['p9-approval']!r}; expected {APPROVAL_FORMAT!r}")
+        raise DatasetError(f"approval record {resolved} is not inside the repository {repo}") from None
+    if not resolved.is_file():
+        raise DatasetError(f"approval record not found: {resolved}")
+    raw = committed_bytes(repo, rel, "approval record")
+    tree = git(repo, "ls-tree", "HEAD", "--", rel).stdout.decode("utf-8", errors="replace")
+    if not tree.startswith("100644 blob "):
+        raise DatasetError(f"approval record {rel} must be a regular, non-executable file at HEAD (got {tree.split(chr(9))[0]!r})")
+    fields = parse_approval_text(raw, rel)
     if fields["url"] != url:
         raise DatasetError(f"approval record {rel} approves {fields['url']!r}, not exactly the request URL {url!r}")
-    if not _MAX_BYTES_RE.fullmatch(fields["max-bytes"]):
-        raise DatasetError(f"approval record {rel} has max-bytes {fields['max-bytes']!r}; expected a positive integer")
+    for other in _approval_files_at_head(repo):
+        if other == rel:
+            continue
+        shown = git(repo, "show", f"HEAD:{other}")
+        try:
+            other_url = parse_approval_text(shown.stdout, other)["url"] if shown.returncode == 0 else None
+        except DatasetError:
+            continue  # a malformed record authorises nothing
+        if other_url == url:
+            raise DatasetError(f"{url} is authorised by more than one approval record ({rel} and {other}); single use requires exactly one")
     max_bytes = int(fields["max-bytes"])
     if size is not None and size > max_bytes:
         raise DatasetError(f"remote size {size} bytes of {url} is above the approved max-bytes {max_bytes} ({rel})")
-    try:
-        check_date(fields["approved-on"], f"approval record {rel} approved-on")
-    except DatasetError as exc:
-        raise DatasetError(str(exc)) from None
-    if fields["approved-on"] > today_utc():
-        raise DatasetError(f"approval record {rel} is dated in the future ({fields['approved-on']})")
-    return Approval(p, fields["url"], max_bytes, fields["approved-by"], fields["approved-on"])
+    log = git(repo, "log", "--format=%H%x00%an", "HEAD", "--", rel)
+    commits = [line.split("\0", 1) for line in log.stdout.decode("utf-8", errors="replace").splitlines() if line]
+    if log.returncode != 0 or not commits:
+        raise DatasetError(f"cannot read the commit history of approval record {rel}")
+    if len(commits) != 1:
+        raise DatasetError(f"approval record {rel} was changed after it was added ({len(commits)} commits touch it); an approval is immutable: commit a new p9-<slug>.md instead")
+    author = commits[0][1] if len(commits[0]) == 2 else ""
+    if author != fields["approved-by"]:
+        raise DatasetError(
+            f"approval record {rel} names approved-by {fields['approved-by']!r}, but the commit that added it "
+            f"has git author {author!r}; the approver must commit the approval"
+        )
+    return Approval(resolved, fields["url"], max_bytes, fields["approved-by"], fields["approved-on"])
 
 
 def check_size_policy(

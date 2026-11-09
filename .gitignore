@@ -48,6 +48,12 @@
 /project/metals.sbt
 /project/project/metals.sbt
 
+# Python bytecode (review 06 O1, F3): never source. `sbt check` runs Python with -B and
+# PYTHONDONTWRITEBYTECODE=1; this rule covers Python run any other way. Ignored everywhere,
+# including datasets/; nothing else under datasets/ is ignored.
+__pycache__/
+*.pyc
+
 # Editor files (never source).
 *.iml
 *.swp

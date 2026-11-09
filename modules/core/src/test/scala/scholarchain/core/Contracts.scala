@@ -17,7 +17,8 @@ object Contracts {
 
   val Dir = "/contracts/v1/"
 
-  val all: Vector[Contract[?]] = Vector(
+  /** The accepted Phase 3 v1 record types (21 files; unchanged in Phase 4). */
+  val accepted: Vector[Contract[?]] = Vector(
     Contract("provenance.json", Samples.dblpProvenance),
     Contract("author-mention.json", Samples.linkedAuthorMention2),
     Contract("work-record.json", Samples.workRecord),
@@ -40,6 +41,20 @@ object Contracts {
     Contract("answer-response.json", Samples.answerResponse),
     Contract("run-manifest.json", Samples.runManifest)
   )
+
+  /**
+   * Phase 4 pre-entity-resolution record types (CONTRACTS.md sections 5.3 and 5.6; additive, schema
+   * version 1, proposed, awaiting human sign-off).
+   */
+  val phase4: Vector[Contract[?]] = Vector(
+    Contract("mention-team.json", Phase4Samples.mentionTeam),
+    Contract("mention-authorship.json", Phase4Samples.mentionAuthorship),
+    Contract("mention-pair-candidate.json", Phase4Samples.mentionPair),
+    Contract("match-candidate.json", Phase4Samples.matchCandidate),
+    Contract("unsupported-identifier.json", Phase4Samples.unsupportedIdentifier)
+  )
+
+  val all: Vector[Contract[?]] = accepted ++ phase4
 
   /** Reads a test resource as UTF-8 text, exactly as stored. */
   def resource(path: String): String = {

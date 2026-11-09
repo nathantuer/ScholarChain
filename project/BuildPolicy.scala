@@ -13,6 +13,7 @@ import sbt._
  *   - project/plugins.sbt contains only `addSbtPlugin(...)` entries with exact versions, and
  *     project/build.properties pins `sbt.version` to an exact version.
  *   - The Java runtime image in the ledger is pinned by tag and sha256 digest.
+ *   - Ledger pins that are not JVM dependencies (Versions.pyyaml) are exact versions.
  *   - The scalafmt version in .scalafmt.conf equals Versions.scalafmt (ledger mirror).
  *   - Every project with tests forks its test JVM and sets the AWS isolation environment.
  *   - The only *.sbt files sbt can load are ./build.sbt and project/plugins.sbt, and
@@ -140,6 +141,10 @@ object BuildPolicy {
       pin ++ other
     }
   }
+
+  /** A ledger value that is not a JVM dependency (for example Versions.pyyaml) is still exact. */
+  def checkExactPin(label: String, version: String): Seq[String] =
+    if (isExact(version)) Nil else Seq(s"$label '$version' is not an exact version")
 
   private val pinnedImage = """^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$""".r
 

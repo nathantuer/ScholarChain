@@ -131,6 +131,17 @@
     "provenance",
     "schemaVersion"
   ],
+  "match-candidate.json": [
+    "blockKeys",
+    "candidateId",
+    "candidateKind",
+    "featureSetVersion",
+    "features",
+    "leftId",
+    "provenance",
+    "rightId",
+    "schemaVersion"
+  ],
   "match-decision.json": [
     "confidence",
     "decidedAt",
@@ -146,6 +157,44 @@
     "schemaVersion",
     "sourceId",
     "targetId"
+  ],
+  "mention-authorship.json": [
+    "authorCount",
+    "mentionId",
+    "position",
+    "provenance",
+    "schemaVersion",
+    "source",
+    "sourceRecordId",
+    "sourceWorkId",
+    "workId",
+    "year"
+  ],
+  "mention-pair-candidate.json": [
+    "mentionA",
+    "mentionB",
+    "pairId",
+    "positionA",
+    "positionB",
+    "provenance",
+    "schemaVersion",
+    "source",
+    "sourceRecordId",
+    "sourceWorkId",
+    "teamSize",
+    "workId",
+    "year"
+  ],
+  "mention-team.json": [
+    "authorCount",
+    "mentionIds",
+    "provenance",
+    "schemaVersion",
+    "source",
+    "sourceRecordId",
+    "sourceWorkId",
+    "workId",
+    "year"
   ],
   "provenance.json": [
     "policyVersion",
@@ -213,6 +262,17 @@
     "provenance",
     "schemaVersion",
     "topicId"
+  ],
+  "unsupported-identifier.json": [
+    "coreNamespace",
+    "fieldPath",
+    "provenance",
+    "rawNamespace",
+    "rawValue",
+    "reason",
+    "schemaVersion",
+    "source",
+    "sourceRecordId"
   ],
   "venue.json": [
     "externalIds",

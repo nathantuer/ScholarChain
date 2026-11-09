@@ -38,6 +38,12 @@ cannot be read, for example when PyYAML is missing):
     them, docs/agent-runs/phase-NN/<file>.md#row-<id>); every reference names an existing table
     row of that file, resolved against the repository root, whose status cell starts with **H
     (human-inspected). A row labelled A only or unsupported is rejected
+  * fixture sets (Phase 4, P4-4): fixture_sets names only known sets, each with its generator,
+    schema note, synthetic: true and a "not real" statement; a sample with fixture_set lives under
+    samples/<source>/<set>/, is synthetic or malformed, and its sidecar records the set, the
+    generator, the seed, a SYNTHETIC notice and expected counts equal to the manifest's
+  * candidates may carry verified facts (for example identifier formats of an unselected
+    source); their evidence is checked like a dataset's, under evidence/<candidate source_key>/
 
 Usage: validate_manifest.py [--manifest PATH] [--datasets-root PATH] [--quiet]
 """
@@ -97,6 +103,8 @@ _S3_RE = re.compile(r"s3://([^\s/'\"]*)")
 _HI_REF_RE = re.compile(r"^(docs/agent-runs/phase-[0-9]{2}/[A-Za-z0-9._-]+\.md)#row-([A-Za-z0-9]+)$")
 HUMAN_INSPECTED_KEYS = frozenset({"inspected_on", "reference"})  # not "on": YAML 1.1 reads a bare on as true
 HUMAN_INSPECTED_STATUS_PREFIX = "**H"
+# Fixture sets (Phase 4, P4-4): name -> generator script, relative to datasets/.
+FIXTURE_SETS = {"phase4": "scripts/make_phase4_fixtures.py"}
 
 
 class Report:
@@ -233,9 +241,9 @@ def check_evidence_record(rel: str, key: str, fact: dict, where: str, root: Path
         rep.err(w, str(exc))
 
 
-def check_verified_evidence(key: str, entry: dict, root: Path, rep: Report) -> None:
+def check_verified_evidence(key: str, entry: dict, root: Path, rep: Report, where_prefix: Optional[str] = None) -> None:
     """Every fact with status verified, at any depth of the entry, references evidence (M7)."""
-    for where, d in _walk_dicts(entry, f"datasets.{key}"):
+    for where, d in _walk_dicts(entry, where_prefix or f"datasets.{key}"):
         if d.get("status") != "verified":
             continue
         refs = d.get("evidence")
@@ -337,7 +345,7 @@ def check_retrieval_commands(key: str, retr: dict, rep: Report) -> None:
             rep.err(f"{where}.{k}", "a fetch_sample.py sample command must name --out (L4)")
 
 
-def check_dataset(key: str, entry: Any, root: Path, rep: Report) -> None:
+def check_dataset(key: str, entry: Any, root: Path, rep: Report, fixture_sets: Optional[dict] = None) -> None:
     where = f"datasets.{key}"
     if key not in dslib.SOURCE_KEYS:
         rep.err(where, f"unknown source key {key!r}; allowed (shared contract S1): {', '.join(dslib.SOURCE_KEYS)}")
@@ -432,7 +440,7 @@ def check_dataset(key: str, entry: Any, root: Path, rep: Report) -> None:
         rep.err(f"{where}.license", f"value must be the one wording used by fetch_sample.py: {fetch_sample.LICENSES[key]['name']!r} (N3)")
 
     if "samples" in entry:
-        check_samples(key, entry.get("samples"), root, rep, labels, lic_value)
+        check_samples(key, entry.get("samples"), root, rep, labels, lic_value, fixture_sets)
 
 
 def _load_sidecar(path: Path, where: str, rep: Report) -> Optional[dict]:
@@ -447,7 +455,79 @@ def _load_sidecar(path: Path, where: str, rep: Report) -> Optional[dict]:
     return meta
 
 
-def check_samples(key: str, samples: Any, root: Path, rep: Report, labels: set[str] = frozenset(), license_value: Any = None) -> None:
+def check_fixture_sets(manifest: dict, root: Path, rep: Report) -> dict:
+    """Top-level fixture_sets: name -> {generator, schema_note, synthetic: true, statement}."""
+    sets = manifest.get("fixture_sets", {})
+    if not isinstance(sets, dict):
+        rep.err("fixture_sets", "must be a mapping of fixture-set names")
+        return {}
+    for name, fs in sets.items():
+        w = f"fixture_sets.{name}"
+        if name not in FIXTURE_SETS:
+            rep.err(w, f"unknown fixture set {name!r}; known: {', '.join(FIXTURE_SETS)}")
+            continue
+        if not isinstance(fs, dict):
+            rep.err(w, "must be a mapping")
+            continue
+        if fs.get("synthetic") is not True:
+            rep.err(w, "a fixture set must state synthetic: true (P4-4)")
+        for f in ("generator", "schema_note"):
+            v = fs.get(f)
+            if not isinstance(v, str) or not (root / v).is_file():
+                rep.err(w, f"{f} not found: {v!r}")
+        if fs.get("generator") != FIXTURE_SETS[name]:
+            rep.err(w, f"generator must be {FIXTURE_SETS[name]!r}")
+        if not isinstance(fs.get("statement"), str) or "not real" not in fs["statement"]:
+            rep.err(w, "statement must say that the fixtures are not real data")
+    return sets
+
+
+def check_fixture_set_samples(key: str, samples: list, root: Path, rep: Report, fixture_sets: dict) -> None:
+    """Phase 4 fixtures (fixture_set: phase4): declared set, sidecar labels and expected counts."""
+    shared: dict = {}
+    for i, s in enumerate(samples):
+        if not isinstance(s, dict) or "fixture_set" not in s:
+            continue
+        w = f"datasets.{key}.samples[{i}]"
+        name = s["fixture_set"]
+        if name not in fixture_sets:
+            rep.err(w, f"fixture_set {name!r} is not declared under fixture_sets")
+            continue
+        if s.get("kind") not in ("synthetic", "malformed"):
+            rep.err(w, "a fixture-set sample must be synthetic or malformed, never real")
+            continue
+        if not str(s.get("path", "")).startswith(f"samples/{key}/{name}/"):
+            rep.err(w, f"a {name} fixture must live under samples/{key}/{name}/")
+        prov = s.get("provenance")
+        if not isinstance(prov, str) or not (root / prov).is_file():
+            continue  # reported by check_samples
+        try:
+            meta = json.loads((root / prov).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # reported by check_samples
+        if not isinstance(meta, dict):
+            continue
+        if meta.get("fixture_set") != name or meta.get("generator") != "datasets/" + FIXTURE_SETS[name] or not isinstance(meta.get("seed"), int):
+            rep.err(w, f"sidecar must record fixture_set {name!r}, the generator datasets/{FIXTURE_SETS[name]} and an integer seed")
+        if not str(meta.get("notice", "")).startswith("SYNTHETIC"):
+            rep.err(w, "sidecar notice must say SYNTHETIC")
+        if s.get("kind") == "malformed":
+            if meta.get("expected_problem_count") != s.get("expected_problem_count"):
+                rep.err(w, "sidecar expected_problem_count differs from the manifest")
+        else:
+            exp = meta.get("expected")
+            if not isinstance(exp, dict) or not isinstance(exp.get("record_count"), int):
+                rep.err(w, "sidecar must hold expected.record_count")
+                continue
+            entry = shared.setdefault(prov, [exp["record_count"], 0, w])
+            entry[1] += s.get("record_count") if isinstance(s.get("record_count"), int) else 0
+    for prov, (expected, listed, w) in shared.items():
+        if expected != listed:
+            rep.err(w, f"sidecar {prov} expects {expected} records, the manifest entries that use it list {listed}")
+
+
+def check_samples(key: str, samples: Any, root: Path, rep: Report, labels: set[str] = frozenset(), license_value: Any = None, fixture_sets: Optional[dict] = None) -> None:
+    fixture_sets = fixture_sets or {}
     where = f"datasets.{key}.samples"
     if not isinstance(samples, list) or not samples:
         rep.err(where, "must be a non-empty list")
@@ -570,6 +650,8 @@ def check_samples(key: str, samples: Any, root: Path, rep: Report, labels: set[s
                 if sorted(str(x) for x in (meta.get("record_ids") or [])) != ids:
                     rep.err(w, "sidecar record_ids differ from the sample's records")
 
+    check_fixture_set_samples(key, samples, root, rep, fixture_sets)
+
     if "real" not in kinds_seen and "synthetic" not in kinds_seen:
         rep.err(where, "needs at least one valid (real or synthetic) sample")
     if "malformed" not in kinds_seen:
@@ -587,7 +669,7 @@ def check_samples(key: str, samples: Any, root: Path, rep: Report, labels: set[s
         rep.note(f"samples/{key}/: {len(listed)} listed files, {total} bytes")
 
 
-def check_candidate(i: int, c: Any, rep: Report) -> None:
+def check_candidate(i: int, c: Any, rep: Report, root: Optional[Path] = None) -> None:
     where = f"candidates[{i}]"
     if not isinstance(c, dict):
         rep.err(where, "must be a mapping")
@@ -603,6 +685,15 @@ def check_candidate(i: int, c: Any, rep: Report) -> None:
     if sk in dslib.SELECTED_SOURCE_KEYS:
         rep.err(f"{where}.source_key", f"{sk!r} is a selected source")
     _nonempty_str(c, "reason", where, rep)
+    for w, d in _walk_dicts(c, where):
+        if w != where and d.get("status") in dslib.FACT_STATUSES:
+            check_fact(d, w, rep)
+    if root is not None:
+        if sk is None:
+            if any(d.get("status") == "verified" for _, d in _walk_dicts(c, where)):
+                rep.err(where, "a verified fact on a candidate needs an S1 source_key for its evidence directory")
+        else:
+            check_verified_evidence(sk, c, root, rep, where)
 
 
 def worksheet_row_statuses(path: Path) -> dict[str, str]:
@@ -694,12 +785,13 @@ def validate(manifest: Any, root: Path, repo_root: Optional[Path] = None) -> Rep
             if not m.group(1).startswith("{raw_bucket}"):
                 rep.err(path, f"literal S3 bucket {m.group(0)!r}; use the {{raw_bucket}} placeholder or an https URL")
 
+    fixture_sets = check_fixture_sets(manifest, root, rep)
     datasets = manifest.get("datasets")
     if not isinstance(datasets, dict) or not datasets:
         rep.err("datasets", "must be a non-empty mapping")
     else:
         for key, entry in datasets.items():
-            check_dataset(str(key), entry, root, rep)
+            check_dataset(str(key), entry, root, rep, fixture_sets)
         missing = [k for k in dslib.SELECTED_SOURCE_KEYS if k not in datasets]
         if missing:
             rep.err("datasets", f"selected sources missing: {', '.join(missing)}")
@@ -711,7 +803,7 @@ def validate(manifest: Any, root: Path, repo_root: Optional[Path] = None) -> Rep
         rep.err("candidates", "must be a list")
     else:
         for i, c in enumerate(cands):
-            check_candidate(i, c, rep)
+            check_candidate(i, c, rep, root)
     policy = manifest.get("retrieval_policy")
     staging = policy.get("full_retrieval_staging") if isinstance(policy, dict) else None
     if not isinstance(staging, dict) or staging.get("status") not in ("open_human_decision", "decided") or not staging.get("rule"):

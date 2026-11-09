@@ -1,0 +1,30 @@
+{
+  "mentionA": "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23",
+  "mentionB": "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+  "pairId": "mp1:73e17f1ef338b3c77cf6a41b013067463bda7725f8328c9b16ea251c504e2eb9",
+  "positionA": 1,
+  "positionB": 2,
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "source": "DBLP",
+  "sourceRecordId": "conf/example/CarberryS24",
+  "sourceWorkId": "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241",
+  "teamSize": 2,
+  "workId": "w1:doi:10.5555/12345678",
+  "year": 2024
+}

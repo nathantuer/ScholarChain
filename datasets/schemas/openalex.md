@@ -57,3 +57,4 @@ Core's functions are in `modules/core/src/main/scala/scholarchain/core/ids/Names
 
 - `samples/openalex/openalex-works.real.jsonl` (real, CC0): five works, one per line, sorted by DOI. They share their DOIs with the DBLP and Crossref samples.
 - `samples/openalex/malformed/openalex-works.synthetic.malformed.jsonl`: five invalid records.
+- `samples/openalex/phase4/` (synthetic, Phase 4): seven works (shared and conflicting DOIs, institutions, topics, synthetic `abstract_inverted_index`, unsupported IDs) and a malformed fixture with six cases; see `phase4-fixtures.md`.

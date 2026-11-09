@@ -34,11 +34,11 @@ import sbt.{Compile, Def, ScopeFilter, Test, inAnyProject, settingKey, taskKey}
  * and test (review findings M2 and R2-L1).
  *
  * Writing is reachable only through the `markTestRun` task defined by [[rootSettings]]: the writer
- * methods are private, and that task itself requires the build policy, the format checks, and every
- * `Test / test` task in the build. Residual: sbt `eval`, `consoleProject`, or any build code can
- * still write the file directly with java.nio; that is the "build tasks" residual risk in
- * docs/agents.md section 8 and is controlled by review of build code. It never writes the marker
- * when hashing or git fails.
+ * methods are private, and that task itself requires the build policy, the format checks, every
+ * `Test / test` task in the build, and the Python dataset checks (project/DatasetChecks.scala).
+ * Residual: sbt `eval`, `consoleProject`, or any build code can still write the file directly with
+ * java.nio; that is the "build tasks" residual risk in docs/agents.md section 8 and is controlled
+ * by review of build code. It never writes the marker when hashing or git fails.
  */
 object TestMarker {
 
@@ -49,7 +49,6 @@ object TestMarker {
   private val excluded: Seq[String] = Seq(
     ".git/*",
     ".claude/*",
-    "docs/*",
     "target/*",
     "*/target/*",
     ".bsp/*",
@@ -59,13 +58,28 @@ object TestMarker {
     ".metals/*",
     "*/.metals/*",
     ".idea/*",
-    "*/.idea/*",
+    "*/.idea/*"
+  )
+
+  // is_relevant, second case arm group: Markdown and documentation that tests read (return 0),
+  // docs/agents.md section 8.1 rule 2 (review finding m5).
+  private val testReadDocs: Seq[String] = Seq(
+    "modules/core/CONTRACTS.md",
+    "docs/agent-runs/phase-03/h1-spot-check-worksheet.md",
+    "datasets/schemas/*.md",
+    "datasets/samples/*",
+    "datasets/evidence/*"
+  )
+
+  // is_relevant, third case arm group: the rest of docs/ and all other Markdown (return 1).
+  private val excludedDocs: Seq[String] = Seq(
+    "docs/*",
     "*.md",
     "*.MD",
     "*.markdown"
   )
 
-  // is_relevant, second case arm group: relevant (return 0). Anything else is not relevant.
+  // is_relevant, fourth case arm group: relevant (return 0). Anything else is not relevant.
   private val included: Seq[String] = Seq(
     "build.sbt",
     "*.sbt",
@@ -115,6 +129,8 @@ object TestMarker {
    */
   def isRelevant(p: String): Boolean =
     if (excluded.exists(globMatches(_, p))) false
+    else if (testReadDocs.exists(globMatches(_, p))) true
+    else if (excludedDocs.exists(globMatches(_, p))) false
     else included.exists(globMatches(_, p))
 
   private[this] def hex(bytes: Array[Byte]): String = {
@@ -242,7 +258,8 @@ object TestMarker {
     "Internal: section 8.1 inputs hash computed when sbt loaded this build (R2-L1)."
   )
   val markTestRun = taskKey[Unit](
-    "Requires policy and format checks, hashes inputs, runs every test task and, only if all " +
+    "Requires policy and format checks, hashes inputs, runs every test task and the Python " +
+      "dataset checks and, only if all " +
       "pass and the inputs equal those sbt loaded, writes .claude/.last-test-run (v1)."
   )
 
@@ -297,9 +314,11 @@ object TestMarker {
   /**
    * The only definition of `markTestRun`, for the aggregating root project. In one invocation and
    * in this order: 0. at build load, `markTestRunLoadInputs` hashes the inputs (R2-L1);
-   *   1. verifyBuildPolicy, scalafmtSbtCheck and scalafmtCheckAll (all projects) must pass (L1);
+   *   1. verifyBuildPolicy, scalafmtSbtCheck and scalafmtCheckAll (all projects) must pass (L1),
+   *      and so must datasetPythonEnv (python3 with the pinned PyYAML; D4, F3);
    *   2. the inputs are hashed again before anything is compiled or tested and must equal step 0;
-   *   3. every Test / test task in the build runs (compiling as needed) and must pass;
+   *   3. every Test / test task in the build runs (compiling as needed) and must pass, and so must
+   *      the Python dataset checks datasetManifestValidation and datasetPythonTests (D4, F3);
    *   4. the inputs are hashed again; the marker is written only if steps 0, 2 and 4 are equal.
    * A failure at any step leaves the marker untouched. The outer task's dependencies (step 1)
    * finish before its body (step 2); the inner task (steps 3-4) exists only after that body ran.
@@ -310,7 +329,8 @@ object TestMarker {
       val _ = (
         BuildPolicy.verifyBuildPolicy.value,
         (Compile / scalafmtSbtCheck).all(ScopeFilter(inAnyProject)).value,
-        scalafmtCheckAll.all(ScopeFilter(inAnyProject)).value
+        scalafmtCheckAll.all(ScopeFilter(inAnyProject)).value,
+        DatasetChecks.datasetPythonEnv.value
       )
       val root = baseDirectory.value.toPath
       val loaded = markTestRunLoadInputs.value
@@ -324,7 +344,11 @@ object TestMarker {
       )
       requireLoaded(loaded, "before tests", before)
       Def.task {
-        val _ = (Test / test).all(ScopeFilter(inAnyProject)).value
+        val _ = (
+          (Test / test).all(ScopeFilter(inAnyProject)).value,
+          DatasetChecks.datasetManifestValidation.value,
+          DatasetChecks.datasetPythonTests.value
+        )
         writeIfUnchanged(root, loaded, before, streams.value.log)
         ()
       }
