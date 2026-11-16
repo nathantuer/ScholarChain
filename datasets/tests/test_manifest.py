@@ -689,5 +689,53 @@ class ManifestLoadingTest(unittest.TestCase):
         self.assertIn("not valid YAML", err)
 
 
+class SidecarRecordIdsEndToEndTest(unittest.TestCase):
+    """Work order DS5, review R16 S6-NIT-3: the validator run on a copied tree reports a real
+    sample's sidecar ``record_ids`` that differ from the sample, or that are not a list of strings.
+    The sidecar is rewritten and its ``provenance_sha256`` updated, so only this check can fail."""
+
+    SAMPLE = "samples/crossref/crossref-works.real.jsonl"
+
+    def validate_with_record_ids(self, change):
+        with support.copied_datasets_tree() as root:
+            path = root / "dataset-manifest.yaml"
+            m = support.load_manifest(path)
+            entry = next(s for s in m["datasets"]["crossref"]["samples"] if s["path"] == self.SAMPLE)
+            side_path = root / entry["provenance"]
+            side = json.loads(side_path.read_text(encoding="utf-8"))
+            side["record_ids"] = change(list(side["record_ids"]))
+            side_path.write_text(json.dumps(side, indent=2) + "\n", encoding="utf-8")
+            entry["provenance_sha256"] = dslib.sha256_file(side_path)
+            support.dump_yaml(m, path)
+            return run_validator("--manifest", str(path), "--datasets-root", str(root))
+
+    def test_unchanged_ids_rewritten_still_pass(self):
+        code, out, err = self.validate_with_record_ids(lambda ids: ids)
+        self.assertEqual(code, 0, err)
+
+    def test_case_variant_of_the_same_ids_passes(self):
+        code, out, err = self.validate_with_record_ids(lambda ids: [i.upper() for i in ids])
+        self.assertEqual(code, 0, err)
+
+    def test_mismatched_ids_are_reported(self):
+        for change in (
+            lambda ids: ids[:-1] + ["10.5555/scholarchain-not-in-the-sample"],
+            lambda ids: ids[:-1],
+            lambda ids: ids + ids[:1],
+            lambda ids: [],
+        ):
+            code, out, err = self.validate_with_record_ids(change)
+            self.assertEqual(code, 1, out)
+            self.assertIn("sidecar record_ids differ from the sample's records", err)
+            self.assertNotIn("provenance_sha256 mismatch", err)
+
+    def test_non_string_ids_are_reported(self):
+        for change in (lambda ids: ids[:-1] + [10.5555], lambda ids: ids[:-1] + [None], lambda ids: {"ids": ids}, lambda ids: None, lambda ids: ",".join(ids)):
+            code, out, err = self.validate_with_record_ids(change)
+            self.assertEqual(code, 1, out)
+            self.assertIn("sidecar record_ids must be a list of strings", err)
+            self.assertNotIn("sidecar record_ids differ", err)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,27 +36,27 @@
     {
       "bytes": 3800,
       "path": "orcid/phase4/synthetic/018/0000-0000-0001-1018-summary.synthetic.xml",
-      "sha256": "aaae031beab6c054805cba68e1e9965f1f46ef30bc9d2e64204152b6f556c254"
+      "sha256": "5d3fadef2cdd2277e1fedf592c55ef3c8224ae2d846a75145c749bb4948beee9"
     },
     {
       "bytes": 3661,
       "path": "orcid/phase4/synthetic/026/0000-0000-0001-1026-summary.synthetic.xml",
-      "sha256": "0cc0e9694e7061a4becd268d47a6f018698ebb2338c553598ea8b85194918912"
+      "sha256": "02349539d3f4a1e261d14197bc4a099210026a7cecce7ade127ecb8354496976"
     },
     {
       "bytes": 2269,
       "path": "orcid/phase4/synthetic/034/0000-0000-0001-1034-summary.synthetic.xml",
-      "sha256": "cbc130e6c12affc6b981fa1bd2df4301545e9fae20351ab9be7c95e77ec73db4"
+      "sha256": "38a9ad701559ffb06ceec388332da23f16bbe9a4e0f07f1d84c9a126bbd23a48"
     },
     {
       "bytes": 4037,
       "path": "orcid/phase4/synthetic/042/0000-0000-0001-1042-summary.synthetic.xml",
-      "sha256": "02f0ee7a6daaacfcbc5e891706394796f7d8e856950797fb2b01fd4054a36b3c"
+      "sha256": "6ab8064bb48e3cf180c41433feec273524af18c2903c838ced9a295c05319866"
     }
   ],
   "fixture_set": "phase4",
   "generator": "datasets/scripts/make_phase4_fixtures.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "synthetic",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

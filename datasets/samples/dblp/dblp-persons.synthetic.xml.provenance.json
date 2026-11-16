@@ -3,11 +3,11 @@
     {
       "bytes": 1263,
       "path": "dblp/dblp-persons.synthetic.xml",
-      "sha256": "89e594893c52b39abb1583f6a6963822fd04e78fea75e0b2742ad1bc58c8b9bf"
+      "sha256": "b8c67b7e44780dc1e8765a3ca82e9afa5b25f72720cd62f394157d197dbacd28"
     }
   ],
   "generator": "datasets/scripts/make_synthetic_samples.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "synthetic",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

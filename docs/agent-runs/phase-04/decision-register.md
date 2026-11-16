@@ -95,6 +95,113 @@ The human granted **final ratification** of the corrected G1 amendments as appli
 - Takes full effect after the human restarts Claude Code. Nothing is committed.
 - Constraints: no implementation-code change while recording; preserve all uncommitted work; no commit, push, or AWS operation; no further implementation agents in this session.
 
+### P4-l sign-off (2026-11-08, after C0)
+
+The human **approved P4-l**, the additive `SourceWorkAttributes` contract (CONTRACTS.md §5.7), with the design as implemented in C0:
+- `ee` links preserved in source order, duplicates included;
+- the venue is the `journal` text when present, otherwise `booktitle`;
+- `sourceModified`, when present, must be `YYYY-MM-DD`;
+- the key is the existing `sw1:` source work ID (no new formula);
+- no venue IDs and no DBLP person-record handling (X2 stays deferred).
+
+**Recording in CONTRACTS.md is pending.** The orchestrator cannot write `modules/core/**`, which domain-engineer owns. The human also ordered no editing agent until the C0/A4/A5/B review is done and reviewed. So a text-only domain-engineer task marks §10.2 P4-l (and §5.3, §5.7, §6.1, §6.2, §7.1, §9 and §11) as "approved 2026-11-08" after that review, subject to the human's go-ahead.
+
 ### Standing constraints from this message
 
 No commit or push; no AWS; no large downloads. No change to the approved stable-ID formulas or layout beyond these decisions, and no change to accepted v1 semantics. No discarding of uncommitted work and no overlapping editing agents. Work orders short and time-boxed. Guard blocks reported, never rephrased. Stop and explain if an approved amendment cannot be applied safely.
+
+## R2 follow-up decisions (2026-11-08, after review R2)
+
+The human accepted the R2 result (APPROVE for package B) and decided:
+
+1. **R2-MINOR-1 approved:** CONTRACTS §5.6 to state that job 1 also produces `UnsupportedIdentifier` (invalid DBLP `@orcid`). Text only; domain-engineer (work order D1).
+2. **R2-MINOR-2:** establish first whether `reject-v1` was accepted or externally consumed. If so, keep v1 and propose `reject-v2`; if never released or relied upon, document the evidence and keep `reject-v1`. No version change until established. Findings: `reject-v1-compatibility-findings.md` (never released; recommend keeping `reject-v1`), presented for approval.
+3. **G2-5(a) retention approved:** human-controlled. No automatic deletion of `rejects/`, `reports/` or `_work/`; cleanup needs explicit human authorization.
+4. **`dblp-snapshot-conflict-v1` approved** (reject every conflicting copy across snapshots), provided each conflict is recorded with provenance and unrelated records are not silently discarded.
+5. **`field-diagnostic-v1` and its codes accepted provisionally.** Document codes, fields, provenance and tests; flag any new contract or schema for separate approval.
+6. **Short, bounded follow-up for R2-NIT-1 to NIT-6 approved**, correctness and regression tests first.
+
+Routing: domain-engineer for contract text, hadoop-engineer for Hadoop corrections; one editing agent at a time, narrow work orders, explicit time limits. Work orders D1 and B3 and the reject-v1 findings go to the human before dispatch. No commit, push, AWS, large download or destructive operation.
+
+Approved later the same night: the `reject-v1` findings (keep `reject-v1`; incompatible changes after Phase 4 acceptance need `reject-v2` or later), D1 then B3; B3 scanner tests must not be able to leave a runaway thread or process; diagnostics stay provisional.
+
+## C3 overrun decision: Option A (2026-11-11)
+
+The human approved finishing C3 from the existing partial state: "Do not revert or discard the partial C3 work." Preserve all uncommitted changes. hadoop-engineer completes the remaining R4 corrections (missing tests, identifier diagnostics, counters, abstract-stripping verification). Then the orchestrator runs `sbt -batch check`, a read-only review follows, and remaining MAJOR findings are addressed. Continue Phase 4 under the existing approved contracts. Stop for new contract decisions or destructive operations. No commit, push, AWS or large downloads.
+
+## B3 retention decision: Option A (2026-11-09, 03:29 CST)
+
+- The pipeline may move completed output files from `_work/` into `curated/`, `rejects/` and `reports/` as normal output promotion.
+- Hadoop may clean up its own internal `_temporary/` scratch files.
+- No automatic deletion of completed outputs, retained evidence, rejects, reports or other remaining `_work/` contents.
+- Document these distinctions accurately in `HADOOP.md` and test the resulting output layout.
+
+### Overnight authorization (same message)
+
+About 3 h of work, absolute 4 h wall-clock limit from 03:29 CST (**hard stop 07:29 CST**): (1) rerun B3, 75 min hard; (2) verify and `sbt -batch check`; (3) if it passes, a read-only review, max 35 min; (4) if no BLOCKER or MAJOR, draft Package C (jobs 2 and 3) work orders, **not dispatched**. Stop on any new human decision, contract change, BLOCKER, MAJOR or destructive need. No overlapping editors, no commit, push, AWS, real-dataset or large downloads, destructive commands, guard bypasses, unbounded background tasks or whole-disk searches. End with a ledger update and one overnight report.
+
+## D1 decisions: remaining Phase 4 contract-dependent work (2026-11-12)
+
+The human approved decision package D1 (`decision-package-D1.md`) as follows:
+
+1. **APPROVED** `ExactIdentifierOccurrence` (A1) with **K1** (no per-key conflict record; counters and a hadoop report; entity resolution decides conflicts).
+2. **APPROVED** `PersonRecord` (ORCID only in v1), with **F1 (`src1:orcid:`) deferred**.
+3. **APPROVED** `SourceWorkTopic`.
+4. **APPROVED** `SourceMentionAttributes`.
+5. **APPROVED** correcting the ORCID fixtures so they follow the existing approved normalization rules (core §2 stays normative; lower-case `x` and a `doi:` prefix are valid after normalization).
+6. **APPROVED** `refine-then-chunk-v1`, including deterministic fallback behaviour and accounting for omitted pairs.
+7. **APPROVED** extending teams, authorships and coauthor pairs (README job 6) to OpenAlex and Crossref.
+8. **APPROVED** adding the `path-segment-v1` citation to CONTRACTS.md §5.6 (R7-MINOR-4).
+9. **`license_id` (R7-MINOR-3):** add to the backstop exclusion list only with a documented justification and a regression test.
+
+Instructions: follow the D1 sequence with one editing agent at a time; preserve existing contracts, stable-ID formulas, uncommitted work and evidence; verify independently and obtain code reviews; continue toward all Phase 4 README requirements (remaining jobs, integration tests, deterministic reruns, final acceptance evidence). Routine implementation decisions are delegated; stop only for a new contract decision, significant architectural change or destructive operation. No commit, push, AWS, large download or discarding of work without explicit approval.
+
+## Review continuation decision (2026-11-13)
+
+After the R11 and R12 overruns (no verdicts, no blocking defects), the human chose "Narrow + 90 min": read-only continuation reviews limited to the unfinished checks, run in parallel, 90 minutes each with a report at 80 minutes (R11b-1 additivity and tests; R11b-2 remaining conformance; R12b manifest, sidecars, generators and the HX1 comparison with the old text). Then one short fix order per owner, then the main Hadoop work.
+
+## HP1 review decisions (2026-11-13)
+
+After the R15-a/R15-b overruns, the human chose:
+1. **Fix, then sliced reviews:** a short hadoop-engineer fix order (HP1b) for the known R15 findings (verify the possible MAJOR on OpenAlex/Crossref author field paths with a test and fix it if real; the MINOR findings), then reviews in small slices (at most about three source files plus their tests per reviewer, several in parallel, 60 minutes each). The same slicing applies to R14b and every later review.
+2. **ORCID reject excerpts mask names:** reject excerpts for ORCID records drop or mask the personal-details elements (consistent with the D1 personal-data note).
+3. **Hadoop's ORCID external-ID rule is the reference:** group-level external IDs, case-insensitive type. dataset-engineer aligns the validator and adds a fixture where the two rules used to disagree.
+
+## HP3 and R19 decisions (2026-11-14)
+
+After the R19 overruns (all four slices FAILED (overrun) with partial coverage, no BLOCKER), the human chose:
+1. **Fix, then narrow re-reviews:** a hadoop-engineer fix order (HX3) for every R19 finding and the possible self-pair in refined level-2 blocks. The orchestrator verifies with `sbt -batch check`. Then read-only re-reviews, sliced and 60 minutes each, limited to the parts R19 did not cover and the lines HX3 fixed.
+2. **Default oversize-block policy:** keep `refine-then-chunk-v1`, but use a year-free work key first. Work level 1 becomes `title-token-pair-v1`; `title-token-year-v1` is used only when a level-1 group is still oversize. This changes the key order inside the D1 key set; there is no contract change.
+3. **Not-emitted accounting:** accept the conservative count (a level-2 pair counts in its smallest shared key's group). EMITTED is a lower bound and NOT_EMITTED an upper bound; document this in HADOOP.md and in the acceptance evidence.
+4. **DBLP golden:** accept digests taken from the current code. Identity with the output from before HP2 rests on HP2's recorded sample-run comparison.
+
+## R20 decision (2026-11-14)
+
+After the R20 overruns (all four slices FAILED (overrun), no BLOCKER or MAJOR), the human chose **small fix, then micro-reviews**: a short hadoop-engineer order (HX4, 90 min) fixes W2-MINOR-1 and the worthwhile NITs, and adds a test that pins the old policies' outputs. The orchestrator verifies. Then six read-only micro-reviews (about 1-2 files each, 45 min) cover only what is still unreviewed. Then the orchestrator assembles the Phase 4 acceptance evidence for the human gate.
+
+## TE1 decision (2026-11-15)
+
+After the TE1 overrun (no work done, about 5 h), the human chose: **rerun TE1 in the foreground** (TE1b), with a fresh test-engineer, the same scope and a 120-minute budget. Run in the foreground so that any permission prompt is visible. The agent reads with the Read and Grep tools, not with Bash, and is given the entry points and doc sections that the first run found.
+
+## R22 decisions (2026-11-15)
+
+1. **Last small fix, then one confirmation:**
+   - HX7: hadoop-engineer, 60 min. Fixes F5-MINOR-1, F2-MINOR-1 and the F1/F2/F3/F5 NITs, plus decision 2 below.
+   - TE2: test-engineer, 45 min. Fixes the F4 MINORs and NITs.
+   - The orchestrator verifies.
+   - One code-reviewer (45 min) confirms the fixes and the F5 items left unverified.
+   - Then the orchestrator assembles the acceptance evidence for the human gate.
+2. **F3-MINOR-1 is in Phase 4 scope:**
+   - For DBLP works, job 4 builds title keys from the already-decoded title, using the same helper as `normalizedTitle`. OpenAlex and Crossref are unchanged.
+   - Add a test. Pinned outputs are expected not to change.
+
+## Phase 4 gate, first presentation (2026-11-15)
+
+Human decision: **fix the 2 R23 NITs first.** A short hadoop-engineer order (HX8) fixes R23-NIT-1 (HADOOP.md DBLP title wording) and R23-NIT-2 (driver test temp directories and the exact `started-at` message). The orchestrator verifies and then returns to the gate.
+
+## Phase 4 gate decision (2026-11-15)
+
+**ACCEPTED by the human**, with the open items listed in `phase-04-acceptance-evidence.md` §7. The human reviews the diff and the evidence and commits; the orchestrator does not commit. No push.
+- Final verified state: `sbt -batch check` exit 0, Python 360, core 384, tests 34, hadoop 257, markTestRun `inputs-sha256=d5fcfe780142372846ae3d78bdd5b5311117d6638250bbd59174637078889755` over 313 relevant files.
+- Code-reviewer verdict: APPROVE (R23, NITs fixed in HX8).
+- HEAD remains `b58a0e9`; all Phase 4 work is uncommitted in the working tree.

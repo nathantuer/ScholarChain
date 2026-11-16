@@ -2,13 +2,13 @@
   "expected_problem_count": 5,
   "files": [
     {
-      "bytes": 365,
+      "bytes": 415,
       "path": "crossref/malformed/crossref-works.synthetic.malformed.jsonl",
-      "sha256": "002334c558d3e9799826b2a5cfd5d84adcaaf4038ef0b0a108845b740a34e474"
+      "sha256": "81e4a70d5cd56a897ef03bba421194071905c81874edf9ad4492d0c9c8bf79b4"
     }
   ],
   "generator": "datasets/scripts/make_synthetic_samples.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "malformed",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

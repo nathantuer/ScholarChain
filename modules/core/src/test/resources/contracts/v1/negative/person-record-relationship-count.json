@@ -1,0 +1,36 @@
+{
+  "claimedWorks": [
+    {
+      "externalIds": [
+        {
+          "id": "10.5555/12345678",
+          "namespace": "doi"
+        }
+      ],
+      "relationships": [],
+      "title": "A Synthetic Study of Coauthorship Contracts",
+      "year": 2024
+    }
+  ],
+  "employmentOrganizations": [
+    "Example University"
+  ],
+  "familyName": "Carberry",
+  "givenNames": "Josiah",
+  "normalizedName": "josiah carberry",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-10-15",
+    "sourceRecordIds": [
+      "0000-0002-1825-0097"
+    ],
+    "sourceType": "ORCID",
+    "upstreamSnapshots": []
+  },
+  "rawName": "Josiah Carberry",
+  "schemaVersion": 1,
+  "source": "ORCID",
+  "sourceRecordId": "0000-0002-1825-0097"
+}

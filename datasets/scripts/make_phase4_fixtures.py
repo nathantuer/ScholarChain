@@ -58,7 +58,7 @@ import make_synthetic_samples as mss  # noqa: E402
 import parsers  # noqa: E402
 
 GENERATOR = "datasets/scripts/make_phase4_fixtures.py"
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2  # 2: DS1 changed the malformed and non-canonical bytes (R12b NIT-A)
 FIXTURE_SET = "phase4"
 SEED = 20261107
 NOTICE = mss.SYNTHETIC_NOTICE
@@ -466,6 +466,10 @@ class OPerson:
     educator: Optional[str] = None
     keywords: list = field(default_factory=list)
     note: str = ""
+    # put-code -> [(type, value)] written inside that work's work:work-summary (an ORCID 3.0
+    # per-summary copy); never read by Hadoop or parsers.py (DS4, HP1-3). Empty for every record
+    # except the external-ID rule fixture, so the other files are unchanged.
+    summary_ids: dict = field(default_factory=dict)
 
 
 def orcid_people() -> list:
@@ -498,6 +502,16 @@ def orcid_record_xml(p: OPerson) -> str:
 """
             for t, v in ext
         )
+        sids = "".join(
+            f"""            <common:external-id>
+              <common:external-id-type>{t}</common:external-id-type>
+              <common:external-id-value>{v}</common:external-id-value>
+              <common:external-id-relationship>self</common:external-id-relationship>
+            </common:external-id>
+"""
+            for t, v in p.summary_ids.get(put, [])
+        )
+        summary_ext = f"          <common:external-ids>\n{sids}          </common:external-ids>\n" if sids else ""
         groups.append(
             f"""      <activities:group>
         <common:external-ids>
@@ -506,7 +520,7 @@ def orcid_record_xml(p: OPerson) -> str:
           <work:title>
             <common:title>{title.replace('&', '&amp;')}</common:title>
           </work:title>
-          <work:type>journal-article</work:type>
+{summary_ext}          <work:type>journal-article</work:type>
           <common:publication-date>
             <common:year>{year}</common:year>
           </common:publication-date>
@@ -579,8 +593,34 @@ OPENALEX_MALFORMED = [
     ("missing id", '{"doi": "https://doi.org/' + doi(903) + '", "authorships": []}'),
     ("malformed doi (not 10.)", '{"id": "' + oa("W", 904) + '", "doi": "https://doi.org/11.5555/scholarchain-synthetic-p4-0904", "authorships": []}'),
     ("authorships not a list", '{"id": "' + oa("W", 905) + '", "authorships": "Synthetic Author"}'),
-    ("invalid author ORCID check character", '{"id": "' + oa("W", 906) + '", "authorships": [{"author": {"id": "' + oa("A", 906) + '", "orcid": "https://orcid.org/0000-0000-0001-1010"}}]}'),
+    ("invalid author ORCID check character (a job also sees an author without a name)", '{"id": "' + oa("W", 906) + '", "authorships": [{"author": {"id": "' + oa("A", 906) + '", "orcid": "https://orcid.org/0000-0000-0001-1010"}}]}'),
 ]
+
+# R4-MINOR-4: one complete work whose ONLY defect is an invalid author ORCID check character, so the
+# keep-the-work-and-report-the-ORCID path is shown by a fixture. Appended, so earlier lines keep
+# their positions.
+_OA_ONLY_ORCID_AUTHOR = oa_authorship("first", 907, "Invalid-Orcid Synthetic-Author")
+_OA_ONLY_ORCID_AUTHOR["author"]["orcid"] = "https://orcid.org/0000-0000-0001-1010"
+OPENALEX_MALFORMED.append(
+    (
+        "invalid author ORCID check character (only defect: a complete work that a job keeps)",
+        dslib.canonical_json(
+            {
+                "id": oa("W", 907),
+                "doi": f"https://doi.org/{doi(907)}",
+                "title": "A Synthetic Work With Only An Invalid Author ORCID",
+                "display_name": "A Synthetic Work With Only An Invalid Author ORCID",
+                "publication_year": 2024,
+                "type": "article",
+                "authorships": [_OA_ONLY_ORCID_AUTHOR],
+                "topics": [TOPIC],
+                "primary_topic": TOPIC,
+                "abstract_inverted_index": None,
+                "ids": {"openalex": oa("W", 907), "doi": f"https://doi.org/{doi(907)}"},
+            }
+        ),
+    )
+)
 
 CROSSREF_MALFORMED = [
     ("truncated JSON", '{"DOI": "' + doi(911) + '", "author": [{"family": "Truncated"'),
@@ -588,8 +628,23 @@ CROSSREF_MALFORMED = [
     ("DOI with a space", '{"DOI": "10.5555/scholarchain synthetic-p4-0913", "title": ["Synthetic Spaced DOI"]}'),
     ("author not a list", '{"DOI": "' + doi(914) + '", "author": {"family": "Synthetic"}}'),
     ("author without family or name", '{"DOI": "' + doi(915) + '", "author": [{"given": "Only-Given"}]}'),
-    ("invalid author ORCID check character", '{"DOI": "' + doi(916) + '", "author": [{"family": "Bad", "ORCID": "https://orcid.org/0000-0000-0001-1010"}]}'),
+    ("invalid author ORCID check character (a job also sees a missing title)", '{"DOI": "' + doi(916) + '", "author": [{"family": "Bad", "ORCID": "https://orcid.org/0000-0000-0001-1010"}]}'),
     ("title not a list", '{"DOI": "' + doi(917) + '", "title": "Synthetic String Title"}'),
+    (
+        "invalid author ORCID check character (only defect: a complete work that a job keeps)",
+        dslib.canonical_json(
+            {
+                "DOI": doi(918),
+                "type": "journal-article",
+                "title": ["A Synthetic Work With Only An Invalid Author ORCID"],
+                "author": [{"given": "Invalid-Orcid", "family": "Synthetic-Author", "sequence": "first", "affiliation": [{"name": "Synthetic University of Example"}], "ORCID": "https://orcid.org/0000-0000-0001-1010", "authenticated-orcid": False}],
+                "container-title": ["Synthetic Journal of Placeholders"],
+                "issued": {"date-parts": [[2024]]},
+                "subject": ["Synthetic Subject Alpha"],
+                "URL": f"https://doi.org/{doi(918)}",
+            }
+        ),
+    ),
 ]
 
 
@@ -597,7 +652,12 @@ def orcid_malformed_bytes() -> bytes:
     good = orcid(191)
     rec = lambda path_attr, inner: f'<record:record path="/{path_attr}">\n{inner}\n</record:record>'  # noqa: E731
     ident = lambda oid: f"  <common:orcid-identifier>\n    <common:path>{oid}</common:path>\n  </common:orcid-identifier>"  # noqa: E731
-    lower_x = "0000-0000-0001-004x"  # the valid iD 0000-0000-0001-004X with a lower-case check character
+    # A lower-case x check character is valid after core section 2 upper-casing (D1 item 5), so the
+    # malformed case is an iD whose check character is wrong even after upper-casing: the base of
+    # 0000-0000-0001-1931 (check character 1) written with a final lower-case x.
+    wrong_x = orcid(193)[:-1] + "x"
+    if orcid(193).endswith("X"):
+        raise AssertionError("orcid(193) must not end in X")
     work = lambda v: (  # noqa: E731
         "  <activities:activities-summary><activities:works><activities:group><common:external-ids><common:external-id>"
         f"<common:external-id-type>doi</common:external-id-type><common:external-id-value>{v}</common:external-id-value>"
@@ -605,10 +665,10 @@ def orcid_malformed_bytes() -> bytes:
     )
     cases = [
         ("bad check character", rec("0000-0000-0001-1010", ident("0000-0000-0001-1010"))),
-        ("lower-case x check character", rec(lower_x, ident(lower_x))),
+        ("bad check character written as a lower-case x (wrong after upper-casing)", rec(wrong_x, ident(wrong_x))),
         ("missing common:path", rec(good, "  <common:orcid-identifier>\n    <common:uri>https://orcid.org/missing</common:uri>\n  </common:orcid-identifier>")),
         ("record path disagrees with the iD", rec(good, ident(orcid(192)))),
-        ("prefixed work DOI", rec(good, ident(good) + "\n" + work("doi:" + doi(925)))),
+        ("work DOI that fails the DOI pattern after one leading doi: is stripped", rec(good, ident(good) + "\n" + work("doi:11.5555/scholarchain-synthetic-p4-0926"))),
         ("broken XML", rec(good, "  <common:orcid-identifier>\n    <common:path>" + good + "</common:orcid-identifier>")),
     ]
     body = "\n".join(c for _, c in cases)
@@ -618,6 +678,112 @@ def orcid_malformed_bytes() -> bytes:
         f"<scholarchain-fixture {mss.NS_DECL}>\n{body}\n</scholarchain-fixture>\n"
     )
     return text.encode("utf-8"), [n for n, _ in cases]
+
+
+# Valid but non-canonical ORCID records (D1 item 5): core CONTRACTS.md section 2 is normative, so a
+# lower-case x check character (upper-cased) and a doi:-prefixed work DOI (one leading doi:
+# stripped) are valid after normalization. They live in a valid fixture, never in a malformed one;
+# Hadoop accepts and normalizes them and counts them as non-canonical (counter group
+# ScholarChain.NonCanonicalId, counters ORCID:orcid and ORCID:doi). The NONCANONICAL_ID wording kept
+# in this fixture's sidecar text below predates the counter name; the sidecar bytes are unchanged.
+NONCANONICAL_REL = "orcid/phase4/noncanonical/orcid-records-phase4.synthetic.noncanonical.xml"
+LOWER_X_ORCID = 119  # 0000-0000-0001-119X, written 0000-0000-0001-119x
+PREFIXED_DOI_ORCID = 120
+
+
+def orcid_noncanonical_people() -> list:
+    """(person, raw iD as written, raw work DOIs as written, namespaces that are non-canonical)."""
+    lower = orcid(LOWER_X_ORCID)
+    if not lower.endswith("X"):
+        raise AssertionError("the lower-case x case needs an iD whose check character is X")
+    return [
+        (
+            OPerson(LOWER_X_ORCID, "Lowercase", "Synthetic-Checkx", [(1, "A Synthetic Lower-Case Check Character", 2024, [("doi", doi(26))])], employer="Synthetic University of Example", note="iD written with a lower-case x check character everywhere in the record; valid after normalization (core section 2 upper-cases it to " + lower + "); Hadoop counts it as non-canonical"),
+            lower[:-1] + "x",
+            [doi(26)],
+            ["orcid"],
+        ),
+        (
+            OPerson(PREFIXED_DOI_ORCID, "Prefixed", "Synthetic-Doi", [(1, "A Synthetic Prefixed DOI", 2024, [("doi", "doi:" + doi(925))])], employer="Synthetic University of Example", note="work DOI written doi:" + doi(925) + "; valid after normalization (core section 2 strips one leading doi:); Hadoop counts it as non-canonical"),
+            orcid(PREFIXED_DOI_ORCID),
+            ["doi:" + doi(925)],
+            ["doi"],
+        ),
+    ]
+
+
+def orcid_noncanonical_bytes() -> bytes:
+    bodies = []
+    for p, raw_id, _, _ in orcid_noncanonical_people():
+        xml = orcid_record_xml(p)
+        body = xml.split("\n", 2)[2]  # drop the XML declaration and the per-file comment
+        bodies.append(body.replace(orcid(p.n), raw_id).rstrip("\n"))
+    text = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f"<!-- {NOTICE}. NON-CANONICAL FIXTURE (Phase 4): every record below is VALID after core section 2 normalization; none is malformed. Generator: {GENERATOR} v{GENERATOR_VERSION}. -->\n"
+        "<scholarchain-fixture>\n" + "\n".join(bodies) + "\n</scholarchain-fixture>\n"
+    )
+    return text.encode("utf-8")
+
+
+# ORCID external-ID read rule (work order DS4; human decision HP1-3: Hadoop's rule is the
+# reference). Each record is valid; it covers a case on which the earlier validator rule (every
+# common:external-id at any depth, type matched case-sensitively) and Hadoop's rule (group-level
+# common:external-ids only, type stripped and matched case-insensitively) used to disagree. Both
+# sides now read the values in "dois" and flag none.
+EXTERNAL_ID_RULE_REL = "orcid/phase4/external-id-rule/orcid-records-phase4.synthetic.external-id-rule.xml"
+SUMMARY_ONLY_DOI_ORCID = 121
+UPPER_TYPE_ORCID = 122
+
+
+def orcid_external_id_rule_people() -> list:
+    """(person, DOIs read by both sides, DOIs present only inside a work:work-summary,
+    DOIs the earlier validator rule read, namespaces the earlier validator rule flagged)."""
+    summary_only = "doi:" + doi(927)
+    return [
+        (
+            OPerson(
+                SUMMARY_ONLY_DOI_ORCID,
+                "Summaryonly",
+                "Synthetic-Doi",
+                [(1, "A Synthetic Work With A Summary-Level DOI", 2024, [("arxiv", "2601.99927")])],
+                employer="Synthetic University of Example",
+                summary_ids={1: [("doi", summary_only)]},
+                note=f"DOI {summary_only} present only inside the work:work-summary (an ORCID 3.0 per-summary copy); the group-level external-ids hold only arxiv 2601.99927. Read by neither side now: no DOI and nothing non-canonical. The earlier validator rule read it at any depth (DOI {doi(927)}, flagged non-canonical doi)",
+            ),
+            [],
+            [summary_only],
+            [doi(927)],
+            ["doi"],
+        ),
+        (
+            OPerson(
+                UPPER_TYPE_ORCID,
+                "Uppertype",
+                "Synthetic-Doi",
+                [(1, "A Synthetic Work With An Upper-Case Type", 2024, [("DOI", doi(928))]), (2, "A Synthetic Work With A Mixed-Case Type", 2024, [("Doi", doi(929))])],
+                employer="Synthetic University of Example",
+                note=f"group-level external-id types written DOI ({doi(928)}) and Doi ({doi(929)}); read as doi by both sides now (type matched case-insensitively), values canonical. The earlier validator rule matched the type case-sensitively and read neither",
+            ),
+            [doi(928), doi(929)],
+            [],
+            [],
+            [],
+        ),
+    ]
+
+
+def orcid_external_id_rule_bytes() -> bytes:
+    bodies = []
+    for p, _, _, _, _ in orcid_external_id_rule_people():
+        xml = orcid_record_xml(p)
+        bodies.append(xml.split("\n", 2)[2].rstrip("\n"))  # drop the XML declaration and the per-file comment
+    text = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f"<!-- {NOTICE}. EXTERNAL-ID RULE FIXTURE (Phase 4, work order DS4): every record below is VALID; each covers a case where the earlier validator rule and Hadoop's ORCID external-ID rule disagreed. Generator: {GENERATOR} v{GENERATOR_VERSION}. -->\n"
+        "<scholarchain-fixture>\n" + "\n".join(bodies) + "\n</scholarchain-fixture>\n"
+    )
+    return text.encode("utf-8")
 
 
 # --------------------------------------------------------------------------------------------
@@ -749,6 +915,34 @@ def build() -> list:
     }
     for rel, data, p in files:
         out.append(Fixture("orcid", rel, "synthetic", data, side, meta, 1, title="ORCID record summary " + orcid(p.n), stresses=p.note))
+    nc = orcid_noncanonical_people()
+    nc_meta = {
+        "purpose": "Phase 4 ORCID records that are valid only after core CONTRACTS.md section 2 normalization (decision register, D1 decisions, item 5); never malformed",
+        "normalization_rule": "core CONTRACTS.md section 2 is normative: orcid upper-cases a final x; doi strips one leading doi: (case-insensitive). Valid after normalization; Hadoop counts each as non-canonical (NONCANONICAL_ID per namespace).",
+        "expected": {
+            "record_count": len(nc),
+            "records": [
+                {"orcid": orcid(p.n), "raw_orcid": raw_id, "dois": sorted(parsers.normalize_doi(d) for d in raw_dois), "raw_dois": raw_dois, "noncanonical": ns, "stresses": p.note}
+                for p, raw_id, raw_dois, ns in nc
+            ],
+        },
+        "record_ids": [orcid(p.n) for p, _, _, _ in nc],
+    }
+    out.append(Fixture("orcid", NONCANONICAL_REL, "synthetic", orcid_noncanonical_bytes(), NONCANONICAL_REL + ".provenance.json", nc_meta, len(nc), title="ORCID records valid after normalization (non-canonical)", stresses="; ".join(p.note for p, _, _, _ in nc)))
+    er = orcid_external_id_rule_people()
+    er_meta = {
+        "purpose": "Phase 4 ORCID records on which the earlier validator external-ID rule and Hadoop's rule disagreed (work order DS4; decision register, HP1 review decisions, item 3: Hadoop's rule is the reference); never malformed",
+        "read_rule": "only group-level common:external-id elements under activities:activities-summary/activities:works/activities:group/common:external-ids are read; copies inside work:work-summary are not; common:external-id-type is Java String.strip-ed and matched case-insensitively (DOI is doi). Reference: modules/hadoop/HADOOP.md, ORCID normalizer; NonCanonicalIds in Identifiers.scala.",
+        "expected": {
+            "record_count": len(er),
+            "records": [
+                {"orcid": orcid(p.n), "dois": read, "noncanonical": [], "summary_only_dois": summary_only, "earlier_validator_rule": {"dois": old_dois, "noncanonical": old_nc}, "stresses": p.note}
+                for p, read, summary_only, old_dois, old_nc in er
+            ],
+        },
+        "record_ids": [orcid(p.n) for p, _, _, _, _ in er],
+    }
+    out.append(Fixture("orcid", EXTERNAL_ID_RULE_REL, "synthetic", orcid_external_id_rule_bytes(), EXTERNAL_ID_RULE_REL + ".provenance.json", er_meta, len(er), title="ORCID external-ID read rule (group level, case-insensitive type)", stresses="; ".join(p.note for p, _, _, _, _ in er)))
     data, cases = orcid_malformed_bytes()
     rel = "orcid/phase4/malformed/orcid-records-phase4.synthetic.malformed.xml"
     out.append(Fixture("orcid", rel, "malformed", data, rel + ".provenance.json", {"purpose": "malformed-input tests (Phase 4); never mixed into a valid sample", "expected_problem_count": len(cases), "cases": cases}, expected_problem_count=len(cases), title="ORCID malformed records", stresses="; ".join(cases)))
@@ -859,7 +1053,7 @@ def schema_note(fixtures: list) -> bytes:
                 w(f"| {r['line']} | `{r.get('id') or r.get('DOI')}` | {r['stresses']} |")
             w(f"\nRecords with a synthetic abstract: {exp['abstract_records']}.")
         w("")
-    orc = [f for f in fixtures if f.source == "orcid" and f.kind == "synthetic"]
+    orc = [f for f in fixtures if f.source == "orcid" and f.kind == "synthetic" and f.rel not in (NONCANONICAL_REL, EXTERNAL_ID_RULE_REL)]
     w(f"## ORCID record summaries: `samples/orcid/phase4/synthetic/*/…-summary.synthetic.xml`")
     w("")
     w(f"One file per iD, as in the summaries archive; shared sidecar `samples/{orc[0].sidecar_rel}`. Records: **{len(orc)}**.")
@@ -869,9 +1063,53 @@ def schema_note(fixtures: list) -> bytes:
     for r in orc[0].meta["expected"]["records"]:
         w(f"| `{r['orcid']}` | {', '.join(r['dois']) or '-'} | {r['stresses']} |")
     w("")
+    ncf = next(f for f in fixtures if f.rel == NONCANONICAL_REL)
+    w(f"## ORCID records valid after normalization (non-canonical): `samples/{ncf.rel}`")
+    w("")
+    w("Core CONTRACTS.md §2 is normative (decision register, D1 decisions, item 5): `orcid` upper-cases a final `x`, and `doi` strips one leading `doi:` (case-insensitive). These records are therefore **valid after normalization; Hadoop counts each as non-canonical** (counter group `ScholarChain.NonCanonicalId`, one counter per `<SOURCE>:<namespace>`, here `ORCID:orcid` and `ORCID:doi`). No fixture lists either form as malformed.")
+    w("")
+    w(f"Bytes: {len(ncf.data)}. Records: **{ncf.meta['expected']['record_count']}**.")
+    w("")
+    w("| iD as written | Canonical iD | Work DOIs as written | Canonical DOIs | Non-canonical | Stresses |")
+    w("|---|---|---|---|---|---|")
+    for r in ncf.meta["expected"]["records"]:
+        w(f"| `{r['raw_orcid']}` | `{r['orcid']}` | {', '.join(f'`{d}`' for d in r['raw_dois']) or '-'} | {', '.join(f'`{d}`' for d in r['dois']) or '-'} | {', '.join(r['noncanonical'])} | {r['stresses']} |")
+    w("")
+    erf = next(f for f in fixtures if f.rel == EXTERNAL_ID_RULE_REL)
+    w(f"## ORCID external-ID read rule (group level, case-insensitive type): `samples/{erf.rel}`")
+    w("")
+    w("Hadoop's ORCID external-ID rule is the reference (decision register, HP1 review decisions, item 3; work order DS4): only the group-level `common:external-id` elements under `activities:activities-summary/activities:works/activities:group/common:external-ids` are read, never the per-summary copies inside `work:work-summary`, and `common:external-id-type` is stripped (Java `String.strip`) and matched case-insensitively (`DOI` is `doi`). `parsers.py` follows it (`ORCID_GROUP_EXTERNAL_ID_PATH`, `orcid_group_external_ids`, `orcid_external_id_namespace`; since work order DS5 also for every core namespace, blank values, the first container and the record path, see `orcid.md`). Each record below is **valid** and covers a case on which the earlier validator rule (every `common:external-id` at any depth, type matched case-sensitively) disagreed with Hadoop. Both sides now read the DOIs listed and flag nothing as non-canonical.")
+    w("")
+    w(f"Bytes: {len(erf.data)}. Records: **{erf.meta['expected']['record_count']}**.")
+    w("")
+    w("| iD | DOIs read (both sides) | DOIs only inside `work:work-summary` (not read) | Earlier validator rule: DOIs, non-canonical | Stresses |")
+    w("|---|---|---|---|---|")
+    for r in erf.meta["expected"]["records"]:
+        old = r["earlier_validator_rule"]
+        w(f"| `{r['orcid']}` | {', '.join(f'`{d}`' for d in r['dois']) or '-'} | {', '.join(f'`{d}`' for d in r['summary_only_dois']) or '-'} | {', '.join(f'`{d}`' for d in old['dois']) or '-'}; {', '.join(old['noncanonical']) or 'none'} | {r['stresses']} |")
+    w("")
+    w("## Non-canonical rule: URL carriers and whitespace (work order DS3, R13b M2)")
+    w("")
+    w("`parsers.py` lists in each parsed record's `noncanonical` field the namespaces in which at least one raw value is valid under core §2 but differs from its normal form beyond the carrier the source format defines (`is_canonical_in_carrier`). The per-source schema notes (`dblp.md`, `crossref.md`, `openalex.md`, `orcid.md`, sections \"Identifier read rules\") state the same rule per field.")
+    w("")
+    w("| Source field | Namespace | Carrier (canonical as written) | Whitespace |")
+    w("|---|---|---|---|")
+    doi_carriers = ", ".join(f"`{c}`" for c in parsers.DOI_URL_CARRIERS)
+    orcid_carriers = ", ".join(f"`{c}`" for c in parsers.ORCID_URL_CARRIERS)
+    w(f"| DBLP `ee` text | doi | exactly one of {doi_carriers}, then the normal form | Java `String.strip` only (`java_strip`) |")
+    w("| DBLP `author/@orcid` | orcid | none: the bare hyphenated normal form | not stripped |")
+    w("| Crossref `DOI` | doi | none: the bare normal form | not stripped |")
+    w(f"| Crossref `author[].ORCID` | orcid | exactly one of {orcid_carriers}, then the normal form | not stripped |")
+    w(f"| OpenAlex `doi` | doi | exactly one of {doi_carriers}, then the normal form (required: a value that is not a DOI URL is malformed) | not stripped |")
+    w(f"| OpenAlex `authorships[].author.orcid` | orcid | exactly one of {orcid_carriers}, then the normal form | not stripped |")
+    w("| ORCID `common:orcid-identifier/common:path` | orcid | none: the bare hyphenated normal form | Java `String.strip` only (`java_strip`) |")
+    w("| ORCID work `common:external-id-value` (group-level `common:external-ids` only; type `doi` after `java_strip`, case-insensitive) | doi | none: the bare normal form | Java `String.strip` only (`java_strip`) |")
+    w("")
+    w("A value is non-canonical when it is not exactly a listed carrier (lower-case) followed by the normal form, or, where the read path strips, when surrounding whitespace was stripped. `java_strip` removes only Java `Character.isWhitespace` characters; U+00A0, U+2007, U+202F and U+0085 are never stripped, so a value that carries one is rejected as core rejects it (CONTRACTS.md §2.0). Exceptions where a value core §2 accepts is malformed here: surrounding whitespace on a path that does not strip, an OpenAlex `doi` that is not a DOI URL (open point for the human, review R13b), and values whose acceptance depends on Unicode NFC (the parsers apply none). A DBLP `ee` that is not a DOI URL yields no DOI and is not malformed. No fixture in this set exercises surrounding whitespace; the unit tests in `datasets/tests/test_normalization.py` do.")
+    w("")
     w("## Malformed fixtures (one invalid record per case)")
     w("")
-    w("`parsers.py` reports exactly one problem per case and no valid record (checked by the validator). Whether a Hadoop job rejects the whole record or only a field (for example an invalid ORCID attribute or a malformed person key) is the job's policy; the case list lets a test assert either.")
+    w("`parsers.py` reports exactly one problem per case and no valid record (checked by the validator); it applies the core §2 normalization steps above first, so every listed case is malformed under core §2. Whether a Hadoop job rejects the whole record or only a field (for example an invalid ORCID attribute or a malformed person key) is the job's policy; the case list lets a test assert either. Each OpenAlex and Crossref fixture ends with one record whose **only** defect is an invalid author ORCID (R4-MINOR-4): `parsers.py` reports that ORCID, while a job that keeps the work and reports the ORCID accepts the record. The earlier invalid-ORCID records of those two fixtures carry a second defect that a job checks (named in the case list) and are kept for the existing tests.")
     w("")
     w("| File | Expected problems | Cases, in file order |")
     w("|---|---|---|")

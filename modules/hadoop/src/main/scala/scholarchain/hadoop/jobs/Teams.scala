@@ -10,6 +10,14 @@ import scholarchain.core.model.*
  */
 object Teams {
 
+  /**
+   * The one definition of an oversize team (`oversize-team-threshold`, CONTRACTS.md section 8.1):
+   * more authors than the threshold. `mention-teams` flags such a team, and job 4's coauthor
+   * contexts (`refine-then-chunk-v1`) skip it, so both use the same rule (work order HX3, review
+   * V1-NIT-2).
+   */
+  def isOversize(authorCount: Int, threshold: Int): Boolean = authorCount > threshold
+
   /** Derived (`SCHOLARCHAIN`) provenance of a record built from one source work (section 5.1). */
   def derivedProvenance(
       sourceWorkId: String,
@@ -109,29 +117,11 @@ object Teams {
     Right(count)
   }
 
-  private def snapshotKey(s: SnapshotRef): String = s"${s.sourceType.wire}\u0000${s.snapshot}"
-
   /**
-   * Union of two derived provenances of the same record read from two source snapshots: every field
-   * but `sourceRecordIds` and `upstreamSnapshots` must be equal, those two are unioned and sorted
-   * (the CONTRACTS.md section 4.3 provenance merge, which core keeps private). Used only when one
-   * source work appears in several input snapshots of one run.
+   * Merges records that must be equal except for provenance (else a conflict message). Provenance
+   * is merged with core's public `PairConsolidation.mergeProvenance` (CONTRACTS.md sections 4.3 and
+   * 4.5; review R1 MINOR-1: no copy here).
    */
-  def mergeProvenance(x: Provenance, y: Provenance): Either[String, Provenance] =
-    if (
-      x.sourceType != y.sourceType || x.snapshot != y.snapshot || x.runId != y.runId ||
-      x.schemaVersion != y.schemaVersion || x.policyVersion != y.policyVersion
-    ) Left("provenance differs in a field other than sourceRecordIds and upstreamSnapshots")
-    else
-      Right(
-        x.copy(
-          sourceRecordIds = IdEncoding.sortedDistinct(x.sourceRecordIds ++ y.sourceRecordIds),
-          upstreamSnapshots = (x.upstreamSnapshots ++ y.upstreamSnapshots).distinct
-            .sortWith((p, q) => IdEncoding.compareUtf8(snapshotKey(p), snapshotKey(q)) < 0)
-        )
-      )
-
-  /** Merges records that must be equal except for provenance (else a conflict message). */
   def mergeAll[A](
       xs: Vector[A],
       provenance: A => Provenance,
@@ -141,7 +131,8 @@ object Teams {
       acc.flatMap { a =>
         if (withProvenance(a, provenance(x)) != x)
           Left("records with the same key differ in fields other than provenance")
-        else mergeProvenance(provenance(a), provenance(x)).map(withProvenance(a, _))
+        else
+          PairConsolidation.mergeProvenance(provenance(a), provenance(x)).map(withProvenance(a, _))
       }
     }
 }

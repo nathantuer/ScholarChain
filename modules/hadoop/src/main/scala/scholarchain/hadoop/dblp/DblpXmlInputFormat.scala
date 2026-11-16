@@ -95,13 +95,22 @@ class DblpXmlInputFormat extends FileInputFormat[LongWritable, DblpRawRecord] {
   ): RecordReader[LongWritable, DblpRawRecord] = new DblpRecordReader
 }
 
-/** Record reader of [[DblpXmlInputFormat]]: key = record start byte offset. */
-class DblpRecordReader extends RecordReader[LongWritable, DblpRawRecord] {
+/**
+ * Record reader of [[DblpXmlInputFormat]]: key = record start byte offset. `recordTypes` and
+ * `rootName` configure the scanner (work order HP1: the ORCID reader uses `record:record` and no
+ * root); the DBLP values by default.
+ */
+class DblpRecordReader(
+    recordTypes: Vector[(String, Array[Byte])] = DblpRecordTypes.Ascii,
+    rootName: Option[Array[Byte]] = Some("dblp".getBytes(StandardCharsets.US_ASCII))
+) extends RecordReader[LongWritable, DblpRawRecord] {
   private var scanner: DblpRecordScanner = null
   private var in: InputStream = null
   private var charset: Charset = StandardCharsets.UTF_8
   private var start = 0L
   private var end = 0L
+  private var rawIn: org.apache.hadoop.fs.FSDataInputStream = null
+  private var compressedLength = 0L
   private val key = new LongWritable()
   private val value = new DblpRawRecord
 
@@ -114,19 +123,31 @@ class DblpRecordReader extends RecordReader[LongWritable, DblpRawRecord] {
       DblpXmlInputFormat.MaxRecordBytesKey,
       DblpXmlInputFormat.DefaultMaxRecordBytes
     )
-    val compressed = new CompressionCodecFactory(conf).getCodec(file) != null
-    if (compressed) {
-      start = 0L
-      end = Long.MaxValue
-      in = DblpXmlInputFormat.openDecompressed(file, conf)
-    } else {
-      start = fs.getStart
-      end = fs.getStart + fs.getLength
-      val stream = file.getFileSystem(conf).open(file)
-      stream.seek(start)
-      in = stream
+    val codec = Option(new CompressionCodecFactory(conf).getCodec(file))
+    codec match {
+      case Some(c) =>
+        start = 0L
+        end = Long.MaxValue
+        val fsys = file.getFileSystem(conf)
+        compressedLength = fsys.getFileStatus(file).getLen
+        val raw = fsys.open(file)
+        rawIn = raw
+        in = c.createInputStream(raw)
+      case None =>
+        start = fs.getStart
+        end = fs.getStart + fs.getLength
+        val stream = file.getFileSystem(conf).open(file)
+        stream.seek(start)
+        in = stream
     }
-    scanner = new DblpRecordScanner(in, start, end, max)
+    scanner = new DblpRecordScanner(
+      in,
+      start,
+      end,
+      max,
+      recordTypes = recordTypes,
+      rootName = rootName
+    )
   }
 
   override def nextKeyValue(): Boolean = scanner.next() match {
@@ -142,8 +163,16 @@ class DblpRecordReader extends RecordReader[LongWritable, DblpRawRecord] {
   override def getCurrentKey: LongWritable = key
   override def getCurrentValue: DblpRawRecord = value
 
+  /**
+   * Uncompressed: decompressed bytes scanned over the split length. Compressed (review R1 NIT-3):
+   * compressed bytes consumed (the raw stream's position, which runs ahead of the scanner by at
+   * most the codec's buffers) over the file length.
+   */
   override def getProgress: Float =
-    if (end == Long.MaxValue || end <= start) 0f
+    if (rawIn != null)
+      if (compressedLength <= 0) 0f
+      else math.min(1f, rawIn.getPos.toFloat / compressedLength.toFloat)
+    else if (end == Long.MaxValue || end <= start) 0f
     else math.min(1f, (scanner.position - start).toFloat / (end - start).toFloat)
 
   override def close(): Unit = if (in != null) in.close()

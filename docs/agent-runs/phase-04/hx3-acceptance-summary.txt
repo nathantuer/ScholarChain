@@ -1,0 +1,998 @@
+HX3 acceptance sample run: summary (hadoop-engineer, work order HX3 item 10, 2026-11-14)
+==========================================================================================
+
+Provenance
+- Code: working tree on top of commit b58a0e9 with the uncommitted HP1, HP2, HP3 and HX3 changes
+  (modules/hadoop/**), final HX3 code (runs repeated after the last code change, 11:02-11:08 EST).
+- Runner: test-scope LocalSampleRun (local runner), invoked as
+  sbt -batch "hadoop/Test/runMain scholarchain.hadoop.LocalSampleRun <dir> run1:5a1e3c00-0000-4000-8000-000000000003 100 2 50 <policy> 2026-11-14T00:00:00Z"
+  i.e. run ID run1:5a1e3c00-0000-4000-8000-000000000003 (the HP3 run ID), oversize-team threshold
+  100, 2 reduce tasks per job, max-block-size 50, started-at 2026-11-14T00:00:00Z (HP3 parameters).
+- Inputs: every committed sample (DBLP REAL rolling-2026-11-05, DBLP SYNTHETIC synthetic-phase3 and
+  synthetic-phase4, OpenAlex and Crossref REAL api-2026-11-05 and SYNTHETIC synthetic-phase4,
+  ORCID SYNTHETIC synthetic-phase3 and synthetic-phase4), as listed in LocalSampleRun.scala.
+- Runs (scratchpad directories):
+    hx3-a  refine-then-chunk-v1 (default)   log hx3-sample-a.log   elapsed 93 116 ms
+    hx3-b  refine-then-chunk-v1 (default)   log hx3-sample-b.log   elapsed 93 657 ms
+    hx3-c  chunk-sorted-v1                  log hx3-sample-c.log   elapsed 94 326 ms
+  All three exited 0.
+
+Determinism (byte-for-byte, every file under out/, hidden .crc files included; hx3_compare.py)
+- hx3-a vs hx3-b: 614 files each, 610 byte-identical, 4 differ:
+    curated/run-manifests/.../run-manifest.json and its .crc
+    reports/hadoop/run=R/counters.json and its .crc
+  Reason: both embed the output root (hx3-a vs hx3-b). After replacing the root directory name
+  both files are byte-identical (cmp). Every data file (curated, rejects, reports parts, _work) is
+  byte-identical.
+- hx3-a vs hx3-c (policy comparison): 614 vs 586 files. Only in hx3-a (28): the refine hand-over
+  and output (_work candidate-blocking/oversize-members/, token-sizes/, candidate-refine/_SUCCESS,
+  candidate-refine/blocks/, rejects/candidate-refine/, reports refined-blocks/, with .crc).
+  Differ (28, with .crc): _work candidate-blocking/blocks/ (the `policy` field of every block line,
+  and the oversize sub-blocks chunk-sorted-v1 writes), candidate-member-join/members/ and
+  candidate-pair-features/pairs/ (follow from the blocks), curated match-candidates/ (different
+  candidate sets), run-manifest.json (policy parameter, root), counters.json, and the reports
+  largest-blocks/ and oversize-blocks/ (policy name, pairsDeferred, emitted/not emitted).
+  Every other curated output (works, author-mentions, teams, pairs, authorships, topics,
+  work-topics, institutions, venues, attributes, exact identifiers, person records, unsupported
+  identifiers) and every reject file of jobs 1-8 is byte-identical across the two policies.
+
+Job graph (12 jobs, run order; HADOOP.md "Job numbering")
+  1 dblp-extract -> 2 source-normalize -> 3 source-rekey -> 4 mention-teams -> 5 mention-pairs
+  -> 6 orcid-normalize -> 7 exact-identifiers -> 8 candidate-blocking -> 9 candidate-refine
+  -> 10 candidate-member-join -> 11 candidate-pair-features -> 12 match-candidates
+  (candidate-refine SKIPPED under chunk-sorted-v1: "SKIPPED (no input)")
+Key-value contracts: HADOOP.md "Mapper and reducer key-value contracts", "Job 4 ... Design",
+  "refine-then-chunk-v1" (data flow), "Job 5 ... Inputs and the join".
+Partition counts: 2 reduce tasks for every job (manifest parameters job-reduce-tasks.* = 2);
+  partitioner fnv1a32-shuffle-key-v1 / fnv1a32-group-prefix-v1.
+
+Rejected records per job (both policies identical): dblp-extract 26, source-normalize 15,
+  orcid-normalize 11, every other job 0 (candidate-refine 0 under the default; skipped under
+  chunk-sorted-v1). Codes per job are in the counters below (ScholarChain.RejectReason.*).
+
+Largest team per source (both policies): DBLP 1000 (journals/synthp4giant/Giant24, 499 500 pairs),
+  OpenAlex 5 (W973186634, 10 pairs), Crossref 5 (10.1007/978-0-387-31439-6_776, 10 pairs); all
+  sources 1000. Oversize teams (threshold 100): 2, both DBLP: Giant24 (1000, 499 500 pairs) and
+  journals/synthp4split/S070 (150, 11 175 pairs). mention-pairs EMITTED_PAIRS 544 278.
+
+Blocking groups BEFORE refinement (job 4, candidate-blocking; same under both policies)
+  blocks 4 310, singleton 4 186, block-key emissions 7 362, oversize blocks 29 with 2 800 members,
+  pairs implied 145 896. Largest block: WORK_WORK 'title-token-v1:synthetic' 195 members
+  (18 915 pairs). Ten largest: synthetic 195, split 140, stress 140, markup 107, shuffle 106,
+  boundary 105, sequence 103, record 102, team 102, reducer 101 (all WORK_WORK title-token-v1).
+  The one oversize MENTION_MENTION block: 'name-surname-initial-v1:placeholder a', 60 members.
+
+Blocking groups AFTER refinement (candidate-refine, refine-then-chunk-v1, max 50), per level
+  original oversize blocks 29 (2 800 members, 144 749 pairs deferred = PAIRS_IMPLIED)
+  level 1: 462 groups, 10 oversize, largest 60 (title-token-pair-v1 for works,
+           name-given-surname-v1 for mentions); members without a level-1 key 0
+  level 2: 232 groups (inside the 10 oversize level-1 groups; title-token-year-v1 for works),
+           0 oversize, largest 3; members without a level-2 key 0
+  chunk fallback: not needed (0 chunk blocks)
+  written refined blocks 425, largest written 50
+  pairs: emitted level 1 21 066, level 2 476, chunk 0 (= 21 542 = PAIR_OCCURRENCES);
+         not emitted level 1 107 759, level 2 15 448, chunk 0 (= 123 207);
+         repeated occurrences 0, DUPLICATE_ENTRIES 0
+  identity: 144 749 = 21 066 + 476 + 0 + 107 759 + 15 448 + 0  (holds)
+  by kind: MENTION_MENTION 1 block, 60 members, implied 1 770, e1 1 245 (3 level-1 groups:
+           alex placeholder 50 and two others; none oversize), not emitted level 1 525;
+           WORK_WORK 28 blocks, 2 740 members, implied 142 979, e1 19 821, e2 476.
+  EMITTED is a lower bound and NOT_EMITTED an upper bound for level-2 pairs (human decision 3);
+  here PAIR_OCCURRENCES_REPEATED is 0, so the level-2 counts are exact for this run.
+
+Policy comparison (same inputs, same run ID)
+  policy                 job4 implied  job4 emitted  job4 not-emitted  deferred  refine emitted  refine not-emitted  pair occurrences  MM candidates  WW candidates  candidates
+  refine-then-chunk-v1   145 896       1 147         0                 144 749   21 542          123 207             22 689            1 362          2 109          3 471
+  chunk-sorted-v1        145 896       66 096        79 800            0         (skipped)       (skipped)           66 096            1 387          11 243         12 630
+  HP3 (year-first level 1, for reference, from HP3-report-and-verification.md): MM 1 362, WW 1 414.
+  Reconciliation: 22 689 = 1 147 + 21 542 (job 5 PAIR_OCCURRENCES = job 4 emitted + refine
+  occurrences); 22 689 = 3 471 written + 19 218 merged; 66 096 = 12 630 + 53 466.
+
+HX3 item 5 measurements (job 4 shuffle and the token-size map; final code)
+  job 4 MAP_OUTPUT_RECORDS: default 10 186, chunk-sorted 7 362 (+2 824 = COAUTHOR_CONTEXTS)
+  job 4 MEMBER_BYTES: default 3 036 017 (with refine fields), chunk-sorted 2 160 100
+    (refine fields add 875 917 bytes)
+  job 4 COAUTHOR_CONTEXT_BYTES: 4 490 446 (default only)
+  job 4 shuffle bytes members + contexts: default 7 526 463 vs 2 160 100 (x3.48; contexts 59.7 %)
+  candidate-refine MAP_OUTPUT_RECORDS 5 600
+  (A first set of runs, kept in hx3-old/, reported Hadoop's TaskCounter.MAP_OUTPUT_BYTES:
+   7 568 358 vs 2 185 929. That counter was removed because it includes reject keys holding the
+   input path and broke the gzip-equivalence tests; the final-code rerun's data files are
+   byte-identical to that first run, only counters.json differs.)
+  token-size map: TITLE_TOKEN_SIZE_LINES 77; TOKEN_SIZES_LOADED 154 and TOKEN_SIZE_CHARS 1 012
+    summed over 2 map tasks (77 entries, 506 chars per task)
+
+Per-job counters follow (complete; first the default run hx3-a, then chunk-sorted-v1 hx3-c),
+then every refined-block-v1 line of hx3-a and the oversize/largest block report lines.
+
+=== Per-job counters, refine-then-chunk-v1 (hx3-a) ===
+job dblp-extract: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 286
+  ScholarChain.CONFLICT_RECORDS = 2
+  ScholarChain.DUPLICATE_RECORDS = 4
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 316
+  ScholarChain.MISSING_KEY = 2
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 26
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.DblpRecordType.article = 107
+  ScholarChain.DblpRecordType.book = 19
+  ScholarChain.DblpRecordType.data = 18
+  ScholarChain.DblpRecordType.incollection = 84
+  ScholarChain.DblpRecordType.inproceedings = 22
+  ScholarChain.DblpRecordType.mastersthesis = 18
+  ScholarChain.DblpRecordType.phdthesis = 19
+  ScholarChain.DblpRecordType.proceedings = 18
+  ScholarChain.DblpRecordType.www = 11
+  ScholarChain.Links.ARXIV_LINKS = 1
+  ScholarChain.Links.DOI_LINKS = 412
+  ScholarChain.Links.INVALID_ARXIV_LINKS = 0
+  ScholarChain.Links.INVALID_DOI_LINKS = 0
+  ScholarChain.NonCanonicalId.DBLP:doi = 1
+  ScholarChain.Output.IDENTIFIER_OCCURRENCE_LINES = 705
+  ScholarChain.Output.SOURCE_WORK_ATTRIBUTES = 286
+  ScholarChain.Output.UNSUPPORTED_IDENTIFIERS = 2
+  ScholarChain.Output.WORK_RECORDS = 286
+  ScholarChain.RejectReason.DUPLICATE_KEY_CONFLICT = 2
+  ScholarChain.RejectReason.EMPTY_AUTHOR = 1
+  ScholarChain.RejectReason.MALFORMED_KEY = 1
+  ScholarChain.RejectReason.MALFORMED_YEAR = 2
+  ScholarChain.RejectReason.MISSING_KEY = 2
+  ScholarChain.RejectReason.MISSING_TITLE = 1
+  ScholarChain.RejectReason.UNCLOSED_RECORD = 2
+  ScholarChain.RejectReason.UNDEFINED_ENTITY = 2
+  ScholarChain.RejectReason.UNSUPPORTED_RECORD_TYPE = 11
+  ScholarChain.RejectReason.XML_PARSE_ERROR = 2
+  TaskCounter.MAP_INPUT_RECORDS = 316
+  TaskCounter.MAP_OUTPUT_RECORDS = 316
+  TaskCounter.REDUCE_INPUT_GROUPS = 311
+  TaskCounter.REDUCE_INPUT_RECORDS = 316
+job source-normalize: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 24
+  ScholarChain.CONFLICT_RECORDS = 2
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 39
+  ScholarChain.MISSING_KEY = 2
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 15
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.FieldDiagnostic.RELATED_WORK_ID_NOT_PRESERVED = 16
+  ScholarChain.FieldDiagnostic.SUPPORTED_ID_NOT_PRESERVED = 6
+  ScholarChain.IdNotPreserved.CROSSREF:relation.*[].id = 1
+  ScholarChain.IdNotPreserved.CROSSREF:update-policy = 5
+  ScholarChain.IdNotPreserved.OPENALEX:authorships[].author.observed_orcids[] = 2
+  ScholarChain.IdNotPreserved.OPENALEX:referenced_works[] = 113
+  ScholarChain.IdNotPreserved.OPENALEX:related_works[] = 50
+  ScholarChain.IdNotPreserved.OPENALEX:volume.id = 5
+  ScholarChain.NonCanonicalId.CROSSREF:doi = 1
+  ScholarChain.NonCanonicalId.OPENALEX:doi = 1
+  ScholarChain.Output.ABSTRACT_REFS = 6
+  ScholarChain.Output.FIELD_DIAGNOSTICS = 22
+  ScholarChain.Output.IDENTIFIER_OCCURRENCE_LINES = 105
+  ScholarChain.Output.UNSUPPORTED_IDENTIFIERS = 167
+  ScholarChain.Output.WORK_RECORDS = 24
+  ScholarChain.RejectReason.DUPLICATE_KEY_CONFLICT = 2
+  ScholarChain.RejectReason.EMPTY_AUTHOR = 2
+  ScholarChain.RejectReason.MALFORMED_AUTHORS = 2
+  ScholarChain.RejectReason.MALFORMED_DOI = 1
+  ScholarChain.RejectReason.MALFORMED_JSON = 2
+  ScholarChain.RejectReason.MALFORMED_KEY = 1
+  ScholarChain.RejectReason.MALFORMED_TITLE = 1
+  ScholarChain.RejectReason.MISSING_KEY = 2
+  ScholarChain.RejectReason.MISSING_TITLE = 1
+  ScholarChain.RejectReason.NOT_AN_OBJECT = 1
+  ScholarChain.SourceRecords.CROSSREF = 20
+  ScholarChain.SourceRecords.OPENALEX = 19
+  ScholarChain.UnroutedIdentifier.CROSSREF:EXCLUDED = 20
+  ScholarChain.UnroutedIdentifier.OPENALEX:EXCLUDED = 26
+  TaskCounter.MAP_INPUT_RECORDS = 39
+  TaskCounter.MAP_OUTPUT_RECORDS = 39
+  TaskCounter.REDUCE_INPUT_GROUPS = 38
+  TaskCounter.REDUCE_INPUT_RECORDS = 39
+job source-rekey: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 198
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 17
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 215
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Output.AUTHOR_MENTIONS = 53
+  ScholarChain.Output.INSTITUTIONS = 12
+  ScholarChain.Output.SOURCE_MENTION_ATTRIBUTES = 53
+  ScholarChain.Output.SOURCE_WORK_ATTRIBUTES = 24
+  ScholarChain.Output.TOPICS = 15
+  ScholarChain.Output.VENUES = 1
+  ScholarChain.Output.WORK_TOPICS = 40
+  TaskCounter.MAP_INPUT_RECORDS = 215
+  TaskCounter.MAP_OUTPUT_RECORDS = 215
+  TaskCounter.REDUCE_INPUT_GROUPS = 198
+  TaskCounter.REDUCE_INPUT_RECORDS = 215
+job mention-teams: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 596
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 596
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 2
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Output.AUTHOR_MENTIONS = 3955
+  ScholarChain.Output.MENTION_TEAMS = 310
+  ScholarChain.Output.OVERSIZE_TEAM_REPORT_LINES = 2
+  ScholarChain.Output.SOURCE_WORK_ATTRIBUTES = 286
+  ScholarChain.TeamSize.SIZE_0000 = 40
+  ScholarChain.TeamSize.SIZE_0001 = 34
+  ScholarChain.TeamSize.SIZE_0002 = 94
+  ScholarChain.TeamSize.SIZE_0003 = 15
+  ScholarChain.TeamSize.SIZE_0004 = 9
+  ScholarChain.TeamSize.SIZE_0005_0009 = 16
+  ScholarChain.TeamSize.SIZE_0010_0049 = 99
+  ScholarChain.TeamSize.SIZE_0050_0099 = 1
+  ScholarChain.TeamSize.SIZE_0100_0999 = 1
+  ScholarChain.TeamSize.SIZE_1000_PLUS = 1
+  ScholarChain.TeamsBySource.CROSSREF:MENTION_TEAMS = 11
+  ScholarChain.TeamsBySource.DBLP:MENTION_TEAMS = 286
+  ScholarChain.TeamsBySource.DBLP:OVERSIZE_AUTHOR_TEAM = 2
+  ScholarChain.TeamsBySource.OPENALEX:MENTION_TEAMS = 13
+  TaskCounter.MAP_INPUT_RECORDS = 596
+  TaskCounter.MAP_OUTPUT_RECORDS = 4551
+  TaskCounter.REDUCE_INPUT_GROUPS = 4551
+  TaskCounter.REDUCE_INPUT_RECORDS = 4551
+job mention-pairs: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 310
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 544278
+  ScholarChain.INPUT_RECORDS = 310
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Output.MENTION_AUTHORSHIPS = 4008
+  ScholarChain.Output.MENTION_PAIR_CANDIDATES = 544278
+  ScholarChain.Output.PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 544278
+  ScholarChain.TeamsBySource.CROSSREF:MENTION_AUTHORSHIPS = 25
+  ScholarChain.TeamsBySource.CROSSREF:MENTION_PAIR_CANDIDATES = 25
+  ScholarChain.TeamsBySource.CROSSREF:PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 25
+  ScholarChain.TeamsBySource.DBLP:MENTION_AUTHORSHIPS = 3955
+  ScholarChain.TeamsBySource.DBLP:MENTION_PAIR_CANDIDATES = 544227
+  ScholarChain.TeamsBySource.DBLP:PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 544227
+  ScholarChain.TeamsBySource.OPENALEX:MENTION_AUTHORSHIPS = 28
+  ScholarChain.TeamsBySource.OPENALEX:MENTION_PAIR_CANDIDATES = 26
+  ScholarChain.TeamsBySource.OPENALEX:PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 26
+  TaskCounter.MAP_INPUT_RECORDS = 310
+  TaskCounter.MAP_OUTPUT_RECORDS = 548286
+  TaskCounter.REDUCE_INPUT_GROUPS = 548286
+  TaskCounter.REDUCE_INPUT_RECORDS = 548286
+job orcid-normalize: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 10
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 21
+  ScholarChain.MISSING_KEY = 2
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 11
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.NonCanonicalId.ORCID:doi = 1
+  ScholarChain.NonCanonicalId.ORCID:orcid = 1
+  ScholarChain.Output.IDENTIFIER_OCCURRENCE_LINES = 24
+  ScholarChain.Output.PERSON_RECORDS = 10
+  ScholarChain.Output.UNSUPPORTED_IDENTIFIERS = 3
+  ScholarChain.RejectReason.MALFORMED_DOI = 2
+  ScholarChain.RejectReason.MALFORMED_KEY = 3
+  ScholarChain.RejectReason.MISSING_KEY = 2
+  ScholarChain.RejectReason.RECORD_PATH_MISMATCH = 2
+  ScholarChain.RejectReason.XML_PARSE_ERROR = 2
+  ScholarChain.SourceRecords.ORCID = 21
+  TaskCounter.MAP_INPUT_RECORDS = 21
+  TaskCounter.MAP_OUTPUT_RECORDS = 21
+  TaskCounter.REDUCE_INPUT_GROUPS = 21
+  TaskCounter.REDUCE_INPUT_RECORDS = 21
+job exact-identifiers: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 834
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 834
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.ExactIdentifiers.CONFLICT_KEYS = 2
+  ScholarChain.ExactIdentifiers.CROSS_SOURCE_KEYS = 17
+  ScholarChain.ExactIdentifiers.DUPLICATE_KEYS = 23
+  ScholarChain.ExactIdentifiers.KEYS = 766
+  ScholarChain.ExactIdentifiers.NS:arxiv = 3
+  ScholarChain.ExactIdentifiers.NS:dblp = 286
+  ScholarChain.ExactIdentifiers.NS:doi = 454
+  ScholarChain.ExactIdentifiers.NS:openalex = 53
+  ScholarChain.ExactIdentifiers.NS:orcid = 38
+  ScholarChain.ExactIdentifiers.OCCURRENCES = 834
+  ScholarChain.ExactIdentifiers.WORK_ID_CONFLICT_KEYS = 2
+  ScholarChain.ExactIdentifiers.arxiv:CLAIMED_WORK_ID = 1
+  ScholarChain.ExactIdentifiers.arxiv:RELATED_WORK_ID = 1
+  ScholarChain.ExactIdentifiers.arxiv:WORK_ID = 1
+  ScholarChain.ExactIdentifiers.dblp:RECORD_ID = 286
+  ScholarChain.ExactIdentifiers.doi:CLAIMED_WORK_ID = 13
+  ScholarChain.ExactIdentifiers.doi:RECORD_ID = 11
+  ScholarChain.ExactIdentifiers.doi:WORK_ID = 430
+  ScholarChain.ExactIdentifiers.openalex:AUTHOR_ID = 27
+  ScholarChain.ExactIdentifiers.openalex:RECORD_ID = 26
+  ScholarChain.ExactIdentifiers.orcid:AUTHOR_ID = 28
+  ScholarChain.ExactIdentifiers.orcid:RECORD_ID = 10
+  TaskCounter.MAP_INPUT_RECORDS = 834
+  TaskCounter.MAP_OUTPUT_RECORDS = 834
+  TaskCounter.REDUCE_INPUT_GROUPS = 766
+  TaskCounter.REDUCE_INPUT_RECORDS = 834
+job candidate-blocking: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 4318
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 1147
+  ScholarChain.INPUT_RECORDS = 4318
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 29
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.BlockKeyFunction.name-surname-initial-v1 = 4008
+  ScholarChain.BlockKeyFunction.title-prefix3-v1 = 310
+  ScholarChain.BlockKeyFunction.title-token-v1 = 3044
+  ScholarChain.BlockSize.SIZE_0001 = 4186
+  ScholarChain.BlockSize.SIZE_0002 = 28
+  ScholarChain.BlockSize.SIZE_0003 = 42
+  ScholarChain.BlockSize.SIZE_0004 = 9
+  ScholarChain.BlockSize.SIZE_0005_0009 = 9
+  ScholarChain.BlockSize.SIZE_0010_0049 = 7
+  ScholarChain.BlockSize.SIZE_0050_0099 = 18
+  ScholarChain.BlockSize.SIZE_0100_0999 = 11
+  ScholarChain.Blocking.BLOCKS = 4310
+  ScholarChain.Blocking.BLOCKS_WRITTEN = 95
+  ScholarChain.Blocking.BLOCK_KEYS = 7362
+  ScholarChain.Blocking.CANDIDATE_PAIRS_DEFERRED_TO_REFINEMENT = 144749
+  ScholarChain.Blocking.CANDIDATE_PAIRS_EMITTED = 1147
+  ScholarChain.Blocking.CANDIDATE_PAIRS_IMPLIED = 145896
+  ScholarChain.Blocking.COAUTHOR_CONTEXTS = 2824
+  ScholarChain.Blocking.COAUTHOR_CONTEXTS_ATTACHED = 2824
+  ScholarChain.Blocking.COAUTHOR_CONTEXT_BYTES = 4490446
+  ScholarChain.Blocking.LARGEST_BLOCK_SIZE = 195
+  ScholarChain.Blocking.MEMBERS_DEFERRED_TO_REFINEMENT = 2800
+  ScholarChain.Blocking.MEMBERS_IN_OVERSIZE_BLOCKS = 2800
+  ScholarChain.Blocking.MEMBER_BYTES = 3036017
+  ScholarChain.Blocking.MENTION_RECORDS = 4008
+  ScholarChain.Blocking.OVERSIZE_BLOCKS = 29
+  ScholarChain.Blocking.SINGLETON_BLOCKS = 4186
+  ScholarChain.Blocking.TITLE_TOKEN_SIZE_LINES = 77
+  ScholarChain.Blocking.WORK_RECORDS = 310
+  TaskCounter.MAP_INPUT_RECORDS = 4318
+  TaskCounter.MAP_OUTPUT_RECORDS = 10186
+  TaskCounter.REDUCE_INPUT_GROUPS = 4310
+  TaskCounter.REDUCE_INPUT_RECORDS = 10186
+job candidate-refine: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 2800
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 21542
+  ScholarChain.INPUT_RECORDS = 2800
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Refine.BLOCKS_WRITTEN = 425
+  ScholarChain.Refine.LARGEST_LEVEL1_GROUP = 60
+  ScholarChain.Refine.LARGEST_WRITTEN_BLOCK = 50
+  ScholarChain.Refine.LEVEL1_GROUPS = 462
+  ScholarChain.Refine.LEVEL1_OVERSIZE_GROUPS = 10
+  ScholarChain.Refine.LEVEL2_GROUPS = 232
+  ScholarChain.Refine.MEMBERS = 2800
+  ScholarChain.Refine.ORIGINAL_BLOCKS = 29
+  ScholarChain.Refine.PAIRS_EMITTED_LEVEL1 = 21066
+  ScholarChain.Refine.PAIRS_EMITTED_LEVEL2 = 476
+  ScholarChain.Refine.PAIRS_IMPLIED = 144749
+  ScholarChain.Refine.PAIRS_NOT_EMITTED_LEVEL1 = 107759
+  ScholarChain.Refine.PAIRS_NOT_EMITTED_LEVEL2 = 15448
+  ScholarChain.Refine.PAIR_OCCURRENCES = 21542
+  ScholarChain.Refine.TOKEN_SIZES_LOADED = 154
+  ScholarChain.Refine.TOKEN_SIZE_CHARS = 1012
+  ScholarChain.RefineKeyFunction.name-coauthor-v1 = 60
+  ScholarChain.RefineKeyFunction.name-given-surname-v1 = 60
+  ScholarChain.RefineKeyFunction.title-prefix-year-v1 = 60
+  ScholarChain.RefineKeyFunction.title-token-pair-v1 = 2740
+  ScholarChain.RefineKeyFunction.title-token-year-v1 = 2680
+  TaskCounter.MAP_INPUT_RECORDS = 2800
+  TaskCounter.MAP_OUTPUT_RECORDS = 5600
+  TaskCounter.REDUCE_INPUT_GROUPS = 29
+  TaskCounter.REDUCE_INPUT_RECORDS = 5600
+job candidate-member-join: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 8846
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 8846
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.CandidateJoin.BLOCK_LINES = 520
+  ScholarChain.CandidateJoin.BLOCK_REFERENCES = 2917
+  ScholarChain.CandidateJoin.MEMBERS_JOINED = 2917
+  ScholarChain.CandidateJoin.PROFILE_PARTS = 8326
+  ScholarChain.CandidateJoin.RECORDS_WITHOUT_BLOCK = 3896
+  TaskCounter.MAP_INPUT_RECORDS = 8846
+  TaskCounter.MAP_OUTPUT_RECORDS = 11243
+  TaskCounter.REDUCE_INPUT_GROUPS = 4318
+  TaskCounter.REDUCE_INPUT_RECORDS = 11243
+job candidate-pair-features: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 2917
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 22689
+  ScholarChain.INPUT_RECORDS = 2917
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.CandidatePairs.MEMBERS = 2917
+  ScholarChain.CandidatePairs.PAIR_OCCURRENCES = 22689
+  ScholarChain.CandidatePairs.SUB_BLOCKS = 520
+  TaskCounter.MAP_INPUT_RECORDS = 2917
+  TaskCounter.MAP_OUTPUT_RECORDS = 2917
+  TaskCounter.REDUCE_INPUT_GROUPS = 520
+  TaskCounter.REDUCE_INPUT_RECORDS = 2917
+job match-candidates: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 22689
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 19218
+  ScholarChain.EMITTED_PAIRS = 3471
+  ScholarChain.INPUT_RECORDS = 22689
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.FeatureOmitted.MENTION_MENTION.orcidEqual = 1353
+  ScholarChain.FeatureOmitted.WORK_WORK.doiEqual = 925
+  ScholarChain.MatchCandidates.CANDIDATES_MENTION_MENTION = 1362
+  ScholarChain.MatchCandidates.CANDIDATES_WORK_WORK = 2109
+  ScholarChain.MatchCandidates.CANDIDATES_WRITTEN = 3471
+  ScholarChain.MatchCandidates.DUPLICATE_PAIRS_MERGED = 19218
+  ScholarChain.MatchCandidates.PAIR_OCCURRENCES = 22689
+  TaskCounter.MAP_INPUT_RECORDS = 22689
+  TaskCounter.MAP_OUTPUT_RECORDS = 22689
+  TaskCounter.REDUCE_INPUT_GROUPS = 3471
+  TaskCounter.REDUCE_INPUT_RECORDS = 22689
+
+=== Per-job counters, chunk-sorted-v1 (hx3-c) ===
+job dblp-extract: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 286
+  ScholarChain.CONFLICT_RECORDS = 2
+  ScholarChain.DUPLICATE_RECORDS = 4
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 316
+  ScholarChain.MISSING_KEY = 2
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 26
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.DblpRecordType.article = 107
+  ScholarChain.DblpRecordType.book = 19
+  ScholarChain.DblpRecordType.data = 18
+  ScholarChain.DblpRecordType.incollection = 84
+  ScholarChain.DblpRecordType.inproceedings = 22
+  ScholarChain.DblpRecordType.mastersthesis = 18
+  ScholarChain.DblpRecordType.phdthesis = 19
+  ScholarChain.DblpRecordType.proceedings = 18
+  ScholarChain.DblpRecordType.www = 11
+  ScholarChain.Links.ARXIV_LINKS = 1
+  ScholarChain.Links.DOI_LINKS = 412
+  ScholarChain.Links.INVALID_ARXIV_LINKS = 0
+  ScholarChain.Links.INVALID_DOI_LINKS = 0
+  ScholarChain.NonCanonicalId.DBLP:doi = 1
+  ScholarChain.Output.IDENTIFIER_OCCURRENCE_LINES = 705
+  ScholarChain.Output.SOURCE_WORK_ATTRIBUTES = 286
+  ScholarChain.Output.UNSUPPORTED_IDENTIFIERS = 2
+  ScholarChain.Output.WORK_RECORDS = 286
+  ScholarChain.RejectReason.DUPLICATE_KEY_CONFLICT = 2
+  ScholarChain.RejectReason.EMPTY_AUTHOR = 1
+  ScholarChain.RejectReason.MALFORMED_KEY = 1
+  ScholarChain.RejectReason.MALFORMED_YEAR = 2
+  ScholarChain.RejectReason.MISSING_KEY = 2
+  ScholarChain.RejectReason.MISSING_TITLE = 1
+  ScholarChain.RejectReason.UNCLOSED_RECORD = 2
+  ScholarChain.RejectReason.UNDEFINED_ENTITY = 2
+  ScholarChain.RejectReason.UNSUPPORTED_RECORD_TYPE = 11
+  ScholarChain.RejectReason.XML_PARSE_ERROR = 2
+  TaskCounter.MAP_INPUT_RECORDS = 316
+  TaskCounter.MAP_OUTPUT_RECORDS = 316
+  TaskCounter.REDUCE_INPUT_GROUPS = 311
+  TaskCounter.REDUCE_INPUT_RECORDS = 316
+job source-normalize: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 24
+  ScholarChain.CONFLICT_RECORDS = 2
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 39
+  ScholarChain.MISSING_KEY = 2
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 15
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.FieldDiagnostic.RELATED_WORK_ID_NOT_PRESERVED = 16
+  ScholarChain.FieldDiagnostic.SUPPORTED_ID_NOT_PRESERVED = 6
+  ScholarChain.IdNotPreserved.CROSSREF:relation.*[].id = 1
+  ScholarChain.IdNotPreserved.CROSSREF:update-policy = 5
+  ScholarChain.IdNotPreserved.OPENALEX:authorships[].author.observed_orcids[] = 2
+  ScholarChain.IdNotPreserved.OPENALEX:referenced_works[] = 113
+  ScholarChain.IdNotPreserved.OPENALEX:related_works[] = 50
+  ScholarChain.IdNotPreserved.OPENALEX:volume.id = 5
+  ScholarChain.NonCanonicalId.CROSSREF:doi = 1
+  ScholarChain.NonCanonicalId.OPENALEX:doi = 1
+  ScholarChain.Output.ABSTRACT_REFS = 6
+  ScholarChain.Output.FIELD_DIAGNOSTICS = 22
+  ScholarChain.Output.IDENTIFIER_OCCURRENCE_LINES = 105
+  ScholarChain.Output.UNSUPPORTED_IDENTIFIERS = 167
+  ScholarChain.Output.WORK_RECORDS = 24
+  ScholarChain.RejectReason.DUPLICATE_KEY_CONFLICT = 2
+  ScholarChain.RejectReason.EMPTY_AUTHOR = 2
+  ScholarChain.RejectReason.MALFORMED_AUTHORS = 2
+  ScholarChain.RejectReason.MALFORMED_DOI = 1
+  ScholarChain.RejectReason.MALFORMED_JSON = 2
+  ScholarChain.RejectReason.MALFORMED_KEY = 1
+  ScholarChain.RejectReason.MALFORMED_TITLE = 1
+  ScholarChain.RejectReason.MISSING_KEY = 2
+  ScholarChain.RejectReason.MISSING_TITLE = 1
+  ScholarChain.RejectReason.NOT_AN_OBJECT = 1
+  ScholarChain.SourceRecords.CROSSREF = 20
+  ScholarChain.SourceRecords.OPENALEX = 19
+  ScholarChain.UnroutedIdentifier.CROSSREF:EXCLUDED = 20
+  ScholarChain.UnroutedIdentifier.OPENALEX:EXCLUDED = 26
+  TaskCounter.MAP_INPUT_RECORDS = 39
+  TaskCounter.MAP_OUTPUT_RECORDS = 39
+  TaskCounter.REDUCE_INPUT_GROUPS = 38
+  TaskCounter.REDUCE_INPUT_RECORDS = 39
+job source-rekey: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 198
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 17
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 215
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Output.AUTHOR_MENTIONS = 53
+  ScholarChain.Output.INSTITUTIONS = 12
+  ScholarChain.Output.SOURCE_MENTION_ATTRIBUTES = 53
+  ScholarChain.Output.SOURCE_WORK_ATTRIBUTES = 24
+  ScholarChain.Output.TOPICS = 15
+  ScholarChain.Output.VENUES = 1
+  ScholarChain.Output.WORK_TOPICS = 40
+  TaskCounter.MAP_INPUT_RECORDS = 215
+  TaskCounter.MAP_OUTPUT_RECORDS = 215
+  TaskCounter.REDUCE_INPUT_GROUPS = 198
+  TaskCounter.REDUCE_INPUT_RECORDS = 215
+job mention-teams: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 596
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 596
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 2
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Output.AUTHOR_MENTIONS = 3955
+  ScholarChain.Output.MENTION_TEAMS = 310
+  ScholarChain.Output.OVERSIZE_TEAM_REPORT_LINES = 2
+  ScholarChain.Output.SOURCE_WORK_ATTRIBUTES = 286
+  ScholarChain.TeamSize.SIZE_0000 = 40
+  ScholarChain.TeamSize.SIZE_0001 = 34
+  ScholarChain.TeamSize.SIZE_0002 = 94
+  ScholarChain.TeamSize.SIZE_0003 = 15
+  ScholarChain.TeamSize.SIZE_0004 = 9
+  ScholarChain.TeamSize.SIZE_0005_0009 = 16
+  ScholarChain.TeamSize.SIZE_0010_0049 = 99
+  ScholarChain.TeamSize.SIZE_0050_0099 = 1
+  ScholarChain.TeamSize.SIZE_0100_0999 = 1
+  ScholarChain.TeamSize.SIZE_1000_PLUS = 1
+  ScholarChain.TeamsBySource.CROSSREF:MENTION_TEAMS = 11
+  ScholarChain.TeamsBySource.DBLP:MENTION_TEAMS = 286
+  ScholarChain.TeamsBySource.DBLP:OVERSIZE_AUTHOR_TEAM = 2
+  ScholarChain.TeamsBySource.OPENALEX:MENTION_TEAMS = 13
+  TaskCounter.MAP_INPUT_RECORDS = 596
+  TaskCounter.MAP_OUTPUT_RECORDS = 4551
+  TaskCounter.REDUCE_INPUT_GROUPS = 4551
+  TaskCounter.REDUCE_INPUT_RECORDS = 4551
+job mention-pairs: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 310
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 544278
+  ScholarChain.INPUT_RECORDS = 310
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.Output.MENTION_AUTHORSHIPS = 4008
+  ScholarChain.Output.MENTION_PAIR_CANDIDATES = 544278
+  ScholarChain.Output.PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 544278
+  ScholarChain.TeamsBySource.CROSSREF:MENTION_AUTHORSHIPS = 25
+  ScholarChain.TeamsBySource.CROSSREF:MENTION_PAIR_CANDIDATES = 25
+  ScholarChain.TeamsBySource.CROSSREF:PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 25
+  ScholarChain.TeamsBySource.DBLP:MENTION_AUTHORSHIPS = 3955
+  ScholarChain.TeamsBySource.DBLP:MENTION_PAIR_CANDIDATES = 544227
+  ScholarChain.TeamsBySource.DBLP:PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 544227
+  ScholarChain.TeamsBySource.OPENALEX:MENTION_AUTHORSHIPS = 28
+  ScholarChain.TeamsBySource.OPENALEX:MENTION_PAIR_CANDIDATES = 26
+  ScholarChain.TeamsBySource.OPENALEX:PAIRS_EXPANDED_BEFORE_CONSOLIDATION = 26
+  TaskCounter.MAP_INPUT_RECORDS = 310
+  TaskCounter.MAP_OUTPUT_RECORDS = 548286
+  TaskCounter.REDUCE_INPUT_GROUPS = 548286
+  TaskCounter.REDUCE_INPUT_RECORDS = 548286
+job orcid-normalize: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 10
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 21
+  ScholarChain.MISSING_KEY = 2
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 11
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.NonCanonicalId.ORCID:doi = 1
+  ScholarChain.NonCanonicalId.ORCID:orcid = 1
+  ScholarChain.Output.IDENTIFIER_OCCURRENCE_LINES = 24
+  ScholarChain.Output.PERSON_RECORDS = 10
+  ScholarChain.Output.UNSUPPORTED_IDENTIFIERS = 3
+  ScholarChain.RejectReason.MALFORMED_DOI = 2
+  ScholarChain.RejectReason.MALFORMED_KEY = 3
+  ScholarChain.RejectReason.MISSING_KEY = 2
+  ScholarChain.RejectReason.RECORD_PATH_MISMATCH = 2
+  ScholarChain.RejectReason.XML_PARSE_ERROR = 2
+  ScholarChain.SourceRecords.ORCID = 21
+  TaskCounter.MAP_INPUT_RECORDS = 21
+  TaskCounter.MAP_OUTPUT_RECORDS = 21
+  TaskCounter.REDUCE_INPUT_GROUPS = 21
+  TaskCounter.REDUCE_INPUT_RECORDS = 21
+job exact-identifiers: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 834
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 834
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.ExactIdentifiers.CONFLICT_KEYS = 2
+  ScholarChain.ExactIdentifiers.CROSS_SOURCE_KEYS = 17
+  ScholarChain.ExactIdentifiers.DUPLICATE_KEYS = 23
+  ScholarChain.ExactIdentifiers.KEYS = 766
+  ScholarChain.ExactIdentifiers.NS:arxiv = 3
+  ScholarChain.ExactIdentifiers.NS:dblp = 286
+  ScholarChain.ExactIdentifiers.NS:doi = 454
+  ScholarChain.ExactIdentifiers.NS:openalex = 53
+  ScholarChain.ExactIdentifiers.NS:orcid = 38
+  ScholarChain.ExactIdentifiers.OCCURRENCES = 834
+  ScholarChain.ExactIdentifiers.WORK_ID_CONFLICT_KEYS = 2
+  ScholarChain.ExactIdentifiers.arxiv:CLAIMED_WORK_ID = 1
+  ScholarChain.ExactIdentifiers.arxiv:RELATED_WORK_ID = 1
+  ScholarChain.ExactIdentifiers.arxiv:WORK_ID = 1
+  ScholarChain.ExactIdentifiers.dblp:RECORD_ID = 286
+  ScholarChain.ExactIdentifiers.doi:CLAIMED_WORK_ID = 13
+  ScholarChain.ExactIdentifiers.doi:RECORD_ID = 11
+  ScholarChain.ExactIdentifiers.doi:WORK_ID = 430
+  ScholarChain.ExactIdentifiers.openalex:AUTHOR_ID = 27
+  ScholarChain.ExactIdentifiers.openalex:RECORD_ID = 26
+  ScholarChain.ExactIdentifiers.orcid:AUTHOR_ID = 28
+  ScholarChain.ExactIdentifiers.orcid:RECORD_ID = 10
+  TaskCounter.MAP_INPUT_RECORDS = 834
+  TaskCounter.MAP_OUTPUT_RECORDS = 834
+  TaskCounter.REDUCE_INPUT_GROUPS = 766
+  TaskCounter.REDUCE_INPUT_RECORDS = 834
+job candidate-blocking: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 4318
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 66096
+  ScholarChain.INPUT_RECORDS = 4318
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 29
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.BlockKeyFunction.name-surname-initial-v1 = 4008
+  ScholarChain.BlockKeyFunction.title-prefix3-v1 = 310
+  ScholarChain.BlockKeyFunction.title-token-v1 = 3044
+  ScholarChain.BlockSize.SIZE_0001 = 4186
+  ScholarChain.BlockSize.SIZE_0002 = 28
+  ScholarChain.BlockSize.SIZE_0003 = 42
+  ScholarChain.BlockSize.SIZE_0004 = 9
+  ScholarChain.BlockSize.SIZE_0005_0009 = 9
+  ScholarChain.BlockSize.SIZE_0010_0049 = 7
+  ScholarChain.BlockSize.SIZE_0050_0099 = 18
+  ScholarChain.BlockSize.SIZE_0100_0999 = 11
+  ScholarChain.Blocking.BLOCKS = 4310
+  ScholarChain.Blocking.BLOCKS_WRITTEN = 163
+  ScholarChain.Blocking.BLOCK_KEYS = 7362
+  ScholarChain.Blocking.CANDIDATE_PAIRS_EMITTED = 66096
+  ScholarChain.Blocking.CANDIDATE_PAIRS_IMPLIED = 145896
+  ScholarChain.Blocking.CANDIDATE_PAIRS_NOT_EMITTED_BY_POLICY = 79800
+  ScholarChain.Blocking.LARGEST_BLOCK_SIZE = 195
+  ScholarChain.Blocking.MEMBERS_IN_OVERSIZE_BLOCKS = 2800
+  ScholarChain.Blocking.MEMBER_BYTES = 2160100
+  ScholarChain.Blocking.MENTION_RECORDS = 4008
+  ScholarChain.Blocking.OVERSIZE_BLOCKS = 29
+  ScholarChain.Blocking.SINGLETON_BLOCKS = 4186
+  ScholarChain.Blocking.WORK_RECORDS = 310
+  TaskCounter.MAP_INPUT_RECORDS = 4318
+  TaskCounter.MAP_OUTPUT_RECORDS = 7362
+  TaskCounter.REDUCE_INPUT_GROUPS = 4310
+  TaskCounter.REDUCE_INPUT_RECORDS = 7362
+job candidate-refine: SKIPPED (no input), reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 0
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 0
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+job candidate-member-join: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 8489
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 0
+  ScholarChain.INPUT_RECORDS = 8489
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.CandidateJoin.BLOCK_LINES = 163
+  ScholarChain.CandidateJoin.BLOCK_REFERENCES = 3175
+  ScholarChain.CandidateJoin.MEMBERS_JOINED = 3175
+  ScholarChain.CandidateJoin.PROFILE_PARTS = 8326
+  ScholarChain.CandidateJoin.RECORDS_WITHOUT_BLOCK = 3880
+  TaskCounter.MAP_INPUT_RECORDS = 8489
+  TaskCounter.MAP_OUTPUT_RECORDS = 11501
+  TaskCounter.REDUCE_INPUT_GROUPS = 4318
+  TaskCounter.REDUCE_INPUT_RECORDS = 11501
+job candidate-pair-features: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 3175
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 0
+  ScholarChain.EMITTED_PAIRS = 66096
+  ScholarChain.INPUT_RECORDS = 3175
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.CandidatePairs.MEMBERS = 3175
+  ScholarChain.CandidatePairs.PAIR_OCCURRENCES = 66096
+  ScholarChain.CandidatePairs.SUB_BLOCKS = 163
+  TaskCounter.MAP_INPUT_RECORDS = 3175
+  TaskCounter.MAP_OUTPUT_RECORDS = 3175
+  TaskCounter.REDUCE_INPUT_GROUPS = 163
+  TaskCounter.REDUCE_INPUT_RECORDS = 3175
+job match-candidates: ran, reduce tasks 2, launched maps 0, launched reduces 0
+  ScholarChain.ACCEPTED_RECORDS = 66096
+  ScholarChain.CONFLICT_RECORDS = 0
+  ScholarChain.DUPLICATE_RECORDS = 53466
+  ScholarChain.EMITTED_PAIRS = 12630
+  ScholarChain.INPUT_RECORDS = 66096
+  ScholarChain.MISSING_KEY = 0
+  ScholarChain.OVERSIZE_AUTHOR_TEAM = 0
+  ScholarChain.OVERSIZE_BLOCK = 0
+  ScholarChain.REJECTED_RECORDS = 0
+  ScholarChain.SCHEMA_FAILURE = 0
+  ScholarChain.FeatureOmitted.MENTION_MENTION.orcidEqual = 1378
+  ScholarChain.FeatureOmitted.WORK_WORK.doiEqual = 4050
+  ScholarChain.MatchCandidates.CANDIDATES_MENTION_MENTION = 1387
+  ScholarChain.MatchCandidates.CANDIDATES_WORK_WORK = 11243
+  ScholarChain.MatchCandidates.CANDIDATES_WRITTEN = 12630
+  ScholarChain.MatchCandidates.DUPLICATE_PAIRS_MERGED = 53466
+  ScholarChain.MatchCandidates.PAIR_OCCURRENCES = 66096
+  TaskCounter.MAP_INPUT_RECORDS = 66096
+  TaskCounter.MAP_OUTPUT_RECORDS = 66096
+  TaskCounter.REDUCE_INPUT_GROUPS = 12630
+  TaskCounter.REDUCE_INPUT_RECORDS = 66096
+
+=== refined-block-v1 lines (all 29), hx3-a ===
+refined-block-v1 WORK_WORK 'title-token-v1:synthetic' size 195 L1 groups 48 (largest 60, oversize 1) L2 groups 20 (largest 3, oversize 0) no-L1 0 no-L2 0 written 35 (largest 44) implied 18915 e1 1097 e2 60 ec 0 n1 16048 n2 1710 nc 0 occ 1157 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:split' size 140 L1 groups 28 (largest 52, oversize 1) L2 groups 28 (largest 3, oversize 0) no-L1 0 no-L2 0 written 31 (largest 14) implied 9730 e1 314 e2 29 ec 0 n1 8090 n2 1297 nc 0 occ 343 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:stress' size 140 L1 groups 28 (largest 52, oversize 1) L2 groups 28 (largest 3, oversize 0) no-L1 0 no-L2 0 written 31 (largest 14) implied 9730 e1 314 e2 29 ec 0 n1 8090 n2 1297 nc 0 occ 343 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:markup' size 107 L1 groups 18 (largest 47, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 11 (largest 47) implied 5671 e1 1271 e2 0 ec 0 n1 4400 n2 0 nc 0 occ 1271 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:shuffle' size 106 L1 groups 19 (largest 45, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 8 (largest 45) implied 5565 e1 1177 e2 0 ec 0 n1 4388 n2 0 nc 0 occ 1177 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:boundary' size 105 L1 groups 19 (largest 41, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 41) implied 5460 e1 1024 e2 0 ec 0 n1 4436 n2 0 nc 0 occ 1024 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:sequence' size 103 L1 groups 20 (largest 41, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 41) implied 5253 e1 1019 e2 0 ec 0 n1 4234 n2 0 nc 0 occ 1019 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:record' size 102 L1 groups 22 (largest 38, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 38) implied 5151 e1 887 e2 0 ec 0 n1 4264 n2 0 nc 0 occ 887 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:team' size 102 L1 groups 21 (largest 43, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 9 (largest 43) implied 5151 e1 1060 e2 0 ec 0 n1 4091 n2 0 nc 0 occ 1060 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:reducer' size 101 L1 groups 21 (largest 36, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 13 (largest 36) implied 5050 e1 821 e2 0 ec 0 n1 4229 n2 0 nc 0 occ 821 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:fixture' size 100 L1 groups 20 (largest 42, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 11 (largest 42) implied 4950 e1 1010 e2 0 ec 0 n1 3940 n2 0 nc 0 occ 1010 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:coauthor' size 98 L1 groups 23 (largest 41, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 7 (largest 41) implied 4753 e1 960 e2 0 ec 0 n1 3793 n2 0 nc 0 occ 960 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:deterministic' size 98 L1 groups 19 (largest 40, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 40) implied 4753 e1 930 e2 0 ec 0 n1 3823 n2 0 nc 0 occ 930 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:entity' size 98 L1 groups 19 (largest 40, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 9 (largest 40) implied 4753 e1 972 e2 0 ec 0 n1 3781 n2 0 nc 0 occ 972 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:offset' size 98 L1 groups 17 (largest 41, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 41) implied 4753 e1 988 e2 0 ec 0 n1 3765 n2 0 nc 0 occ 988 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:venue' size 96 L1 groups 18 (largest 43, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 9 (largest 43) implied 4560 e1 1053 e2 0 ec 0 n1 3507 n2 0 nc 0 occ 1053 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:graph' size 95 L1 groups 19 (largest 39, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 11 (largest 39) implied 4465 e1 868 e2 0 ec 0 n1 3597 n2 0 nc 0 occ 868 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:year' size 95 L1 groups 18 (largest 39, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 11 (largest 39) implied 4465 e1 883 e2 0 ec 0 n1 3582 n2 0 nc 0 occ 883 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:bounded' size 94 L1 groups 16 (largest 38, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 38) implied 4371 e1 856 e2 0 ec 0 n1 3515 n2 0 nc 0 occ 856 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:mapper' size 93 L1 groups 9 (largest 42, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 8 (largest 42) implied 4278 e1 1074 e2 0 ec 0 n1 3204 n2 0 nc 0 occ 1074 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:partition' size 93 L1 groups 12 (largest 41, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 10 (largest 41) implied 4278 e1 967 e2 0 ec 0 n1 3311 n2 0 nc 0 occ 967 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:unicode' size 92 L1 groups 10 (largest 52, oversize 1) L2 groups 28 (largest 3, oversize 0) no-L1 0 no-L2 0 written 25 (largest 13) implied 4186 e1 138 e2 29 ec 0 n1 2722 n2 1297 nc 0 occ 167 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:placeholder' size 88 L1 groups 9 (largest 52, oversize 1) L2 groups 28 (largest 3, oversize 0) no-L1 0 no-L2 0 written 23 (largest 13) implied 3828 e1 138 e2 29 ec 0 n1 2364 n2 1297 nc 0 occ 167 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:study' size 61 L1 groups 2 (largest 60, oversize 1) L2 groups 20 (largest 3, oversize 0) no-L1 0 no-L2 0 written 20 (largest 3) implied 1830 e1 0 e2 60 ec 0 n1 60 n2 1710 nc 0 occ 60 rep 0
+refined-block-v1 MENTION_MENTION 'name-surname-initial-v1:placeholder a' size 60 L1 groups 3 (largest 50, oversize 0) L2 groups 0 (largest 0, oversize 0) no-L1 0 no-L2 0 written 3 (largest 50) implied 1770 e1 1245 e2 0 ec 0 n1 525 n2 0 nc 0 occ 1245 rep 0
+refined-block-v1 WORK_WORK 'title-prefix3-v1:synthetic common name' size 60 L1 groups 1 (largest 60, oversize 1) L2 groups 20 (largest 3, oversize 0) no-L1 0 no-L2 0 written 20 (largest 3) implied 1770 e1 0 e2 60 ec 0 n1 0 n2 1710 nc 0 occ 60 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:common' size 60 L1 groups 1 (largest 60, oversize 1) L2 groups 20 (largest 3, oversize 0) no-L1 0 no-L2 0 written 20 (largest 3) implied 1770 e1 0 e2 60 ec 0 n1 0 n2 1710 nc 0 occ 60 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:name' size 60 L1 groups 1 (largest 60, oversize 1) L2 groups 20 (largest 3, oversize 0) no-L1 0 no-L2 0 written 20 (largest 3) implied 1770 e1 0 e2 60 ec 0 n1 0 n2 1710 nc 0 occ 60 rep 0
+refined-block-v1 WORK_WORK 'title-token-v1:part' size 60 L1 groups 1 (largest 60, oversize 1) L2 groups 20 (largest 3, oversize 0) no-L1 0 no-L2 0 written 20 (largest 3) implied 1770 e1 0 e2 60 ec 0 n1 0 n2 1710 nc 0 occ 60 rep 0
+TOTAL over 29 original blocks: {"blockSize": 2800, "blocksWritten": 425, "level1Groups": 462, "level1Oversize": 10, "level2Groups": 232, "level2Oversize": 0, "membersWithoutLevel1Key": 0, "membersWithoutLevel2Key": 0, "pairOccurrences": 21542, "pairOccurrencesRepeated": 0, "pairsEmitted": 21542, "pairsEmittedChunk": 0, "pairsEmittedLevel1": 21066, "pairsEmittedLevel2": 476, "pairsImplied": 144749, "pairsNotEmitted": 123207, "pairsNotEmittedChunk": 0, "pairsNotEmittedLevel1": 107759, "pairsNotEmittedLevel2": 15448}
+BY KIND: {"MENTION_MENTION": {"blocks": 1, "e1": 1245, "e2": 0, "ec": 0, "implied": 1770, "members": 60}, "WORK_WORK": {"blocks": 28, "e1": 19821, "e2": 476, "ec": 0, "implied": 142979, "members": 2740}}
+
+=== Summary report lines (teams, blocks), hx3-a ===
+largest team 1000 (journals/synthp4giant/Giant24, sw1:dd9e474970b7d4cc36bc0d6c9aa9605e25808f206e2ffb9af8611719e2d5c613), pair expansion 499500, teams 310
+largest team CROSSREF 5 (10.1007/978-0-387-31439-6_776, sw1:76b8360f362ccae90ae6c0b288f4d5f7c9b8a1cbf36385c84abd02b051714736), pair expansion 10, teams 11
+largest team DBLP 1000 (journals/synthp4giant/Giant24, sw1:dd9e474970b7d4cc36bc0d6c9aa9605e25808f206e2ffb9af8611719e2d5c613), pair expansion 499500, teams 286
+largest team OPENALEX 5 (W973186634, sw1:7882be340a0c866adb6e3265f4dadcadc4c206d99c51f2135a6e8433174e58b5), pair expansion 10, teams 13
+oversize teams 2 (the 2 largest listed; all in file://hx3-a/out/reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-teams/)
+oversize team DBLP journals/synthp4giant/Giant24 size 1000 pairs 499500 (threshold 100)
+oversize team DBLP journals/synthp4split/S070 size 150 pairs 11175 (threshold 100)
+largest block WORK_WORK 'title-token-v1:synthetic' size 195 pairs implied 18915 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:split' size 140 pairs implied 9730 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:stress' size 140 pairs implied 9730 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:markup' size 107 pairs implied 5671 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:shuffle' size 106 pairs implied 5565 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:boundary' size 105 pairs implied 5460 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:sequence' size 103 pairs implied 5253 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:record' size 102 pairs implied 5151 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:team' size 102 pairs implied 5151 emitted 0 not emitted 0 (oversize)
+largest block WORK_WORK 'title-token-v1:reducer' size 101 pairs implied 5050 emitted 0 not emitted 0 (oversize)
+oversize blocks 29 (the 10 largest listed; all in file://hx3-a/out/reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-blocks/)
+oversize block WORK_WORK 'title-token-v1:synthetic' size 195 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 18915 emitted 0 not emitted 0 deferred to refinement 18915
+oversize block WORK_WORK 'title-token-v1:split' size 140 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 9730 emitted 0 not emitted 0 deferred to refinement 9730
+oversize block WORK_WORK 'title-token-v1:stress' size 140 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 9730 emitted 0 not emitted 0 deferred to refinement 9730
+oversize block WORK_WORK 'title-token-v1:markup' size 107 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5671 emitted 0 not emitted 0 deferred to refinement 5671
+oversize block WORK_WORK 'title-token-v1:shuffle' size 106 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5565 emitted 0 not emitted 0 deferred to refinement 5565
+oversize block WORK_WORK 'title-token-v1:boundary' size 105 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5460 emitted 0 not emitted 0 deferred to refinement 5460
+oversize block WORK_WORK 'title-token-v1:sequence' size 103 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5253 emitted 0 not emitted 0 deferred to refinement 5253
+oversize block WORK_WORK 'title-token-v1:record' size 102 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5151 emitted 0 not emitted 0 deferred to refinement 5151
+oversize block WORK_WORK 'title-token-v1:team' size 102 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5151 emitted 0 not emitted 0 deferred to refinement 5151
+oversize block WORK_WORK 'title-token-v1:reducer' size 101 (max 50, policy refine-then-chunk-v1) sub-blocks 0 pairs implied 5050 emitted 0 not emitted 0 deferred to refinement 5050
+refined blocks 29 (the 10 largest listed; all in file://hx3-a/out/reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/)
+refined block WORK_WORK 'title-token-v1:synthetic' size 195 level-1 groups 48 (largest 60, oversize 1) level-2 groups 20 (largest 3) largest written 44 pairs implied 18915 emitted level-1 1097 level-2 60 chunk 0 not emitted level-1 16048 level-2 1710 chunk 0
+refined block WORK_WORK 'title-token-v1:split' size 140 level-1 groups 28 (largest 52, oversize 1) level-2 groups 28 (largest 3) largest written 14 pairs implied 9730 emitted level-1 314 level-2 29 chunk 0 not emitted level-1 8090 level-2 1297 chunk 0
+refined block WORK_WORK 'title-token-v1:stress' size 140 level-1 groups 28 (largest 52, oversize 1) level-2 groups 28 (largest 3) largest written 14 pairs implied 9730 emitted level-1 314 level-2 29 chunk 0 not emitted level-1 8090 level-2 1297 chunk 0
+refined block WORK_WORK 'title-token-v1:markup' size 107 level-1 groups 18 (largest 47, oversize 0) level-2 groups 0 (largest 0) largest written 47 pairs implied 5671 emitted level-1 1271 level-2 0 chunk 0 not emitted level-1 4400 level-2 0 chunk 0
+refined block WORK_WORK 'title-token-v1:shuffle' size 106 level-1 groups 19 (largest 45, oversize 0) level-2 groups 0 (largest 0) largest written 45 pairs implied 5565 emitted level-1 1177 level-2 0 chunk 0 not emitted level-1 4388 level-2 0 chunk 0
+refined block WORK_WORK 'title-token-v1:boundary' size 105 level-1 groups 19 (largest 41, oversize 0) level-2 groups 0 (largest 0) largest written 41 pairs implied 5460 emitted level-1 1024 level-2 0 chunk 0 not emitted level-1 4436 level-2 0 chunk 0
+refined block WORK_WORK 'title-token-v1:sequence' size 103 level-1 groups 20 (largest 41, oversize 0) level-2 groups 0 (largest 0) largest written 41 pairs implied 5253 emitted level-1 1019 level-2 0 chunk 0 not emitted level-1 4234 level-2 0 chunk 0
+refined block WORK_WORK 'title-token-v1:record' size 102 level-1 groups 22 (largest 38, oversize 0) level-2 groups 0 (largest 0) largest written 38 pairs implied 5151 emitted level-1 887 level-2 0 chunk 0 not emitted level-1 4264 level-2 0 chunk 0
+refined block WORK_WORK 'title-token-v1:team' size 102 level-1 groups 21 (largest 43, oversize 0) level-2 groups 0 (largest 0) largest written 43 pairs implied 5151 emitted level-1 1060 level-2 0 chunk 0 not emitted level-1 4091 level-2 0 chunk 0
+refined block WORK_WORK 'title-token-v1:reducer' size 101 level-1 groups 21 (largest 36, oversize 0) level-2 groups 0 (largest 0) largest written 36 pairs implied 5050 emitted level-1 821 level-2 0 chunk 0 not emitted level-1 4229 level-2 0 chunk 0
+
+=== Summary report lines (teams, blocks), hx3-c ===
+largest team 1000 (journals/synthp4giant/Giant24, sw1:dd9e474970b7d4cc36bc0d6c9aa9605e25808f206e2ffb9af8611719e2d5c613), pair expansion 499500, teams 310
+largest team CROSSREF 5 (10.1007/978-0-387-31439-6_776, sw1:76b8360f362ccae90ae6c0b288f4d5f7c9b8a1cbf36385c84abd02b051714736), pair expansion 10, teams 11
+largest team DBLP 1000 (journals/synthp4giant/Giant24, sw1:dd9e474970b7d4cc36bc0d6c9aa9605e25808f206e2ffb9af8611719e2d5c613), pair expansion 499500, teams 286
+largest team OPENALEX 5 (W973186634, sw1:7882be340a0c866adb6e3265f4dadcadc4c206d99c51f2135a6e8433174e58b5), pair expansion 10, teams 13
+oversize teams 2 (the 2 largest listed; all in file://hx3-c/out/reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-teams/)
+oversize team DBLP journals/synthp4giant/Giant24 size 1000 pairs 499500 (threshold 100)
+oversize team DBLP journals/synthp4split/S070 size 150 pairs 11175 (threshold 100)
+largest block WORK_WORK 'title-token-v1:synthetic' size 195 pairs implied 18915 emitted 4665 not emitted 14250 (oversize)
+largest block WORK_WORK 'title-token-v1:split' size 140 pairs implied 9730 emitted 3230 not emitted 6500 (oversize)
+largest block WORK_WORK 'title-token-v1:stress' size 140 pairs implied 9730 emitted 3230 not emitted 6500 (oversize)
+largest block WORK_WORK 'title-token-v1:markup' size 107 pairs implied 5671 emitted 2471 not emitted 3200 (oversize)
+largest block WORK_WORK 'title-token-v1:shuffle' size 106 pairs implied 5565 emitted 2465 not emitted 3100 (oversize)
+largest block WORK_WORK 'title-token-v1:boundary' size 105 pairs implied 5460 emitted 2460 not emitted 3000 (oversize)
+largest block WORK_WORK 'title-token-v1:sequence' size 103 pairs implied 5253 emitted 2453 not emitted 2800 (oversize)
+largest block WORK_WORK 'title-token-v1:record' size 102 pairs implied 5151 emitted 2451 not emitted 2700 (oversize)
+largest block WORK_WORK 'title-token-v1:team' size 102 pairs implied 5151 emitted 2451 not emitted 2700 (oversize)
+largest block WORK_WORK 'title-token-v1:reducer' size 101 pairs implied 5050 emitted 2450 not emitted 2600 (oversize)
+oversize blocks 29 (the 10 largest listed; all in file://hx3-c/out/reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-blocks/)
+oversize block WORK_WORK 'title-token-v1:synthetic' size 195 (max 50, policy chunk-sorted-v1) sub-blocks 4 pairs implied 18915 emitted 4665 not emitted 14250
+oversize block WORK_WORK 'title-token-v1:split' size 140 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 9730 emitted 3230 not emitted 6500
+oversize block WORK_WORK 'title-token-v1:stress' size 140 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 9730 emitted 3230 not emitted 6500
+oversize block WORK_WORK 'title-token-v1:markup' size 107 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 5671 emitted 2471 not emitted 3200
+oversize block WORK_WORK 'title-token-v1:shuffle' size 106 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 5565 emitted 2465 not emitted 3100
+oversize block WORK_WORK 'title-token-v1:boundary' size 105 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 5460 emitted 2460 not emitted 3000
+oversize block WORK_WORK 'title-token-v1:sequence' size 103 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 5253 emitted 2453 not emitted 2800
+oversize block WORK_WORK 'title-token-v1:record' size 102 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 5151 emitted 2451 not emitted 2700
+oversize block WORK_WORK 'title-token-v1:team' size 102 (max 50, policy chunk-sorted-v1) sub-blocks 3 pairs implied 5151 emitted 2451 not emitted 2700
+oversize block WORK_WORK 'title-token-v1:reducer' size 101 (max 50, policy chunk-sorted-v1) sub-blocks 2 pairs implied 5050 emitted 2450 not emitted 2600
+
+=== Byte comparison hx3-a vs hx3-b ===
+files A 614 B 614 common 614 identical 610 differ 4
+only in A 0
+only in B 0
+  differs curated/run-manifests/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/.run-manifest.json.crc
+  differs curated/run-manifests/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/run-manifest.json
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/.counters.json.crc
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/counters.json
+
+=== Byte comparison hx3-a vs hx3-c ===
+files A 614 B 586 common 586 identical 558 differ 28
+only in A 28
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/oversize-members/._SUCCESS.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/oversize-members/.part-r-00000.jsonl.gz.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/oversize-members/.part-r-00001.jsonl.gz.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/oversize-members/_SUCCESS
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/oversize-members/part-r-00000.jsonl.gz
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/oversize-members/part-r-00001.jsonl.gz
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/token-sizes/._SUCCESS.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/token-sizes/.part-r-00000.jsonl.gz.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/token-sizes/.part-r-00001.jsonl.gz.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/token-sizes/_SUCCESS
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/token-sizes/part-r-00000.jsonl.gz
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/token-sizes/part-r-00001.jsonl.gz
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/._SUCCESS.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/_SUCCESS
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/blocks/._SUCCESS.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/blocks/.part-r-00000.jsonl.gz.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/blocks/.part-r-00001.jsonl.gz.crc
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/blocks/_SUCCESS
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/blocks/part-r-00000.jsonl.gz
+  A-only _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-refine/blocks/part-r-00001.jsonl.gz
+  A-only rejects/candidate-refine/run=run-5a1e3c00-0000-4000-8000-000000000003/._SUCCESS.crc
+  A-only rejects/candidate-refine/run=run-5a1e3c00-0000-4000-8000-000000000003/_SUCCESS
+  A-only reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/._SUCCESS.crc
+  A-only reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/.part-r-00000.jsonl.gz.crc
+  A-only reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/.part-r-00001.jsonl.gz.crc
+  A-only reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/_SUCCESS
+  A-only reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/part-r-00000.jsonl.gz
+  A-only reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/refined-blocks/part-r-00001.jsonl.gz
+only in B 0
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/blocks/.part-r-00000.jsonl.gz.crc
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/blocks/.part-r-00001.jsonl.gz.crc
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/blocks/part-r-00000.jsonl.gz
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-blocking/blocks/part-r-00001.jsonl.gz
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-member-join/members/.part-r-00000.jsonl.gz.crc
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-member-join/members/.part-r-00001.jsonl.gz.crc
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-member-join/members/part-r-00000.jsonl.gz
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-member-join/members/part-r-00001.jsonl.gz
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-pair-features/pairs/.part-r-00000.jsonl.gz.crc
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-pair-features/pairs/.part-r-00001.jsonl.gz.crc
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-pair-features/pairs/part-r-00000.jsonl.gz
+  differs _work/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/candidate-pair-features/pairs/part-r-00001.jsonl.gz
+  differs curated/match-candidates/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/.part-r-00000.jsonl.gz.crc
+  differs curated/match-candidates/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/.part-r-00001.jsonl.gz.crc
+  differs curated/match-candidates/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/part-r-00000.jsonl.gz
+  differs curated/match-candidates/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/part-r-00001.jsonl.gz
+  differs curated/run-manifests/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/.run-manifest.json.crc
+  differs curated/run-manifests/source=scholarchain/snapshot=run-5a1e3c00-0000-4000-8000-000000000003/run=run-5a1e3c00-0000-4000-8000-000000000003/run-manifest.json
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/.counters.json.crc
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/counters.json
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/largest-blocks/.part-r-00000.jsonl.gz.crc
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/largest-blocks/.part-r-00001.jsonl.gz.crc
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/largest-blocks/part-r-00000.jsonl.gz
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/largest-blocks/part-r-00001.jsonl.gz
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-blocks/.part-r-00000.jsonl.gz.crc
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-blocks/.part-r-00001.jsonl.gz.crc
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-blocks/part-r-00000.jsonl.gz
+  differs reports/hadoop/run=run-5a1e3c00-0000-4000-8000-000000000003/oversize-blocks/part-r-00001.jsonl.gz

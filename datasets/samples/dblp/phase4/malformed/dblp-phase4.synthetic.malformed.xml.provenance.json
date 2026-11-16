@@ -18,12 +18,12 @@
     {
       "bytes": 1874,
       "path": "dblp/phase4/malformed/dblp-phase4.synthetic.malformed.xml",
-      "sha256": "151c80f7f6208c694f0541187e44afc0a8703d969e732e3fa55028021bb167ca"
+      "sha256": "14feb088f5c4c6b28db5dda82e60a0cb513ee7420c63c7e57fd634ea5b5c5bbd"
     }
   ],
   "fixture_set": "phase4",
   "generator": "datasets/scripts/make_phase4_fixtures.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "malformed",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

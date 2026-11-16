@@ -31,6 +31,17 @@ The raw samples keep every identifier as published (URL form). Core stores the n
 | `doi` | `doi`, `ids.doi` (URL form `https://doi.org/10.…`) | the bare, lower-cased DOI: `ExternalIds.normalizeDoi` |
 | `orcid` | `authorships[].author.orcid` (URL form); `authorships[].raw_orcid` when present (added under RELEASE 2026-04-29 per the release notes) | the bare hyphenated iD: `ExternalIds.normalizeOrcid` |
 
+### Identifier read rules: carriers, whitespace, non-canonical forms (work order DS3, R13b M2)
+
+`datasets/scripts/parsers.py` checks the work `doi` and each `authorships[].author.orcid` with the core §2 rules and returns the normal form. A value is **non-canonical** in its namespace (the parsed record's `noncanonical` field, which Hadoop counts in counter group `ScholarChain.NonCanonicalId`, one counter per `<SOURCE>:<namespace>`, for example `OPENALEX:doi`) when it is valid but differs from its normal form beyond the carrier the source format defines (`is_canonical_in_carrier`, `DOI_URL_CARRIERS`, `ORCID_URL_CARRIERS`).
+
+| Field | Carrier (canonical as written) | Whitespace | Non-canonical when |
+|---|---|---|---|
+| `doi` (namespace `doi`) | exactly one of `https://doi.org/`, `http://doi.org/`, `https://dx.doi.org/`, `http://dx.doi.org/` (lower-case) followed by the normal form | not stripped (JSON string) | the carrier is not lower-case (for example `HTTPS://DOI.ORG/…`) or the DOI has an upper-case letter |
+| `authorships[].author.orcid` (namespace `orcid`) | exactly `https://orcid.org/` or `http://orcid.org/` (lower-case) followed by the hyphenated iD | not stripped (JSON string) | the value is not one carrier followed by exactly the normal form (an upper-case carrier, `orcid.org/…`, a bare iD, the compact form, a lower-case `x`) |
+
+Exceptions where a value core §2 accepts is malformed here: (1) a `doi` that is not a DOI URL, such as a bare `10.…` or `doi:10.…`, because the source format defines the field as a DOI URL (open point for the human, review R13b); (2) surrounding whitespace in either field (core applies `String.strip`; the validator strips nothing from JSON strings, so any surrounding whitespace, including the non-breaking spaces of §2.0, makes the record malformed); (3) values whose acceptance depends on Unicode NFC (the parsers apply none). Carrier prefixes are matched case-insensitively as Java `regionMatches(true, …)` does (U+0131 and U+0130 also match `i`, U+017F matches `s`). The OpenAlex `id` fields are checked as written (`https://openalex.org/W…`, `…/A…`).
+
 Core's functions are in `modules/core/src/main/scala/scholarchain/core/ids/Namespaces.scala`. Bibliographic linkage fields: `title`, `publication_year`, the order of `authorships`, and the source (venue).
 
 ## Nullability and known quirks
@@ -57,4 +68,4 @@ Core's functions are in `modules/core/src/main/scala/scholarchain/core/ids/Names
 
 - `samples/openalex/openalex-works.real.jsonl` (real, CC0): five works, one per line, sorted by DOI. They share their DOIs with the DBLP and Crossref samples.
 - `samples/openalex/malformed/openalex-works.synthetic.malformed.jsonl`: five invalid records.
-- `samples/openalex/phase4/` (synthetic, Phase 4): seven works (shared and conflicting DOIs, institutions, topics, synthetic `abstract_inverted_index`, unsupported IDs) and a malformed fixture with six cases; see `phase4-fixtures.md`.
+- `samples/openalex/phase4/` (synthetic, Phase 4): seven works (shared and conflicting DOIs, institutions, topics, synthetic `abstract_inverted_index`, unsupported IDs) and a malformed fixture with seven cases, the last a complete work whose only defect is an invalid author ORCID (R4-MINOR-4); see `phase4-fixtures.md`.

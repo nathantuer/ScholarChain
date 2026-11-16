@@ -104,6 +104,19 @@
     "text",
     "workId"
   ],
+  "exact-identifier-occurrence.json": [
+    "fieldPath",
+    "mentionId",
+    "namespace",
+    "position",
+    "provenance",
+    "relation",
+    "schemaVersion",
+    "source",
+    "sourceRecordId",
+    "sourceWorkId",
+    "value"
+  ],
   "graph-edge.json": [
     "edgeId",
     "edgeType",
@@ -196,6 +209,18 @@
     "workId",
     "year"
   ],
+  "person-record.json": [
+    "claimedWorks",
+    "employmentOrganizations",
+    "familyName",
+    "givenNames",
+    "normalizedName",
+    "provenance",
+    "rawName",
+    "schemaVersion",
+    "source",
+    "sourceRecordId"
+  ],
   "provenance.json": [
     "policyVersion",
     "runId",
@@ -254,6 +279,48 @@
     "schemaVersion",
     "stage",
     "startedAt"
+  ],
+  "source-mention-attributes.json": [
+    "affiliationTexts",
+    "familyName",
+    "givenName",
+    "mentionId",
+    "orcidAuthenticated",
+    "position",
+    "positionLabel",
+    "provenance",
+    "schemaVersion",
+    "source",
+    "sourceDisplayName",
+    "sourceRecordId",
+    "workId"
+  ],
+  "source-work-attributes.json": [
+    "crossrefKey",
+    "links",
+    "provenance",
+    "publtype",
+    "recordType",
+    "schemaVersion",
+    "source",
+    "sourceModified",
+    "sourceRecordId",
+    "sourceWorkId",
+    "url",
+    "venueText",
+    "workId"
+  ],
+  "source-work-topic.json": [
+    "fieldPath",
+    "label",
+    "provenance",
+    "schemaVersion",
+    "source",
+    "sourceRecordId",
+    "sourceScore",
+    "sourceWorkId",
+    "topicId",
+    "workId"
   ],
   "topic.json": [
     "externalIds",

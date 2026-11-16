@@ -5,3 +5,4 @@
 {"DOI": "10.5555/scholarchain-synthetic-p4-0915", "author": [{"given": "Only-Given"}]}
 {"DOI": "10.5555/scholarchain-synthetic-p4-0916", "author": [{"family": "Bad", "ORCID": "https://orcid.org/0000-0000-0001-1010"}]}
 {"DOI": "10.5555/scholarchain-synthetic-p4-0917", "title": "Synthetic String Title"}
+{"DOI":"10.5555/scholarchain-synthetic-p4-0918","URL":"https://doi.org/10.5555/scholarchain-synthetic-p4-0918","author":[{"ORCID":"https://orcid.org/0000-0000-0001-1010","affiliation":[{"name":"Synthetic University of Example"}],"authenticated-orcid":false,"family":"Synthetic-Author","given":"Invalid-Orcid","sequence":"first"}],"container-title":["Synthetic Journal of Placeholders"],"issued":{"date-parts":[[2024]]},"subject":["Synthetic Subject Alpha"],"title":["A Synthetic Work With Only An Invalid Author ORCID"],"type":"journal-article"}

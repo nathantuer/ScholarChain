@@ -1,10 +1,10 @@
 {
   "cases": [
     "bad check character",
-    "lower-case x check character",
+    "bad check character written as a lower-case x (wrong after upper-casing)",
     "missing common:path",
     "record path disagrees with the iD",
-    "prefixed work DOI",
+    "work DOI that fails the DOI pattern after one leading doi: is stripped",
     "broken XML"
   ],
   "expected_problem_count": 6,
@@ -12,12 +12,12 @@
     {
       "bytes": 2023,
       "path": "orcid/phase4/malformed/orcid-records-phase4.synthetic.malformed.xml",
-      "sha256": "6d55486cdbf642fb3c1f48e11e71cabaeabdfe9c5aed44a644c8c762515d22b1"
+      "sha256": "5d173c8462aa2acfdc6f158ed71f9ad8eea47739b5a6387539298695d4ada1db"
     }
   ],
   "fixture_set": "phase4",
   "generator": "datasets/scripts/make_phase4_fixtures.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "malformed",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

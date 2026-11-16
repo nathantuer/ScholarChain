@@ -26,7 +26,8 @@ class HadoopConfigSuite extends munit.FunSuite {
     assertEquals(c.outputRoot, "file:///tmp/scholarchain-example-output")
     assertEquals(c.oversizeTeamThreshold, 100)
     assertEquals(c.maxBlockSize, 500)
-    assertEquals(c.oversizeBlockPolicy, "example-oversize-block-policy")
+    // A policy name the Hadoop stage implements (R8-MINOR-6); core checks its syntax only.
+    assertEquals(c.oversizeBlockPolicy, "chunk-sorted-v1")
     assertEquals(c.reduceTasks, 2)
     assertEquals(c.jobReduceTasks, Map("example-job" -> 1))
     assertEquals(c.titlePrefixTokens, 3)

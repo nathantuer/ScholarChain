@@ -1,0 +1,42 @@
+HX4 acceptance sample run: summary (hadoop-engineer, work order HX4 item 5, 2026-11-14)
+=====================================================================================
+
+Why a sample run: HX4 item 4 (W2-NIT-1) adds two run-manifest parameters, refine-work-levels and
+refine-mention-levels, so run-manifest.json changes. Per item 5 the default-policy sample was run
+twice and compared byte for byte.
+
+Provenance
+- Code: working tree on top of commit b58a0e9 with the uncommitted HP1, HP2, HP3, HX3 and HX4
+  changes (modules/hadoop/**), final HX4 code (after the revert probe was restored).
+- Runner: test-scope LocalSampleRun (local runner), invoked as
+  sbt -batch "hadoop/Test/runMain scholarchain.hadoop.LocalSampleRun <dir> run1:5a1e3c00-0000-4000-8000-000000000003 100 2 50 refine-then-chunk-v1 2026-11-14T00:00:00Z"
+  i.e. the HX3 parameters: run ID run1:5a1e3c00-0000-4000-8000-000000000003, oversize-team
+  threshold 100, 2 reduce tasks, max-block-size 50, policy refine-then-chunk-v1 (default),
+  started-at 2026-11-14T00:00:00Z.
+- Inputs: every committed sample, as listed in LocalSampleRun.scala (unchanged since HX3).
+- Runs (scratchpad directories):
+    hx4-a  log hx4-sample-a.log  sbt exit 0  elapsed 92 403 ms
+    hx4-b  log hx4-sample-b.log  sbt exit 0  elapsed 93 156 ms
+
+Determinism (diff -r -q over every file under out/, hidden .crc files included)
+- 614 files each. 610 byte-identical. 4 differ: run-manifest.json, counters.json and their .crc.
+- Both embed the output root. After replacing the root directory name (hx4-a / hx4-b) in each,
+  cmp reports run-manifest.json identical and counters.json identical.
+- sha256 (hx4-a): run-manifest.json 9bedf17ddb10606de6b17d35b6dd57ead220dfa73cabffe191de4e66b498038d
+                  counters.json     63228aa22bf8aa413730586e10af16849f1c49aad4a175c2745d395dcd475451
+
+New manifest parameters (hx4-a run-manifest.json)
+  "refine-mention-levels":"name-given-surname-v1,name-coauthor-v1"
+  "refine-work-levels":"title-token-pair-v1,title-token-year-v1|title-prefix-year-v1"
+
+Figures (hx4-a run summary). All equal the HX3 acceptance run (hx3-acceptance-summary.txt).
+- Rejected records: dblp-extract 26, source-normalize 15, orcid-normalize 11, every other job 0.
+- candidate-refine: PAIRS_EMITTED_LEVEL1 21066, PAIRS_EMITTED_LEVEL2 476,
+  PAIRS_NOT_EMITTED_LEVEL1 107759, PAIRS_NOT_EMITTED_LEVEL2 15448, PAIR_OCCURRENCES 21542.
+- candidate-pair-features PAIR_OCCURRENCES 22689; match-candidates PAIR_OCCURRENCES 22689.
+- match candidates MENTION_MENTION 1362, WORK_WORK 2109.
+- DUPLICATE_MEMBERS_MERGED and DUPLICATE_ENTRIES are not in the listing. Hadoop omits counters that
+  were never incremented, so both are 0 (HADOOP.md "Counters", HX4 note).
+
+Not done: no chunk-sorted-v1 sample run (not required; the old-policy pins are tests on the shared
+test run, BlockingSuite "HX4 item 2 …" and the skip-oversize-v1 test).

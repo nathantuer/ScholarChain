@@ -10,19 +10,24 @@ import scholarchain.core.model.SourceType
  * Curated output layout of the Hadoop stage (CONTRACTS.md section 6.2; Phase 4 proposal, P4-6).
  * Pure path rendering for any Hadoop FileSystem root URI (`file:///…` locally, `s3a://bucket`
  * later); nothing here touches a file system. The same inputs always render the same path, and no
- * segment that this renderer adds contains `:`.
+ * segment that this renderer adds contains `:`. That is ScholarChain's colon-free path convention
+ * (shared contract S3a plus this renderer), kept for interoperability (Hadoop `Path` parsing,
+ * partition discovery, tooling). It is not a storage-system prohibition: S3 object keys may contain
+ * `:` (CONTRACTS.md section 6.2, "Reconciliation"; G2-5(b)).
  *
  * {{{
  * {root}/curated/{record-type}/source={source_key}/snapshot={label}/run=run-<uuid>/
  * }}}
  *
- *   - Source-normalized records (works, author mentions, venues, institutions, topics and
- *     unsupported identifiers read from one dataset): `source` = the dataset's manifest key and
- *     `snapshot` = its snapshot label.
+ *   - Source-normalized records (works, author mentions, venues, institutions, topics, unsupported
+ *     identifiers, source work attributes, and the D1 types exact identifiers, person records, work
+ *     topics and source mention attributes, read from one dataset): `source` = the dataset's
+ *     manifest key and `snapshot` = its snapshot label.
  *   - Derived records (mention teams, mention authorships, mention pair candidates, match
  *     candidates, run manifests): `source=scholarchain` and `snapshot=run-<uuid>` of the producing
  *     run (shared contract S3a), so `snapshot` and `run` are equal.
- *   - `run=run-<uuid>`: the producing run, colon-free (`run1:<uuid>` is not a valid segment).
+ *   - `run=run-<uuid>`: the producing run, colon-free under the convention above (`run1:<uuid>`
+ *     contains `:`, so it is never used as a segment).
  *
  * [[scholarchain.core.config.StorageConfig.prefix]] and `runPrefix` are unchanged; this renderer is
  * additional.
@@ -44,13 +49,41 @@ object CuratedLayout {
 
     /** Source-normalized; preserved unsupported identifiers (P4-3, CONTRACTS.md section 5.6). */
     val UnsupportedIdentifiers = "unsupported-identifiers"
+
+    /**
+     * Source-normalized; source attributes of one work record (P4-l, approved 2026-11-08 (P4-l);
+     * CONTRACTS.md section 5.7).
+     */
+    val SourceWorkAttributes = "source-work-attributes"
+
+    /**
+     * Source-normalized; exact identifier occurrences (D1 item (a), approved 2026-11-12;
+     * CONTRACTS.md section 5.8). Partitioned by [[RecordKeys.exactIdentifierPartition]].
+     */
+    val ExactIdentifiers = "exact-identifiers"
+
+    /** Source-normalized; ORCID person records (D1 item (b), approved 2026-11-12; section 5.9). */
+    val PersonRecords = "person-records"
+
+    /** Source-normalized; work-topic links (D1 item (c), approved 2026-11-12; section 5.10). */
+    val WorkTopics = "work-topics"
+
+    /**
+     * Source-normalized; source fields of author positions (D1 item (g), approved 2026-11-12;
+     * section 5.11).
+     */
+    val SourceMentionAttributes = "source-mention-attributes"
     val MentionTeams = "mention-teams"
     val MentionAuthorships = "mention-authorships"
     val MentionPairCandidates = "mention-pair-candidates"
     val MatchCandidates = "match-candidates"
     val RunManifests = "run-manifests"
 
-    /** Every record type defined by core, in documentation order. */
+    /**
+     * Every record type defined by core. No code depends on the order (only membership is used);
+     * record types added by the D1 contracts (CD1) are appended at the end (CD2, R11b-1 NIT-3), and
+     * later additions are appended likewise.
+     */
     val All: Vector[String] = Vector(
       Works,
       AuthorMentions,
@@ -58,11 +91,16 @@ object CuratedLayout {
       Institutions,
       Topics,
       UnsupportedIdentifiers,
+      SourceWorkAttributes,
       MentionTeams,
       MentionAuthorships,
       MentionPairCandidates,
       MatchCandidates,
-      RunManifests
+      RunManifests,
+      ExactIdentifiers,
+      PersonRecords,
+      WorkTopics,
+      SourceMentionAttributes
     )
   }
 
@@ -220,4 +258,50 @@ object RecordKeys {
    */
   def unsupportedIdentifier(u: UnsupportedIdentifier): String =
     s"${u.sourceRecordId} ${u.fieldPath}"
+
+  /**
+   * `sourceWorkId` (`sw1:`; P4-l, approved 2026-11-08 (P4-l)): one record per source work record,
+   * so the key is unique in one source snapshot.
+   */
+  def sourceWorkAttributes(a: SourceWorkAttributes): String = a.sourceWorkId
+
+  /**
+   * The partition key of an exact identifier occurrence: `<namespace>:<value>` (D1 item (a),
+   * approved 2026-11-12; CONTRACTS.md sections 5.8 and 6.1). Hadoop partitions the
+   * `exact-identifiers` type by this prefix, not by the whole key, so every occurrence of one
+   * identifier in one output directory is in one part file. It is a grouping key only, never a
+   * stable ID and never a match decision. Neither part contains whitespace.
+   */
+  def exactIdentifierPartition(namespace: String, value: String): String = s"$namespace:$value"
+
+  /** [[exactIdentifierPartition]] of one occurrence. */
+  def exactIdentifierPartition(o: ExactIdentifierOccurrence): String =
+    exactIdentifierPartition(o.namespace, o.value)
+
+  /**
+   * The partition key of a rendered [[exactIdentifier]] key: the text before its first space. Lets
+   * a partitioner that sees only the key apply the same rule.
+   */
+  def exactIdentifierPartitionOfKey(key: String): String = key.indexOf(' ') match {
+    case -1 => key
+    case i => key.substring(0, i)
+  }
+
+  /**
+   * `<namespace>:<value> <sourceRecordId> <fieldPath>` (single spaces; no part contains
+   * whitespace). The field path locates one value of one record, so the key is unique in one source
+   * snapshot. Lines sort by it byte-wise; because a space sorts before every other character a key
+   * can hold, the occurrences of one identifier are contiguous in a part file.
+   */
+  def exactIdentifier(o: ExactIdentifierOccurrence): String =
+    s"${exactIdentifierPartition(o)} ${o.sourceRecordId} ${o.fieldPath}"
+
+  /** `sourceRecordId` (the ORCID iD): one record per person in one source snapshot. */
+  def personRecord(p: PersonRecord): String = p.sourceRecordId
+
+  /** `<sourceWorkId> <fieldPath>` (one space): one link per field path of one work record. */
+  def sourceWorkTopic(t: SourceWorkTopic): String = s"${t.sourceWorkId} ${t.fieldPath}"
+
+  /** `mentionId` (`am1:`): one record per author position of one source work record. */
+  def sourceMentionAttributes(a: SourceMentionAttributes): String = a.mentionId
 }

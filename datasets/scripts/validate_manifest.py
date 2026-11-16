@@ -526,6 +526,27 @@ def check_fixture_set_samples(key: str, samples: list, root: Path, rep: Report, 
             rep.err(w, f"sidecar {prov} expects {expected} records, the manifest entries that use it list {listed}")
 
 
+def normalized_sidecar_record_id(key: str, value: Any) -> str:
+    """A sidecar ``record_ids`` entry in the form ``parsers.source_record_id`` returns (work order
+    DS3, R13b M3). Real-sample sidecars list the raw values as the source wrote them (for example a
+    Crossref ``DOI`` with upper-case letters), while the parsers return the core section 2 normal
+    form for ``crossref`` (rule ``doi``) and ``orcid`` (rule ``orcid``). Both sides are compared in
+    normal form; a value that does not normalize is compared as written, so it can never match."""
+    text = str(value)
+    normal = {"crossref": parsers.normalize_doi, "orcid": parsers.normalize_orcid}.get(key)
+    if normal is None or not isinstance(value, str):
+        return text
+    return normal(value) or text
+
+
+def sidecar_record_ids_agree(key: str, record_ids: Any, records: list) -> bool:
+    """True when the sidecar ``record_ids`` and the parsed records name the same IDs (as multisets),
+    both in normal form."""
+    side = sorted(normalized_sidecar_record_id(key, x) for x in (record_ids or []))
+    parsed = sorted(normalized_sidecar_record_id(key, parsers.source_record_id(key, r)) for r in records)
+    return side == parsed
+
+
 def check_samples(key: str, samples: Any, root: Path, rep: Report, labels: set[str] = frozenset(), license_value: Any = None, fixture_sets: Optional[dict] = None) -> None:
     fixture_sets = fixture_sets or {}
     where = f"datasets.{key}.samples"
@@ -646,8 +667,12 @@ def check_samples(key: str, samples: Any, root: Path, rep: Report, labels: set[s
                 if not parsers.source_record_id(key, r):
                     rep.err(w, f"a record in {rel} lacks its source-record-ID field (S4)")
             if meta is not None and kind == "real":
-                ids = sorted(str(parsers.source_record_id(key, r)) for r in parsed.records)
-                if sorted(str(x) for x in (meta.get("record_ids") or [])) != ids:
+                record_ids = meta.get("record_ids")
+                # type-checked before the comparison (review R16 S6-NIT-3): str() of a non-string
+                # entry must never be able to agree with a parsed ID
+                if not isinstance(record_ids, list) or not all(isinstance(x, str) for x in record_ids):
+                    rep.err(w, "sidecar record_ids must be a list of strings")
+                elif not sidecar_record_ids_agree(key, record_ids, parsed.records):
                     rep.err(w, "sidecar record_ids differ from the sample's records")
 
     check_fixture_set_samples(key, samples, root, rep, fixture_sets)

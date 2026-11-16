@@ -29,9 +29,9 @@ class ContractSuite extends munit.FunSuite {
 
   test("there is a frozen example for every record type and schema version 1 in each") {
     assertEquals(Contracts.accepted.size, 21)
-    assertEquals(Contracts.phase4.size, 5)
-    assertEquals(Contracts.all.size, 26)
-    assertEquals(Contracts.all.map(_.file).distinct.size, 26)
+    assertEquals(Contracts.phase4.size, 10)
+    assertEquals(Contracts.all.size, 31)
+    assertEquals(Contracts.all.map(_.file).distinct.size, 31)
     Contracts.all.foreach { c =>
       val js = ujson.read(Contracts.resource(Contracts.Dir + c.file))
       assertEquals(js("schemaVersion").num, 1.0, c.file)

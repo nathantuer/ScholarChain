@@ -1,0 +1,23 @@
+{
+  "fieldPath": "author[0].orcid",
+  "mentionId": "am1:4be473c5ee8506cd85810ce70ffb6dfb826d57d061e0f5a60e62ceb7c3b8eb23",
+  "namespace": "doi",
+  "position": 1,
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-10-01",
+    "sourceRecordIds": [
+      "conf/example/CarberryS24"
+    ],
+    "sourceType": "DBLP",
+    "upstreamSnapshots": []
+  },
+  "relation": "AUTHOR_ID",
+  "schemaVersion": 1,
+  "source": "DBLP",
+  "sourceRecordId": "conf/example/CarberryS24",
+  "sourceWorkId": "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241",
+  "value": "10.5555/12345678"
+}

@@ -1,0 +1,39 @@
+HX5 acceptance sample run: summary (hadoop-engineer, work order HX5 item 7, 2026-11-14/15)
+=========================================================================================
+
+Why a sample run: HX5 changed one diagnostic message text (UnroutedIdentifiers label wording,
+R21 M5-NIT-2), which could reach reports/source-field-diagnostics. The default-policy sample was
+therefore run twice and compared byte for byte, as item 7 requires when an output may change.
+
+Provenance
+- Code: working tree on top of commit b58a0e9 with the uncommitted HP1-HX4 changes and the final
+  HX5 code (modules/hadoop/**).
+- Runner: test-scope LocalSampleRun (local runner), invoked with the HX3/HX4 parameters:
+  sbt -batch "hadoop/Test/runMain scholarchain.hadoop.LocalSampleRun <dir> run1:5a1e3c00-0000-4000-8000-000000000003 100 2 50 refine-then-chunk-v1 2026-11-14T00:00:00Z"
+- Inputs: every committed sample, as listed in LocalSampleRun.scala (input list unchanged).
+- Runs (scratchpad directories):
+    hx5-a  log hx5-sample-a.log  sbt exit 0  elapsed 90 055 ms
+    hx5-b  log hx5-sample-b.log  sbt exit 0  elapsed 90 723 ms
+
+Determinism (diff -r -q over every file under out/, hidden .crc files included)
+- 614 files each (as HX4). 610 byte-identical. 4 differ: run-manifest.json, counters.json and
+  their .crc files.
+- Both embed the output root. After replacing the root directory name (hx5-a / hx5-b), cmp reports
+  run-manifest.json identical and counters.json identical.
+- sha256 (hx5-a): run-manifest.json eb08733132e42a87dd888a67b8e011dd2ad5d3e4eab0406cc31b8059eebe1be9
+                  counters.json     ef9cb4b7dc8b6fd05d1ef274f969a87706ca67f109da3061b52aee74259e7938
+  (not comparable with the HX4 digests: the embedded root path differs.)
+
+Did any output content change?
+- The new label wording ("reads this field only as text") occurs in no part file of hx5-a/out
+  (gzip -dc | grep -c over every part-*.jsonl.gz: no match). No committed sample has a
+  whole-value identifier in a label field, so the wording change does not reach the sample output.
+- All figures below equal the HX4 acceptance run (hx4-acceptance-summary.txt).
+
+Figures (hx5-a run summary)
+- Rejected records: dblp-extract 26, source-normalize 15, orcid-normalize 11, every other job 0.
+- candidate-refine: PAIRS_EMITTED_LEVEL1 21066, PAIRS_EMITTED_LEVEL2 476,
+  PAIRS_NOT_EMITTED_LEVEL1 107759, PAIRS_NOT_EMITTED_LEVEL2 15448, PAIR_OCCURRENCES 21542;
+  derived LARGEST_LEVEL1_GROUP 60, LARGEST_WRITTEN_BLOCK 50; refined blocks 29 (10 listed).
+- candidate-pair-features PAIR_OCCURRENCES 22689; match-candidates PAIR_OCCURRENCES 22689.
+- match candidates MENTION_MENTION 1362, WORK_WORK 2109.

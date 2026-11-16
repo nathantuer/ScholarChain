@@ -5,19 +5,20 @@
     "missing id",
     "malformed doi (not 10.)",
     "authorships not a list",
-    "invalid author ORCID check character"
+    "invalid author ORCID check character (a job also sees an author without a name)",
+    "invalid author ORCID check character (only defect: a complete work that a job keeps)"
   ],
-  "expected_problem_count": 6,
+  "expected_problem_count": 7,
   "files": [
     {
-      "bytes": 577,
+      "bytes": 1758,
       "path": "openalex/phase4/malformed/openalex-works-phase4.synthetic.malformed.jsonl",
-      "sha256": "5bf61c4970e078dc801420aeb92e0bce700c9ccab6074d9639c894fb99ca3a46"
+      "sha256": "522854f44d9d422addf0bce145d4fead3e8ab6103c5268777803c042a2d026b3"
     }
   ],
   "fixture_set": "phase4",
   "generator": "datasets/scripts/make_phase4_fixtures.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "malformed",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

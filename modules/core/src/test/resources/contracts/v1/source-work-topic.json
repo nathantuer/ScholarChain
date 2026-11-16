@@ -1,0 +1,22 @@
+{
+  "fieldPath": "topics[0]",
+  "label": "Synthetic Topic Placeholder",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-09-30",
+    "sourceRecordIds": [
+      "W1000000001"
+    ],
+    "sourceType": "OPENALEX",
+    "upstreamSnapshots": []
+  },
+  "schemaVersion": 1,
+  "source": "OPENALEX",
+  "sourceRecordId": "W1000000001",
+  "sourceScore": 0.95,
+  "sourceWorkId": "sw1:bb5f75897a30d3433f14fbcd178608aa0392e966e6bf2b5024fdd6e3bad9d10e",
+  "topicId": "tp1:openalex:T10001",
+  "workId": "w1:doi:10.5555/12345678"
+}

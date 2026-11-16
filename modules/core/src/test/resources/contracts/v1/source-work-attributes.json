@@ -1,0 +1,28 @@
+{
+  "crossrefKey": "conf/example/2024",
+  "links": [
+    "https://doi.org/10.5555/12345678",
+    "https://example.org/papers/carberry-s24.pdf"
+  ],
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-10-01",
+    "sourceRecordIds": [
+      "conf/example/CarberryS24"
+    ],
+    "sourceType": "DBLP",
+    "upstreamSnapshots": []
+  },
+  "publtype": null,
+  "recordType": "inproceedings",
+  "schemaVersion": 1,
+  "source": "DBLP",
+  "sourceModified": "2026-09-15",
+  "sourceRecordId": "conf/example/CarberryS24",
+  "sourceWorkId": "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241",
+  "url": "db/conf/example/example2024.html#CarberryS24",
+  "venueText": "EXAMPLE",
+  "workId": "w1:doi:10.5555/12345678"
+}

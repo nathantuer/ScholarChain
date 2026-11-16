@@ -13,7 +13,7 @@ import scholarchain.core.json.Json
 import scholarchain.core.layout.{CuratedLayout, JsonLinesFiles, RecordKeys}
 import scholarchain.core.model.*
 import scholarchain.core.validation.{Validation, Validator, Validators}
-import scholarchain.hadoop.common.{Counters, RejectReasons, RejectRecord}
+import scholarchain.hadoop.common.{Counters, FieldDiagnostic, RejectReasons, RejectRecord}
 import scholarchain.hadoop.dblp.DblpXmlInputFormat
 import scholarchain.hadoop.jobs.{
   DblpExtractJob,
@@ -113,7 +113,9 @@ class PipelineSuite extends munit.FunSuite {
       c.setInt("mapreduce.task.io.sort.mb", 8)
     }
     // the split computation the job uses: many splits for one 216 KB file
-    val probe = TestSupport.localConf(TestSupport.tempDir("probe"))
+    val probeDir = TestSupport.tempDir("probe")
+    dirs :+= probeDir // NIT-2: deleted after the suite like every other scratch directory
+    val probe = TestSupport.localConf(probeDir)
     tweak(probe)
     val job = Job.getInstance(probe)
     FileInputFormat.addInputPath(job, new org.apache.hadoop.fs.Path(in.uri))
@@ -165,8 +167,9 @@ class PipelineSuite extends munit.FunSuite {
     assertEquals(j1.counter(Counters.RecordTypeGroup, "www"), 6L)
     assertEquals(j1.counter(Counters.LinkGroup, "DOI_LINKS"), 18L)
     val j2 = r.job(MentionTeamsJob.Name)
-    assertEquals(j2.counter(Counters.Input), 18L)
+    assertEquals(j2.counter(Counters.Input), 36L) // 18 works + 18 source work attributes
     assertEquals(j2.counter(Counters.OutputGroup, Counters.MentionTeams), 18L)
+    assertEquals(j2.counter(Counters.OutputGroup, Counters.SourceWorkAttributes), 18L)
     assertEquals(j2.counter(Counters.OutputGroup, Counters.AuthorMentions), 86L)
     assertEquals(j2.counter(Counters.OversizeAuthorTeam), 0L)
     assertEquals(j2.counter(Counters.TeamSizeGroup, "SIZE_0000"), 2L)
@@ -212,10 +215,34 @@ class PipelineSuite extends munit.FunSuite {
       runId,
       _.provenance
     )
+    val attributes = curated[SourceWorkAttributes](
+      r.outputs(
+        s"${CuratedLayout.RecordTypes.SourceWorkAttributes}/${TestSupport.SyntheticSnapshot}"
+      ),
+      RecordKeys.sourceWorkAttributes,
+      runId,
+      _.provenance
+    )
+    val unsupported = curated[UnsupportedIdentifier](
+      r.outputs(
+        s"${CuratedLayout.RecordTypes.UnsupportedIdentifiers}/${TestSupport.SyntheticSnapshot}"
+      ),
+      RecordKeys.unsupportedIdentifier,
+      runId,
+      _.provenance
+    )
     assertEquals(
       (works.size, mentions.size, teams.size, authorships.size, pairs.size),
       (18, 86, 18, 86, 1287)
     )
+    // MAJOR-2: one attributes record per retained work, same record ID, work ID and provenance
+    assertEquals(attributes.size, works.size)
+    assertEquals(
+      attributes.map(a => (a.sourceRecordId, a.workId, a.provenance)).toSet,
+      works.map(w => (w.sourceRecordId, w.workId, w.provenance)).toSet
+    )
+    assertEquals(attributes.map(_.sourceWorkId).toSet, teams.map(_.sourceWorkId).toSet)
+    assertEquals(unsupported, Vector.empty)
     assertEquals(mentions.toSet, works.flatMap(_.authors).toSet)
     works.foreach { w =>
       assertEquals(w.provenance.sourceType, SourceType.Dblp)
@@ -266,18 +293,18 @@ class PipelineSuite extends munit.FunSuite {
     val (r, _) = runPipeline(Vector(input(TestSupport.Malformed4)), runId)
     val j1 = r.job(DblpExtractJob.Name)
     assertEquals(j1.counter(Counters.Input), 11L)
-    assertEquals(j1.counter(Counters.Accepted), 0L)
-    assertEquals(j1.counter(Counters.Rejected), 11L)
+    assertEquals(j1.counter(Counters.Accepted), 1L) // the invalid-ORCID record is kept (MINOR-4)
+    assertEquals(j1.counter(Counters.Rejected), 10L)
     assertEquals(j1.counter(Counters.MissingKey), 1L)
+    assertEquals(j1.counter(Counters.OutputGroup, Counters.UnsupportedIdentifiers), 1L)
     val rej = rejects(r, DblpExtractJob.Name)
-    assertEquals(rej.size, 11)
+    assertEquals(rej.size, 10)
     assertEquals(
       rej.map(_.reasonCode).groupBy(identity).view.mapValues(_.size).toMap,
       Map(
         RejectReasons.MissingKey -> 1,
         RejectReasons.UndefinedEntity -> 1,
         RejectReasons.MalformedYear -> 1,
-        RejectReasons.InvalidOrcid -> 1,
         RejectReasons.EmptyAuthor -> 1,
         RejectReasons.XmlParseError -> 2,
         RejectReasons.MalformedKey -> 1,
@@ -302,11 +329,227 @@ class PipelineSuite extends munit.FunSuite {
       rej.find(_.reasonCode == RejectReasons.UnclosedRecord).flatMap(_.recordId),
       Some("journals/synthp4bad/Truncated")
     )
-    assert(r.job(MentionTeamsJob.Name).skipped && r.job(MentionPairsJob.Name).skipped)
-    assertEquals(
-      TestSupport.linesOf(r.outputs(CuratedLayout.RecordTypes.MentionTeams)),
-      Vector.empty
+    val works = curated[WorkRecord](
+      r.outputs(s"works/${TestSupport.SyntheticSnapshot}"),
+      RecordKeys.work,
+      runId,
+      _.provenance
     )
+    assertEquals(works.map(_.sourceRecordId), Vector("journals/synthp4bad/Orcid"))
+    assertEquals(works.head.authors.map(_.orcid), Vector(None))
+    val unsupported = curated[UnsupportedIdentifier](
+      r.outputs(
+        s"${CuratedLayout.RecordTypes.UnsupportedIdentifiers}/${TestSupport.SyntheticSnapshot}"
+      ),
+      RecordKeys.unsupportedIdentifier,
+      runId,
+      _.provenance
+    )
+    assertEquals(
+      unsupported.map(u => (u.sourceRecordId, u.fieldPath, u.rawValue, u.reason, u.coreNamespace)),
+      Vector(
+        (
+          "journals/synthp4bad/Orcid",
+          "author[0].orcid",
+          "0000-0000-0001-1010",
+          UnsupportedIdentifierReason.InvalidForNamespace,
+          Some("orcid")
+        )
+      )
+    )
+    assertEquals(unsupported.head.provenance, works.head.provenance)
+    assertEquals(
+      TestSupport.linesOf(r.outputs(CuratedLayout.RecordTypes.MentionTeams)).size,
+      1
+    )
+  }
+
+  /** Writes an ISO-8859-1 DBLP document with the given records into a new scratch file. */
+  private def xmlFile(name: String, records: String): Path = {
+    val d = TestSupport.tempDir("scholarchain-hadoop-xml")
+    dirs :+= d
+    val p = d.resolve(name)
+    Files.write(
+      p,
+      ("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<dblp>\n" + records + "\n</dblp>\n")
+        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)
+    )
+    p
+  }
+
+  test("MINOR-4: a malformed mdate keeps the work, unsets sourceModified, writes a diagnostic") {
+    val runId = TestSupport.runId(31L)
+    val f = xmlFile(
+      "mdate.xml",
+      """<article mdate="2026-02-30" key="journals/synthb2/BadDate"><author>A One</author><title>Bad date.</title><year>2024</year></article>
+        |<article mdate="2026-11-01" key="journals/synthb2/GoodDate"><author>B Two</author><title>Good date.</title><year>2024</year></article>""".stripMargin
+    )
+    val in = PipelineInput(SourceType.Dblp, "synthetic-b2", f.toUri.toString)
+    val (r, _) = runPipeline(Vector(in), runId)
+    val j1 = r.job(DblpExtractJob.Name)
+    assertEquals(
+      (j1.counter(Counters.Input), j1.counter(Counters.Accepted), j1.counter(Counters.Rejected)),
+      (2L, 2L, 0L)
+    )
+    assertEquals(j1.counter(Counters.DiagnosticGroup, "MALFORMED_MDATE"), 1L)
+    assertEquals(j1.counter(Counters.OutputGroup, Counters.FieldDiagnostics), 1L)
+    val attrs = curated[SourceWorkAttributes](
+      r.outputs(s"${CuratedLayout.RecordTypes.SourceWorkAttributes}/synthetic-b2"),
+      RecordKeys.sourceWorkAttributes,
+      runId,
+      _.provenance
+    )
+    assertEquals(
+      attrs.map(a => a.sourceRecordId -> a.sourceModified).toMap,
+      Map(
+        "journals/synthb2/BadDate" -> None,
+        "journals/synthb2/GoodDate" -> Some("2026-11-01")
+      )
+    )
+    val diag = TestSupport
+      .linesOf(r.outputs("reports/field-diagnostics"))
+      .map(upickle.default.read[FieldDiagnostic](_))
+    assertEquals(diag.size, 1)
+    val d = diag.head
+    assertEquals(
+      (d.format, d.job, d.source, d.snapshot, d.runId, d.recordId, d.code, d.field, d.rawValue),
+      (
+        FieldDiagnostic.Format,
+        DblpExtractJob.Name,
+        "DBLP",
+        "synthetic-b2",
+        runId,
+        "journals/synthb2/BadDate",
+        "MALFORMED_MDATE",
+        "mdate",
+        "2026-02-30"
+      )
+    )
+    assert(d.inputUri.endsWith("/mdate.xml"), d.inputUri)
+    assertEquals(
+      d.locator,
+      s"byte-offset=${Files.readString(f, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("<article")}"
+    )
+    assertEquals(rejects(r, DblpExtractJob.Name), Vector.empty)
+    assert(
+      Files.exists(
+        TestSupport.localPath(r.outputs("reports/field-diagnostics")).resolve("_SUCCESS")
+      )
+    )
+  }
+
+  test("MINOR-5: gzip-compressed DBLP input gives the same output as the uncompressed file") {
+    val runId = TestSupport.runId(32L)
+    val src = TestSupport.tempDir("scholarchain-hadoop-gz")
+    dirs :+= src
+    val names = Vector(TestSupport.Records, TestSupport.CommonName, TestSupport.Malformed4)
+    val plain = names.zipWithIndex.map { (rel, i) =>
+      val p = src.resolve(s"in$i.xml")
+      Files.copy(TestSupport.sample(rel), p)
+      p
+    }
+    // the .gz files are produced here (no committed binary)
+    val gz = plain.map { p =>
+      val g = src.resolve(p.getFileName.toString + ".gz")
+      val out = new java.util.zip.GZIPOutputStream(Files.newOutputStream(g))
+      try out.write(Files.readAllBytes(p))
+      finally out.close()
+      g
+    }
+    def ins(ps: Vector[Path]) =
+      ps.map(p => PipelineInput(SourceType.Dblp, TestSupport.SyntheticSnapshot, p.toUri.toString))
+    val base = TestSupport.tempDir("scholarchain-hadoop-gzout")
+    dirs :+= base
+    val root = base.resolve("out")
+    val (rPlain, _) = runPipeline(ins(plain), runId, outDir = Some(root))
+    val outPlain = Files.move(root, base.resolve("plain"))
+    val (rGz, _) = runPipeline(ins(gz), runId, outDir = Some(root))
+    assertEquals(
+      rGz.job(DblpExtractJob.Name).counters,
+      rPlain.job(DblpExtractJob.Name).counters
+    )
+    // Rejects without a readable key are partitioned by their input URI, which differs (.gz), so
+    // lines are compared per directory (all part files together), not per part file.
+    def perDir(t: Map[String, Vector[String]]): Map[String, Vector[String]] =
+      t.toVector
+        .groupBy((k, _) => k.split('/').dropRight(1).mkString("/"))
+        .map((d, fs) => d -> fs.flatMap(_._2).sorted)
+    val a = perDir(normalizedTree(outPlain, runId))
+    val b = perDir(
+      normalizedTree(root, runId).map((k, v) => k -> v.map(_.replace(".xml.gz", ".xml")))
+    )
+    assertEquals(a.keySet, b.keySet)
+    a.keys.toVector.sorted.foreach(k => assertEquals(b(k), a(k), k))
+    assert(a.keys.exists(_.contains("source-work-attributes")))
+    assert(rGz.job(DblpExtractJob.Name).counter(Counters.Accepted) > 0)
+    // the common-name fixture (NIT-2) is read and kept
+    val works = TestSupport
+      .linesOf(rGz.outputs(s"works/${TestSupport.SyntheticSnapshot}"))
+      .map(Json.parse[WorkRecord](_).toOption.get)
+    assert(
+      works.exists(_.sourceRecordId.startsWith("journals/synthp4cn/")),
+      works.map(_.sourceRecordId).take(5)
+    )
+  }
+
+  test("MINOR-3: a key whose snapshots disagree is rejected everywhere; every work has its team") {
+    val runId = TestSupport.runId(33L)
+    val text = Files.readString(
+      TestSupport.sample(TestSupport.Records),
+      java.nio.charset.StandardCharsets.ISO_8859_1
+    )
+    val team04Year = "<booktitle>Synthetic Handbook</booktitle>\n<year>2023</year>"
+    assert(text.contains(team04Year))
+    // the second snapshot is the fixture with one record changed (Team04's year)
+    val dir = TestSupport.tempDir("scholarchain-hadoop-snap")
+    dirs :+= dir
+    val changed = dir.resolve("records-second.xml")
+    Files.write(
+      changed,
+      text
+        .replace(team04Year, "<booktitle>Synthetic Handbook</booktitle>\n<year>2022</year>")
+        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)
+    )
+    val ins = Vector(
+      input(TestSupport.Records),
+      PipelineInput(SourceType.Dblp, "synthetic-second", changed.toUri.toString)
+    )
+    val (r, _) = runPipeline(ins, runId)
+    val j1 = r.job(DblpExtractJob.Name)
+    val rej = rejects(r, DblpExtractJob.Name)
+    val snapRej = rej.filter(_.reasonCode == RejectReasons.SnapshotConflict)
+    assertEquals(
+      snapRej.map(x => (x.recordId, x.snapshot)).toSet,
+      Set(
+        (Some("books/synthp4/coll/Team04"), TestSupport.SyntheticSnapshot),
+        (Some("books/synthp4/coll/Team04"), "synthetic-second")
+      )
+    )
+    assertEquals(j1.counter(Counters.ReasonGroup, RejectReasons.SnapshotConflict), 2L)
+    assertEquals(j1.counter(Counters.Conflict), 2L + 2L + 2L) // DupConflict24 in each, Team04
+    assertEquals(
+      j1.counter(Counters.Input),
+      j1.counter(Counters.Accepted) + j1.counter(Counters.Rejected) + j1.counter(Counters.Duplicate)
+    )
+    val works = Vector(TestSupport.SyntheticSnapshot, "synthetic-second").flatMap(s =>
+      curated[WorkRecord](r.outputs(s"works/$s"), RecordKeys.work, runId, _.provenance)
+    )
+    assertEquals(works.size, 17 * 2)
+    assert(!works.exists(_.sourceRecordId == "books/synthp4/coll/Team04"))
+    val teams = curated[MentionTeam](
+      r.outputs(CuratedLayout.RecordTypes.MentionTeams),
+      RecordKeys.mentionTeam,
+      runId,
+      _.provenance
+    )
+    // no work without its team, no team without its works
+    assertEquals(teams.map(_.sourceRecordId).toSet, works.map(_.sourceRecordId).toSet)
+    assertEquals(teams.size, 17)
+    assertEquals(r.job(MentionTeamsJob.Name).counter(Counters.Conflict), 0L)
+    val attrs = Vector(TestSupport.SyntheticSnapshot, "synthetic-second").flatMap(s =>
+      TestSupport.linesOf(r.outputs(s"${CuratedLayout.RecordTypes.SourceWorkAttributes}/$s"))
+    )
+    assertEquals(attrs.size, 17 * 2)
   }
 
   test("(d) the 1,000-author team gives exactly 499,500 pairs and is flagged as oversize") {

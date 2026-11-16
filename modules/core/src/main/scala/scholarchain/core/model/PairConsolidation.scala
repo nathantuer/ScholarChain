@@ -59,7 +59,14 @@ object PairConsolidation {
 
   private def snapshotKey(s: SnapshotRef): String = s"${s.sourceType.wire}\u0000${s.snapshot}"
 
-  private[model] def mergeProvenance(x: Provenance, y: Provenance): Either[String, Provenance] =
+  /**
+   * The provenance merge of CONTRACTS.md sections 4.3 and 4.5, shared by every stage that merges
+   * records read twice: `sourceRecordIds` become the sorted, distinct union (byte-wise UTF-8, NFC)
+   * and `upstreamSnapshots` the distinct union sorted by (source wire value, snapshot); every other
+   * field must be equal, otherwise the merge is rejected. Commutative, associative and idempotent.
+   * Public since Phase 4 C0 (visibility only; behaviour unchanged).
+   */
+  def mergeProvenance(x: Provenance, y: Provenance): Either[String, Provenance] =
     if (
       x.sourceType != y.sourceType || x.snapshot != y.snapshot || x.runId != y.runId ||
       x.schemaVersion != y.schemaVersion || x.policyVersion != y.policyVersion

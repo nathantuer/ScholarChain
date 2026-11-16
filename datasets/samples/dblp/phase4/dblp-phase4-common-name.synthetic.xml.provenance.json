@@ -698,12 +698,12 @@
     {
       "bytes": 19829,
       "path": "dblp/phase4/dblp-phase4-common-name.synthetic.xml",
-      "sha256": "757de92fbaff9a86deba8d06fea028f8d290d553fe49b94d0a80112b4b0da691"
+      "sha256": "469f879d3b9ddd3302ba4f5a115d26ac0714659cca9d93d455422a202fe3fae0"
     }
   ],
   "fixture_set": "phase4",
   "generator": "datasets/scripts/make_phase4_fixtures.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "synthetic",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

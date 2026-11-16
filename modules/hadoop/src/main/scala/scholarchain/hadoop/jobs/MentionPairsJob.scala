@@ -25,6 +25,9 @@ import scholarchain.hadoop.common.*
  *     authorships.
  *   - Outputs: `mention-authorships/part-*` (sorted by `mentionId`),
  *     `mention-pair-candidates/part-*` (sorted by `pairId`), `rejects/part-*`.
+ *   - Work order HP2: teams of every source (DBLP, OpenAlex, Crossref); per-source counters
+ *     `ScholarChain.TeamsBySource` (`<SOURCE>:MENTION_AUTHORSHIPS`,
+ *     `<SOURCE>:PAIRS_EXPANDED_BEFORE_CONSOLIDATION`, `<SOURCE>:MENTION_PAIR_CANDIDATES`).
  */
 object MentionPairsJob {
   val Name = "mention-pairs"
@@ -50,8 +53,6 @@ class MentionPairsMapper extends Mapper[LongWritable, Text, Text, Text] {
           uri,
           offset.get,
           line,
-          SourceType.ScholarChain.wire,
-          "",
           RejectReasons.SchemaFailure,
           errs.take(5).mkString("; ")
         )
@@ -60,16 +61,26 @@ class MentionPairsMapper extends Mapper[LongWritable, Text, Text, Text] {
         JobSupport.inc(ctx, Counters.Accepted)
         (0 until t.authorCount).foreach { i =>
           val a = Teams.authorship(t, i)
-          ctx.write(ShuffleKeys.of("A", a.mentionId), Values.line(Json.canonicalLine(a)))
+          ctx.write(
+            ShuffleKeys.of("A", a.mentionId),
+            Values.located(uri, offset.get, Json.canonicalLine(a))
+          )
         }
         val key = new Text()
         Teams.foreachPair(t) { p =>
           key.set(s"P${ShuffleKeys.Sep}${p.pairId}")
-          ctx.write(key, Values.line(Json.canonicalLine(p)))
+          ctx.write(key, Values.located(uri, offset.get, Json.canonicalLine(p)))
         } match {
           case Left(m) => throw new IllegalStateException(s"pair expansion failed: $m")
           case Right(n) =>
             ctx.getCounter(Counters.OutputGroup, Counters.PairsExpanded).increment(n)
+            // HP2: per dataset source (n(n-1)/2 per team of that source)
+            ctx
+              .getCounter(
+                Counters.TeamSourceGroup,
+                Counters.teamSource(t.source, Counters.SourcePairsExpanded)
+              )
+              .increment(n)
         }
     }
   }
@@ -93,27 +104,14 @@ class MentionPairsReducer extends Reducer[Text, Text, NullWritable, Text] {
     val parts = ShuffleKeys.split(key)
     def reject(e: Envelope, code: String, reason: String): Unit =
       JobSupport.writeReject(ctx, mos, MentionPairsJob.Name, runId, e, code, reason)
-    def conflict(ls: Vector[String], msg: String): Unit =
+    // every conflicting line is rejected where it was read (review R1 MINOR-2)
+    def conflict(ls: Vector[Values.Loc], msg: String): Unit =
       ls.foreach { l =>
-        val (ex, cut) = RejectRecord.excerptOf(l)
-        val e = Envelope(
-          false,
-          "",
-          s"key=${parts(1)}",
-          0L,
-          SourceType.ScholarChain.wire,
-          "",
-          Some(parts(1)),
-          "",
-          "",
-          "",
-          "",
-          ex,
-          cut
-        )
-        reject(e, RejectReasons.RecordConflict, msg)
+        reject(JobSupport.conflictReject(l, parts(1)), RejectReasons.RecordConflict, msg)
         JobSupport.inc(ctx, Counters.Conflict)
       }
+    def located: Vector[Values.Loc] =
+      values.asScala.map(_.toString).toVector.sorted.map(Values.parseLocated)
     parts.head match {
       case "R" =>
         values.asScala
@@ -122,8 +120,8 @@ class MentionPairsReducer extends Reducer[Text, Text, NullWritable, Text] {
           .sorted(using Envelope.ordering)
           .foreach(e => reject(e, e.reasonCode, e.reason))
       case "P" =>
-        val ls = values.asScala.map(_.toString.drop(1)).toVector.sorted
-        val parsed = ls.map(Json.parse[MentionPairCandidate]).partitionMap(identity)
+        val ls = located
+        val parsed = ls.map(l => Json.parse[MentionPairCandidate](l.line)).partitionMap(identity)
         val merged = parsed match {
           case (Vector(), ps) => MentionPairs.consolidate(ps).left.map(_.mkString("; "))
           case (errs, _) => Left(errs.mkString("; "))
@@ -143,10 +141,16 @@ class MentionPairsReducer extends Reducer[Text, Text, NullWritable, Text] {
             JobSupport.inc(ctx, Counters.EmittedPairs)
             JobSupport.inc(ctx, Counters.Duplicate, (ls.size - 1).toLong)
             ctx.getCounter(Counters.OutputGroup, Counters.MentionPairCandidates).increment(1)
+            ctx
+              .getCounter(
+                Counters.TeamSourceGroup,
+                Counters.teamSource(p.source, Counters.SourcePairs)
+              )
+              .increment(1)
         }
       case "A" =>
-        val ls = values.asScala.map(_.toString.drop(1)).toVector.sorted
-        val parsed = ls.map(Json.parse[MentionAuthorship]).partitionMap(identity)
+        val ls = located
+        val parsed = ls.map(l => Json.parse[MentionAuthorship](l.line)).partitionMap(identity)
         val merged = parsed match {
           case (Vector(), as) =>
             Teams.mergeAll[MentionAuthorship](as, _.provenance, (a, p) => a.copy(provenance = p))
@@ -163,6 +167,12 @@ class MentionPairsReducer extends Reducer[Text, Text, NullWritable, Text] {
             )
             JobSupport.inc(ctx, Counters.Duplicate, (ls.size - 1).toLong)
             ctx.getCounter(Counters.OutputGroup, Counters.MentionAuthorships).increment(1)
+            ctx
+              .getCounter(
+                Counters.TeamSourceGroup,
+                Counters.teamSource(a.source, Counters.SourceAuthorships)
+              )
+              .increment(1)
         }
       case other => throw new IllegalStateException(s"unknown shuffle tag $other")
     }

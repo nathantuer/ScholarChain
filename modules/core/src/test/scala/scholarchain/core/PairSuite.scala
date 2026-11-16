@@ -258,4 +258,33 @@ class PairSuite extends munit.FunSuite {
     val e = Samples.coauthorEdge.copy(excludedUndatedWorkCount = -1L)
     assert(Validation.errors(e).exists(_.path == "$.excludedUndatedWorkCount"))
   }
+
+  test("mergeProvenance is public: union and sort, commutative, idempotent, rejects mismatch") {
+    val x = Phase4Samples.hadoopProvenance(
+      Vector(Phase4Samples.sourceWorkId),
+      Vector(SnapshotRef(SourceType.OpenAlex, Samples.OpenAlexSnapshot))
+    )
+    val y = Phase4Samples.hadoopProvenance(
+      Vector(Samples.mention1, Phase4Samples.sourceWorkId),
+      Vector(SnapshotRef(SourceType.Dblp, Samples.DblpSnapshot))
+    )
+    val m = PairConsolidation.mergeProvenance(x, y)
+    assertEquals(
+      m.map(_.sourceRecordIds),
+      Right(IdEncoding.sortedDistinct(Vector(Phase4Samples.sourceWorkId, Samples.mention1)))
+    )
+    assertEquals(
+      m.map(_.upstreamSnapshots),
+      Right(
+        Vector(
+          SnapshotRef(SourceType.Dblp, Samples.DblpSnapshot),
+          SnapshotRef(SourceType.OpenAlex, Samples.OpenAlexSnapshot)
+        )
+      )
+    )
+    assertEquals(PairConsolidation.mergeProvenance(y, x), m)
+    assertEquals(m.flatMap(PairConsolidation.mergeProvenance(_, m.toOption.get)), m)
+    assert(PairConsolidation.mergeProvenance(x, x.copy(policyVersion = Some("p"))).isLeft)
+    assert(PairConsolidation.mergeProvenance(x, x.copy(runId = Samples.RuntimeRunId)).isLeft)
+  }
 }

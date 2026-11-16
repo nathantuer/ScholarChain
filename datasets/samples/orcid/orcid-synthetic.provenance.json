@@ -4,29 +4,29 @@
       "bytes": 3490,
       "orcid": "0000-0000-0001-0015",
       "path": "orcid/synthetic/015/0000-0000-0001-0015-summary.synthetic.xml",
-      "sha256": "50a39c2e34c8f6661851cd547032c8ad070c19aa87e1c4251626a0a456bec88b"
+      "sha256": "3e800320e38e723e062e0ae92dfdddac15cdcfb384c71a8199d397f51034d028"
     },
     {
       "bytes": 3484,
       "orcid": "0000-0000-0001-0023",
       "path": "orcid/synthetic/023/0000-0000-0001-0023-summary.synthetic.xml",
-      "sha256": "405a1b68a35da72f6a6b7e25aa9a1e8ca10a26ab0628ff4c63111872fda4137b"
+      "sha256": "b98bd5e3449c5f3045e2ca422bda57a21a5b464c9403037552ecba941a279bfc"
     },
     {
       "bytes": 2629,
       "orcid": "0000-0000-0001-0031",
       "path": "orcid/synthetic/031/0000-0000-0001-0031-summary.synthetic.xml",
-      "sha256": "5c6ce79f33fd1cf94ccd9780d6ca2af5c8a3e3fa5ebb444f6defff2c5be4960a"
+      "sha256": "1ba888cfb2d7c2c621a4c7b2d00770ce76cd0355ca6a3c267c09b2714531d0dd"
     },
     {
       "bytes": 2634,
       "orcid": "0000-0000-0001-004X",
       "path": "orcid/synthetic/04X/0000-0000-0001-004X-summary.synthetic.xml",
-      "sha256": "6d24ba93f771725ec130a659489f8a9e26fdf8ea3b09aee1bfd0927c261263f8"
+      "sha256": "2953e60abe50f1de393da3568f308502d6b83d155550d67b3082c61f751d52d6"
     }
   ],
   "generator": "datasets/scripts/make_synthetic_samples.py",
-  "generator_version": 1,
+  "generator_version": 2,
   "kind": "synthetic",
   "license": "synthetic content created for ScholarChain; contains no third-party records",
   "network": "none",

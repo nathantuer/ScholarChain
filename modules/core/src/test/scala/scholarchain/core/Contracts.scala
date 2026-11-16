@@ -43,15 +43,21 @@ object Contracts {
   )
 
   /**
-   * Phase 4 pre-entity-resolution record types (CONTRACTS.md sections 5.3 and 5.6; additive, schema
-   * version 1, proposed, awaiting human sign-off).
+   * Phase 4 pre-entity-resolution record types (CONTRACTS.md sections 5.3, 5.6 and 5.7; additive,
+   * schema version 1; P4-l `source-work-attributes.json` approved 2026-11-08 (P4-l)).
    */
   val phase4: Vector[Contract[?]] = Vector(
     Contract("mention-team.json", Phase4Samples.mentionTeam),
     Contract("mention-authorship.json", Phase4Samples.mentionAuthorship),
     Contract("mention-pair-candidate.json", Phase4Samples.mentionPair),
     Contract("match-candidate.json", Phase4Samples.matchCandidate),
-    Contract("unsupported-identifier.json", Phase4Samples.unsupportedIdentifier)
+    Contract("unsupported-identifier.json", Phase4Samples.unsupportedIdentifier),
+    Contract("source-work-attributes.json", Phase4Samples.sourceWorkAttributes),
+    // D1 (approved 2026-11-12; CONTRACTS.md sections 5.8-5.11).
+    Contract("exact-identifier-occurrence.json", Phase4Samples.exactIdentifierOccurrence),
+    Contract("person-record.json", Phase4Samples.personRecord),
+    Contract("source-work-topic.json", Phase4Samples.sourceWorkTopic),
+    Contract("source-mention-attributes.json", Phase4Samples.sourceMentionAttributes)
   )
 
   val all: Vector[Contract[?]] = accepted ++ phase4

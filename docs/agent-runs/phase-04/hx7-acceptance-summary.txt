@@ -1,0 +1,47 @@
+HX7 acceptance sample run: summary (hadoop-engineer, work order HX7 item 5, 2026-11-15)
+=====================================================================================
+
+Why a sample run: HX7 item 1 (R22 F3-MINOR-1) changes the input of job 4's DBLP title keys
+(BlockingJob.titleKeyInput: DblpRecordParser.titleNormalizationInput of the stored title). The
+committed SYNTHETIC sample dblp/phase4/dblp-phase4-split-stress.synthetic.xml holds titles with
+escaped markup (XML "&lt;/article&gt; &lt;inproceedings key=&quot;x&quot;&gt;"), so curated output
+changes. The default-policy sample was run twice and compared byte for byte.
+
+Provenance
+- Code: working tree on top of commit b58a0e9 with the uncommitted HP1-HX6 changes and the HX7
+  code (modules/hadoop/**).
+- Runner: test-scope LocalSampleRun (local runner), the HX3-HX5 parameters:
+  sbt -batch "hadoop/Test/runMain scholarchain.hadoop.LocalSampleRun <dir> run1:5a1e3c00-0000-4000-8000-000000000003 100 2 50 refine-then-chunk-v1 2026-11-14T00:00:00Z"
+- Inputs: every committed sample, as listed in LocalSampleRun.scala (input list unchanged).
+- Runs (scratchpad directories):
+    hx7-a  log hx7-sample-a.log  sbt exit 0  elapsed 95 777 ms
+    hx7-b  log hx7-sample-b.log  sbt exit 0
+
+Determinism (diff -r -q hx7-a/out hx7-b/out)
+- 614 files each (as HX4/HX5). 610 byte-identical. 4 differ: run-manifest.json, counters.json and
+  their .crc files; both embed the output root.
+- After replacing the root directory name (hx7-b -> hx7-a), cmp: run-manifest.json identical,
+  counters.json identical.
+- sha256 (hx7-a): run-manifest.json de1c0521d2a4a123e477460b6cc3ac003198d0133c6593fd7348c424f0941ec2
+                  counters.json     dc7c6120086e9eacf5c80fa6034786e5677fb89ef9f8d254965a5d3d21110d54
+  (not comparable with HX4/HX5 digests: the embedded root path differs.)
+
+What changed versus HX5 (hx5-acceptance-summary.txt)
+- The 14 split-stress works whose stored title holds the decoded text
+  "</article> <inproceedings key="x">" now get the token key title-token-v1:inproceedings (the word
+  is in their normalizedTitle; before HX7 core's rule stripped the decoded text as a tag). "key"
+  and "x" are below title-word-min-length 4; "article" was already a token from the rest of the
+  title. Prefix keys are unchanged (first words "split stress <n>").
+- candidate-pair-features / match-candidates PAIR_OCCURRENCES: 22689 -> 22780 (+91 = C(14,2), the
+  pairs of the new 14-member title-token-v1:inproceedings block, max-block-size 50, not oversize).
+- Curated match-candidates: still MENTION_MENTION 1362, WORK_WORK 2109 (no candidate added or
+  removed). 91 WORK_WORK records now list title-token-v1:inproceedings in blockKeys (and their
+  blockKeyCount feature counts it); some of the split-stress works' level-1 refine key is now
+  title-token-pair-v1:escaped|inproceedings (inproceedings is now one of their two rarest tokens).
+  Title features (normalizedTitleEqual, titleTokenJaccard) come from normalizedTitle: unchanged.
+- Unchanged figures: rejected records dblp-extract 26, source-normalize 15, orcid-normalize 11,
+  every other job 0; candidate-refine PAIRS_EMITTED_LEVEL1 21066, PAIRS_EMITTED_LEVEL2 476,
+  PAIRS_NOT_EMITTED_LEVEL1 107759, PAIRS_NOT_EMITTED_LEVEL2 15448, PAIR_OCCURRENCES 21542; refined
+  blocks 29.
+- Pinned digests (BlockingSuite "HX4 item 2", HP3CarryOverSuite DBLP team/authorship/pair digest,
+  RefineSuite pins): all pass unchanged; their fixtures hold no such title.

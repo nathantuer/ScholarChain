@@ -28,8 +28,19 @@ The raw samples keep every identifier as published. Core stores the normalized f
 |---|---|---|
 | `dblp` | `@key` of any record | the record key as published (no URL prefix, case preserved): `ExternalIds.normalizeDblpKey` |
 | `dblp-pid` | `@key` of a `www` person record under `homepages/`, minus the `homepages/` prefix (for example `zz/9000001` in the synthetic sample) | the PID as published: `ExternalIds.normalizeDblpPid` |
-| `doi` | text of `ee` elements that match `https://doi.org/(10\..+)` | the bare, lower-cased DOI: `ExternalIds.normalizeDoi` |
+| `doi` | text of `ee` elements that are a DOI URL: one of `https://doi.org/`, `http://doi.org/`, `https://dx.doi.org/`, `http://dx.doi.org/` (case-insensitive) followed by a DOI that core §2 accepts | the bare, lower-cased DOI: `ExternalIds.normalizeDoi` |
 | `orcid` | `author/@orcid` (bare `0000-0000-0000-000X` form) | the bare hyphenated iD: `ExternalIds.normalizeOrcid` |
+
+### Identifier read rules: carriers, whitespace, non-canonical forms (work order DS3, R13b M2)
+
+`datasets/scripts/parsers.py` returns the core §2 normal form of each DOI and ORCID iD. A value is **non-canonical** in its namespace (the parsed record's `noncanonical` field, which Hadoop counts in counter group `ScholarChain.NonCanonicalId`, one counter per `<SOURCE>:<namespace>`, for example `DBLP:doi`) when it is valid but differs from its normal form beyond the carrier the source format defines (`is_canonical_in_carrier`, `DOI_URL_CARRIERS`).
+
+| Field | Carrier (canonical as written) | Whitespace | Non-canonical when |
+|---|---|---|---|
+| `ee` text (namespace `doi`) | exactly one of `https://doi.org/`, `http://doi.org/`, `https://dx.doi.org/`, `http://dx.doi.org/` (lower-case) followed by the normal form | Java `String.strip` only (`java_strip`: the Java `Character.isWhitespace` set). U+00A0, U+2007, U+202F and U+0085 are not stripped, so an `ee` that carries them is not a DOI URL and yields no DOI, as core rejects such a DOI (§2.0) | surrounding whitespace was stripped, the carrier is not lower-case, or the DOI has an upper-case letter |
+| `author/@orcid` (namespace `orcid`) | none: the bare hyphenated normal form | not stripped (attribute value as written) | the value differs from its normal form (a URL prefix, the compact form, a lower-case `x`) |
+
+An `ee` that is not a DOI URL after stripping is a non-DOI electronic edition: it is kept in `ee` and yields no DOI; it is not malformed. Exceptions where a value core §2 accepts is malformed here: an `@orcid` with surrounding whitespace (core applies `String.strip`; the validator strips nothing from attributes), and values whose acceptance depends on Unicode NFC (the parsers apply none). Carrier prefixes are matched case-insensitively as Java `regionMatches(true, …)` does (U+0131 and U+0130 also match `i`, U+017F matches `s`).
 
 Core's functions are in `modules/core/src/main/scala/scholarchain/core/ids/Namespaces.scala` (domain-engineer). Bibliographic linkage fields: title (all inner text), ordered `author` texts, `year`, venue (`journal` or `booktitle`).
 

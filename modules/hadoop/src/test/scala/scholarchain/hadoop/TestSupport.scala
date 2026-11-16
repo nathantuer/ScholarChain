@@ -54,16 +54,29 @@ object TestSupport {
     conf.set("mapreduce.jobtracker.staging.root.dir", dir.resolve("staging").toString)
     // Job.waitForCompletion polls every 5 s by default; local jobs finish in well under that.
     conf.setInt("mapreduce.client.completion.pollinterval", 100)
+    // Review R9-MINOR-4 (test runtime): the local runner runs one map and one reduce task at a
+    // time by default and gives every map task a 100 MB sort buffer; the test inputs are small,
+    // so tasks run 4 at a time with a 16 MB buffer. Output is per partition and independent of
+    // task scheduling, so the files are unchanged (the determinism tests compare bytes).
+    conf.setInt("mapreduce.local.map.tasks.maximum", 4)
+    conf.setInt("mapreduce.local.reduce.tasks.maximum", 4)
+    conf.setInt("mapreduce.task.io.sort.mb", 16)
     conf
   }
 
-  def hadoopConfig(root: String, threshold: Int = 100, reduces: Int = 2): HadoopConfig =
+  def hadoopConfig(
+      root: String,
+      threshold: Int = 100,
+      reduces: Int = 2,
+      maxBlockSize: Int = 500,
+      policy: String = "chunk-sorted-v1"
+  ): HadoopConfig =
     HadoopConfig(
       configVersion = 1,
       outputRoot = root,
       oversizeTeamThreshold = threshold,
-      maxBlockSize = 500,
-      oversizeBlockPolicy = "example-oversize-block-policy",
+      maxBlockSize = maxBlockSize,
+      oversizeBlockPolicy = policy,
       reduceTasks = reduces,
       jobReduceTasks = Map.empty,
       titlePrefixTokens = 3,
@@ -95,6 +108,17 @@ object TestSupport {
 
   def linesOf(dirUri: String): Vector[String] = partFiles(localPath(dirUri)).flatMap(readGzLines)
 
+  /**
+   * (line count, lowercase hex sha256 of the lines, each followed by `\n`, in part-file order) of
+   * an output directory: an output pin (work order HX4 item 2) that does not depend on gzip bytes.
+   */
+  def linesDigest(dir: Path): (Int, String) = {
+    val md = java.security.MessageDigest.getInstance("SHA-256")
+    val ls = partFiles(dir).flatMap(readGzLines)
+    ls.foreach(l => md.update((l + "\n").getBytes(StandardCharsets.UTF_8)))
+    (ls.size, md.digest().map(b => f"${b & 0xff}%02x").mkString)
+  }
+
   /** Every regular file under `dir`, as relative path strings, sorted. */
   def allFiles(dir: Path): Vector[String] =
     Files
@@ -103,6 +127,20 @@ object TestSupport {
       .asScala
       .toVector
       .filter(Files.isRegularFile(_))
+      .map(p => dir.relativize(p).toString)
+      .sorted
+
+  /**
+   * Every directory under `dir` (not `dir` itself), as relative path strings, sorted; empty
+   * directories included (review R3-MINOR-1(a)).
+   */
+  def allDirs(dir: Path): Vector[String] =
+    Files
+      .walk(dir)
+      .iterator()
+      .asScala
+      .toVector
+      .filter(p => Files.isDirectory(p) && p != dir)
       .map(p => dir.relativize(p).toString)
       .sorted
 

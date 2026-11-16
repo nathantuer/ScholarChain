@@ -1,0 +1,27 @@
+{
+  "affiliationTexts": [
+    "Department of Examples, Example University"
+  ],
+  "familyName": "Carberry",
+  "givenName": "Josiah",
+  "mentionId": "am1:d67a08553481bee13f5b42d52524b0bf387b6e7a0ef0ca455eb38088b0202966",
+  "orcidAuthenticated": true,
+  "position": 1,
+  "positionLabel": "first",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-09-01",
+    "sourceRecordIds": [
+      "10.5555/12345678"
+    ],
+    "sourceType": "CROSSREF",
+    "upstreamSnapshots": []
+  },
+  "schemaVersion": 1,
+  "source": "CROSSREF",
+  "sourceDisplayName": null,
+  "sourceRecordId": "10.5555/12345678",
+  "workId": "w1:doi:10.5555/12345678"
+}

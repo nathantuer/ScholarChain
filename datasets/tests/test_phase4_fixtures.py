@@ -78,7 +78,7 @@ class GeneratorTest(unittest.TestCase):
             second = gen.generate(root / "samples", root)
             self.assertFalse([p for p, changed in second if changed], "a rerun must change nothing")
             written = sorted(p for p, _ in first)
-            self.assertEqual(len(written), 26)  # 14 fixtures, 11 sidecars (the ORCID summaries share one), 1 schema note
+            self.assertEqual(len(written), 30)  # 16 fixtures, 13 sidecars (the ORCID summaries share one), 1 schema note
             for p in written:
                 committed = support.DATASETS_DIR / p.relative_to(root)
                 self.assertEqual(p.read_bytes(), committed.read_bytes(), f"{committed} differs from a fresh generation")
@@ -227,7 +227,11 @@ class DblpCountsTest(unittest.TestCase):
         # offsets in ISO-8859-1).
         self.assertEqual(len(exp["records"]), len(recs))
         for row, r in zip(exp["records"], recs):
-            self.assertEqual((row["key"], row["type"], row["dois"], row["start"]), (r["key"], r["type"], r["dois"], r["offset"]))
+            # the sidecar lists DOIs as written; the parser returns the core section 2 normal form
+            # (lower case) and lists "doi" as non-canonical exactly when the two differ (R12-MINOR-2)
+            normal = [d.lower() for d in row["dois"]]
+            self.assertEqual((row["key"], row["type"], normal, row["start"]), (r["key"], r["type"], r["dois"], r["offset"]))
+            self.assertEqual("doi" in r["noncanonical"], normal != row["dois"], row["key"])
             if r["type"] != "www":
                 self.assertEqual(row["authors"], len(r["authors"]))
             chunk = data[row["start"] : row["end"]]
@@ -246,8 +250,11 @@ class DblpCountsTest(unittest.TestCase):
         a, b = keys["journals/synthp4/DupConflict24"]
         self.assertNotEqual((a["title"], len(a["authors"])), (b["title"], len(b["authors"])))
         # duplicate DOI on two keys (case variants)
-        self.assertEqual(keys["journals/synthp4/DupDoiA24"][0]["dois"][0].lower(), keys["conf/synthp4/DupDoiB24"][0]["dois"][0].lower())
-        self.assertNotEqual(keys["journals/synthp4/DupDoiA24"][0]["dois"][0], keys["conf/synthp4/DupDoiB24"][0]["dois"][0])
+        # (the parser returns both in the normal form; only the upper-case one is non-canonical)
+        dup_a, dup_b = keys["journals/synthp4/DupDoiA24"][0], keys["conf/synthp4/DupDoiB24"][0]
+        self.assertEqual(dup_a["dois"][0], dup_b["dois"][0])
+        self.assertNotEqual(dup_a["ee"], dup_b["ee"], "the raw ee links differ in case")
+        self.assertEqual((dup_a["noncanonical"], dup_b["noncanonical"]), ([], ["doi"]))
         # several and absent ee/DOI
         self.assertEqual(len(keys["books/synthp4/coll/Team04"][0]["ee"]), 5)
         self.assertEqual(len(keys["books/synthp4/coll/Team04"][0]["dois"]), 2)
@@ -323,6 +330,170 @@ class MalformedTest(unittest.TestCase):
             self.assertEqual(len(res.problems), meta["expected_problem_count"], f.rel)
             self.assertEqual(len(meta["cases"]), meta["expected_problem_count"], f.rel)
         self.assertEqual(seen, 4, "one malformed fixture per source")
+
+
+ORCID_MALFORMED = SAMPLES / "orcid/phase4/malformed/orcid-records-phase4.synthetic.malformed.xml"
+ORCID_NONCANONICAL = SAMPLES / gen.NONCANONICAL_REL
+LOWER_X_ID = re.compile(r"[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}x")
+
+
+class OrcidNormalizationFixtureTest(unittest.TestCase):
+    """D1 item 5: core CONTRACTS.md section 2 is normative. A lower-case x check character and a
+    doi:-prefixed DOI are valid after normalization and are never listed as malformed."""
+
+    def test_malformed_fixture_has_no_case_that_is_valid_after_normalization(self):
+        text = ORCID_MALFORMED.read_text(encoding="utf-8")
+        for m in LOWER_X_ID.finditer(text):
+            self.assertIsNone(parsers.normalize_bare_orcid(m.group(0)), f"{m.group(0)} is valid after upper-casing")
+        values = re.findall(r"<common:external-id-value>([^<]*)</common:external-id-value>", text)
+        self.assertTrue(values)
+        for v in values:
+            self.assertFalse(parsers.doi_syntax_ok(parsers.strip_doi_prefix(v)), f"{v} is a valid DOI after normalization")
+        self.assertNotIn("0000-0000-0001-004x", text)
+        self.assertNotIn("doi:10.", text)
+        cases = sidecar(ORCID_MALFORMED)["cases"]
+        self.assertNotIn("lower-case x check character", cases)
+        self.assertNotIn("prefixed work DOI", cases)
+
+    def test_each_malformed_orcid_record_has_exactly_one_listed_defect(self):
+        meta = sidecar(ORCID_MALFORMED)
+        res = parse("orcid", ORCID_MALFORMED)
+        self.assertEqual(res.records, [])
+        records = [p.location for p in res.problems]
+        self.assertEqual(records, [f"record {i}" for i in range(1, len(meta["cases"]) + 1)], "one problem per record, in order")
+        self.assertEqual(len(set(meta["cases"])), len(meta["cases"]), "every case names a distinct defect")
+        self.assertEqual(meta["expected_problem_count"], 6)
+        # each record, parsed alone, gives exactly one problem
+        body = ORCID_MALFORMED.read_text(encoding="utf-8")
+        chunks = re.findall(r"<record:record\b.*?</record:record>", body, re.DOTALL)
+        self.assertEqual(len(chunks), len(meta["cases"]))
+        for chunk, case in zip(chunks, meta["cases"]):
+            one = parsers.parse_orcid_text(f"<scholarchain-fixture {gen.mss.NS_DECL}>\n{chunk}\n</scholarchain-fixture>")
+            self.assertEqual((len(one.records), len(one.problems)), (0, 1), case)
+
+    def test_noncanonical_cases_are_present_and_valid_after_normalization(self):
+        text = ORCID_NONCANONICAL.read_text(encoding="utf-8")
+        self.assertIn("SYNTHETIC", text[:400])
+        self.assertIn("0000-0000-0001-119x", text)
+        self.assertIn(f"doi:{gen.doi(925)}", text)
+        res = parse("orcid", ORCID_NONCANONICAL)
+        self.assertEqual(res.problems, [])
+        got = {r["orcid"]: (r["dois"], r["noncanonical"]) for r in res.records}
+        self.assertEqual(got, {"0000-0000-0001-119X": ([gen.doi(26)], ["orcid"]), gen.orcid(120): ([gen.doi(925)], ["doi"])})
+        meta = sidecar(ORCID_NONCANONICAL)
+        self.assertIs(meta["synthetic"], True)
+        self.assertEqual(meta["kind"], "synthetic")
+        self.assertEqual(meta["expected"]["record_count"], 2)
+        self.assertEqual(sorted(meta["record_ids"]), sorted(got))
+        for r in meta["expected"]["records"]:
+            self.assertIn("valid after normalization", r["stresses"])
+            self.assertIn("non-canonical", r["stresses"])
+            self.assertEqual(got[r["orcid"]], (r["dois"], r["noncanonical"]))
+        note = (support.DATASETS_DIR / gen.SCHEMA_NOTE).read_text(encoding="utf-8")
+        self.assertIn("valid after normalization; Hadoop counts each as non-canonical", note)
+
+    def test_external_id_rule_fixture_matches_the_hadoop_rule_and_differs_from_the_earlier_rule(self):
+        """DS4 (HP1-3): the fixture parses as its sidecar states under the group-level,
+        case-insensitive rule, and the earlier rule (any depth, case-sensitive type) disagrees on
+        every record, as the sidecar records."""
+        path = SAMPLES / gen.EXTERNAL_ID_RULE_REL
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("SYNTHETIC", text[:400])
+        self.assertIn(f"<common:external-id-value>doi:{gen.doi(927)}</common:external-id-value>", text)
+        self.assertIn("<common:external-id-type>DOI</common:external-id-type>", text)
+        self.assertIn("<common:external-id-type>Doi</common:external-id-type>", text)
+        res = parse("orcid", path)
+        self.assertEqual(res.problems, [])
+        got = {r["orcid"]: (r["dois"], r["noncanonical"]) for r in res.records}
+        self.assertEqual(got, {gen.orcid(121): ([], []), gen.orcid(122): ([gen.doi(928), gen.doi(929)], [])})
+        meta = sidecar(path)
+        self.assertIs(meta["synthetic"], True)
+        self.assertEqual(meta["kind"], "synthetic")
+        self.assertEqual(meta["expected"]["record_count"], 2)
+        self.assertEqual(meta["record_ids"], sorted(got))
+        # the earlier validator rule, reproduced here only to show the disagreement
+        records = parsers.ORCID_RECORD_RE.findall(text)
+        self.assertEqual(len(records), 2)
+        import xml.etree.ElementTree as ET
+
+        for chunk, row in zip(records, meta["expected"]["records"]):
+            self.assertEqual(got[row["orcid"]], (row["dois"], row["noncanonical"]))
+            el = ET.fromstring(chunk)
+            old_dois, old_nc = [], []
+            for ext in el.iterfind(".//common:external-id", parsers.ORCID_NS):
+                t = ext.find("common:external-id-type", parsers.ORCID_NS)
+                v = ext.find("common:external-id-value", parsers.ORCID_NS)
+                if parsers.java_strip(t.text or "") == "doi":
+                    raw = v.text or ""
+                    old_dois.append(parsers.normalize_doi(parsers.java_strip(raw)))
+                    if old_dois[-1] != raw and "doi" not in old_nc:
+                        old_nc.append("doi")
+            self.assertEqual((sorted(old_dois), old_nc), (row["earlier_validator_rule"]["dois"], row["earlier_validator_rule"]["noncanonical"]), row["orcid"])
+            self.assertNotEqual((sorted(old_dois), old_nc), (row["dois"], row["noncanonical"]), f"{row['orcid']}: the rules must disagree here")
+        self.assertEqual(meta["expected"]["records"][0]["summary_only_dois"], [f"doi:{gen.doi(927)}"])
+        note = (support.DATASETS_DIR / gen.SCHEMA_NOTE).read_text(encoding="utf-8")
+        self.assertIn(f"## ORCID external-ID read rule (group level, case-insensitive type): `samples/{gen.EXTERNAL_ID_RULE_REL}`", note)
+
+    def test_external_id_rule_numbers_are_distinct(self):
+        used = {gen.CONFLICT_ORCID, 102, 103, 104, gen.LOWER_X_ORCID, gen.PREFIXED_DOI_ORCID, 191, 192, 193}
+        self.assertEqual({gen.SUMMARY_ONLY_DOI_ORCID, gen.UPPER_TYPE_ORCID} & used, set())
+        number = re.compile(r"scholarchain-synthetic-p4-([0-9]{4})")
+        rule = set(number.findall((SAMPLES / gen.EXTERNAL_ID_RULE_REL).read_text(encoding="utf-8")))
+        self.assertEqual(rule, {"0927", "0928", "0929"})
+        for other in (ORCID_MALFORMED, ORCID_NONCANONICAL, *sorted(ORCID_DIR.rglob("*.xml"))):
+            self.assertEqual(rule & set(number.findall(other.read_text(encoding="utf-8"))), set(), other)
+
+    def test_canonical_records_report_no_noncanonical_namespace(self):
+        for p in sorted(ORCID_DIR.rglob("*-summary.synthetic.xml")):
+            self.assertEqual(parse("orcid", p).records[0]["noncanonical"], [], p)
+
+    def test_parser_normalization_steps(self):
+        self.assertEqual(parsers.normalize_bare_orcid("0000-0000-0001-119x"), "0000-0000-0001-119X")
+        self.assertEqual(parsers.normalize_bare_orcid("0000-0000-0001-119X"), "0000-0000-0001-119X")
+        self.assertIsNone(parsers.normalize_bare_orcid("0000-0000-0001-193x"))
+        self.assertIsNone(parsers.normalize_bare_orcid("0000-0000-0001-1010"))
+        self.assertIsNone(parsers.normalize_bare_orcid(None))
+        self.assertFalse(parsers.orcid_is_valid("0000-0000-0001-119x"), "orcid_is_valid stays canonical-only")
+        for raw in ("doi:10.5555/x", "DOI:10.5555/x", "https://doi.org/10.5555/x", "http://dx.doi.org/10.5555/x"):
+            self.assertEqual(parsers.strip_doi_prefix(raw), "10.5555/x", raw)
+        self.assertEqual(parsers.strip_doi_prefix("doi:doi:10.5555/x"), "doi:10.5555/x", "only one prefix is stripped")
+        self.assertEqual(parsers.strip_doi_prefix("10.5555/x"), "10.5555/x")
+        cr = parsers.parse_crossref_bytes(b'{"DOI": "doi:10.5555/scholarchain-synthetic-p4-0999", "title": ["Synthetic"], "author": [{"family": "Synthetic"}]}\n')
+        self.assertEqual(([r["doi"] for r in cr.records], cr.problems), (["10.5555/scholarchain-synthetic-p4-0999"], []))
+
+
+class OnlyInvalidOrcidFixtureTest(unittest.TestCase):
+    """R4-MINOR-4: each malformed OpenAlex and Crossref fixture has one complete record whose only
+    defect is an invalid author ORCID (a job keeps the work and reports the ORCID)."""
+
+    def check(self, source, rel, required):
+        path = SAMPLES / rel
+        meta = sidecar(path)
+        last_case = meta["cases"][-1]
+        self.assertIn("only defect", last_case)
+        line = path.read_text(encoding="utf-8").splitlines()[-1]
+        rec = json.loads(line)
+        for k in required:
+            self.assertTrue(rec.get(k), f"{rel}: {k} must be present so the ORCID is the only defect")
+        res = parse(source, path)
+        last = [p for p in res.problems if p.location == f"line {len(meta['cases'])}"]
+        self.assertEqual(len(last), 1)
+        self.assertIn(".orcid", last[0].message.lower())
+        self.assertIn("invalid", last[0].message)
+        return rec
+
+    def test_openalex(self):
+        rec = self.check("openalex", "openalex/phase4/malformed/openalex-works-phase4.synthetic.malformed.jsonl", ("id", "doi", "title", "display_name", "publication_year", "authorships"))
+        a = rec["authorships"][0]
+        self.assertTrue(a["author"]["display_name"] and a["raw_author_name"] and a["author"]["id"])
+        self.assertFalse(parsers.orcid_is_valid(a["author"]["orcid"].rsplit("/", 1)[1]))
+
+    def test_crossref(self):
+        rec = self.check("crossref", "crossref/phase4/malformed/crossref-works-phase4.synthetic.malformed.jsonl", ("DOI", "title", "type", "author", "issued"))
+        a = rec["author"][0]
+        self.assertTrue(a["family"] and a["given"])
+        self.assertTrue(parsers.doi_syntax_ok(rec["DOI"]))
+        self.assertFalse(parsers.orcid_is_valid(a["ORCID"].rsplit("/", 1)[1]))
 
 
 class ExternalSourcesTest(unittest.TestCase):

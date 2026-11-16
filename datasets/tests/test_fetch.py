@@ -27,6 +27,7 @@ import support  # noqa: E402
 import dslib  # noqa: E402
 import fetch_sample as fs  # noqa: E402
 import parsers  # noqa: E402
+import validate_manifest as vm  # noqa: E402
 
 DUMP = fs.DBLP_DUMP_URL
 
@@ -373,6 +374,30 @@ class ApiSampleTest(unittest.TestCase):
                 self.assertEqual(code, 1, bad)
                 self.assertIn("malformed DOI input", err)
         self.assertEqual(f.calls, [])
+
+    def test_upper_case_doi_sidecar_record_ids_validate(self):
+        """DS3, R13b M3: the sidecar keeps the raw upper-case DOI, the parser returns the normal
+        form, and the validator compares both in normal form."""
+        doi = "10.5555/SCHOLARCHAIN-STUB-UPPER"
+        f = support.StubFetcher({fs.CROSSREF_WORK_URL + doi: (200, crossref_body(doi))})
+        with support.temp_datasets_root() as root:
+            code, out, err = run(["crossref", "--doi", doi, "--out", str(root / "samples/crossref/w.real.jsonl"), "--retrieval-date", "2026-01-01"], f)
+            self.assertEqual(code, 0, err)
+            side = json.loads((root / "samples/crossref/w.real.jsonl.provenance.json").read_text())
+            self.assertEqual(side["record_ids"], [doi], "the sidecar lists the raw value as deposited")
+            parsed = parsers.parse_crossref_bytes((root / "samples/crossref/w.real.jsonl").read_bytes())
+            self.assertEqual([parsers.source_record_id("crossref", r) for r in parsed.records], [doi.lower()])
+            self.assertTrue(vm.sidecar_record_ids_agree("crossref", side["record_ids"], parsed.records))
+            self.assertFalse(vm.sidecar_record_ids_agree("crossref", ["10.5555/scholarchain-stub-other"], parsed.records))
+            self.assertFalse(vm.sidecar_record_ids_agree("crossref", [doi, doi], parsed.records))
+            self.assertFalse(vm.sidecar_record_ids_agree("crossref", [], parsed.records))
+
+    def test_sidecar_record_id_normal_form_per_source(self):
+        self.assertEqual(vm.normalized_sidecar_record_id("crossref", "DOI:10.5555/X"), "10.5555/x")
+        self.assertEqual(vm.normalized_sidecar_record_id("crossref", "not a doi"), "not a doi")
+        self.assertEqual(vm.normalized_sidecar_record_id("orcid", "0000-0000-0001-119x"), "0000-0000-0001-119X")
+        self.assertEqual(vm.normalized_sidecar_record_id("dblp", "journals/X/Y"), "journals/X/Y", "dblp keys keep their case")
+        self.assertEqual(vm.normalized_sidecar_record_id("openalex", "https://openalex.org/W1"), "https://openalex.org/W1")
 
     def test_sub_registrant_doi_accepted(self):
         """L1: core accepts 10.1000.10/x (CONTRACTS.md section 2); so must the input check."""

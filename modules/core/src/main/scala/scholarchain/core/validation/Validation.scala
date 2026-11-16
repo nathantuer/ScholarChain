@@ -16,7 +16,7 @@ import scholarchain.core.ids.{
   StableIds
 }
 import scholarchain.core.model.*
-import scholarchain.core.normalize.BlockingKeys
+import scholarchain.core.normalize.{BlockingKeys, TextNormalization}
 
 /** One validation failure. `path` is a JSON-path-like location such as `$.provenance.runId`. */
 final case class ValidationError(path: String, message: String) {
@@ -1346,6 +1346,386 @@ object Validators {
         s"must contain the carrying record '${u.sourceRecordId}'"
       )
   }
+
+  /** Non-empty, with no whitespace and no control character anywhere (link-like values). */
+  private def compactToken(path: String, s: String): Errors =
+    if (s.isEmpty) err(path, "must not be empty")
+    else
+      check(
+        !s.exists(c => Character.isWhitespace(c) || Character.isSpaceChar(c) || c.isControl),
+        path,
+        "must not contain whitespace or control characters"
+      )
+
+  private val IsoDate = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$".r
+
+  /**
+   * Source work attributes (P4-l, **approved 2026-11-08 (P4-l)**; CONTRACTS.md sections 5.7 and
+   * 7.1): a dataset source and its normalized record ID; the `sw1:` source work ID recomputed from
+   * them (no new formula); a work ID; a record type without whitespace; every link non-empty
+   * without whitespace; `url` likewise when present; `venueText` non-blank when present;
+   * `crossrefKey` a token (so in the section 2.1 DBLP normal form when it is a DBLP key);
+   * `publtype` a token; `sourceModified` an ISO-8601 calendar date `YYYY-MM-DD`; and the source's
+   * own provenance citing the record. The record has no abstract or other copyrighted text field
+   * (its field set is pinned in `field-sets.json`).
+   */
+  given Validator[SourceWorkAttributes] = (a, path) => {
+    val sourceErrors =
+      if (a.source == SourceType.ScholarChain)
+        err(s"$path.source", "must be a dataset source, not SCHOLARCHAIN")
+      else
+        SourceRecordIds
+          .check(a.source, a.sourceRecordId)
+          .fold(ok)(m => err(s"$path.sourceRecordId", m)) ++
+          recomputed(
+            s"$path.sourceWorkId",
+            a.sourceWorkId,
+            StableIds.sourceWork(a.source, a.sourceRecordId)
+          )
+    // The section 2.1 DBLP normal form of a DBLP key (printable ASCII, case preserved) is the key
+    // without surrounding whitespace, so a token is in normal form when it is a DBLP key, and is
+    // kept as given when it is not.
+    val crossrefErrors = a.crossrefKey.fold(ok)(token(s"$path.crossrefKey", _))
+    val modifiedErrors = a.sourceModified.fold(ok) { d =>
+      val valid = IsoDate.matches(d) && Try(java.time.LocalDate.parse(d)).isSuccess
+      check(valid, s"$path.sourceModified", s"must be an ISO-8601 date YYYY-MM-DD, got '$d'")
+    }
+    common(path, a.schemaVersion, a.provenance) ++
+      sourceErrors ++
+      idAny(s"$path.workId", StableIds.WorkKinds, a.workId) ++
+      compactToken(s"$path.recordType", a.recordType) ++
+      a.links.zipWithIndex.flatMap((l, i) => compactToken(s"$path.links[$i]", l)) ++
+      a.url.fold(ok)(compactToken(s"$path.url", _)) ++
+      optNonBlank(s"$path.venueText", a.venueText) ++
+      crossrefErrors ++
+      a.publtype.fold(ok)(token(s"$path.publtype", _)) ++
+      modifiedErrors ++
+      check(
+        a.provenance.sourceType == a.source,
+        s"$path.provenance.sourceType",
+        s"source work attributes are read from their source: provenance must be ${a.source.wire}"
+      ) ++
+      check(
+        a.provenance.sourceRecordIds.contains(a.sourceRecordId),
+        s"$path.provenance.sourceRecordIds",
+        s"must contain the record '${a.sourceRecordId}'"
+      )
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // D1 records (approved 2026-11-12; CONTRACTS.md sections 5.8-5.11 and 7.1). Source-normalized,
+  // schema version 1, no new stable-ID formula.
+  // ---------------------------------------------------------------------------------------------
+
+  /** A dataset source (not `SCHOLARCHAIN`) and a record ID in its section 2.1 normal form. */
+  private def datasetSourceRecord(
+      path: String,
+      source: SourceType,
+      sourceRecordId: String
+  ): Errors =
+    if (source == SourceType.ScholarChain)
+      err(s"$path.source", "must be a dataset source, not SCHOLARCHAIN")
+    else
+      SourceRecordIds.check(source, sourceRecordId).fold(ok)(m => err(s"$path.sourceRecordId", m))
+
+  /** The `sw1:` key recomputed from (`source`, `sourceRecordId`); skipped for `SCHOLARCHAIN`. */
+  private def sourceWorkKey(
+      path: String,
+      sourceWorkId: String,
+      source: SourceType,
+      sourceRecordId: String
+  ): Errors =
+    if (source == SourceType.ScholarChain) ok
+    else recomputed(path, sourceWorkId, StableIds.sourceWork(source, sourceRecordId))
+
+  /** The source's own provenance (like `WorkRecord`), citing the carrying record. */
+  private def ownSourceProvenance(
+      path: String,
+      what: String,
+      source: SourceType,
+      sourceRecordId: String,
+      p: Provenance
+  ): Errors =
+    check(
+      p.sourceType == source,
+      s"$path.provenance.sourceType",
+      s"$what: provenance must be ${source.wire}"
+    ) ++
+      check(
+        p.sourceRecordIds.contains(sourceRecordId),
+        s"$path.provenance.sourceRecordIds",
+        s"must contain the record '$sourceRecordId'"
+      )
+
+  /**
+   * A source field path (CONTRACTS.md sections 5.6 and 5.8): non-empty, no whitespace (Java
+   * whitespace or a Unicode space separator) or control character, no leading `/`. Producers encode
+   * key-derived segments with `path-segment-v1`.
+   */
+  private def sourceFieldPath(path: String, fp: String): Errors =
+    if (fp.isEmpty) err(path, "must not be empty")
+    else if (fp.exists(c => Character.isWhitespace(c) || Character.isSpaceChar(c) || c.isControl))
+      err(path, "must not contain whitespace or control characters")
+    else check(!fp.startsWith("/"), path, "must not start with '/'")
+
+  /** Namespaces allowed for `AUTHOR_ID` (OpenAlex: author IDs `A` only). */
+  val AuthorIdNamespaces: Vector[Namespace] =
+    Vector(Namespace.Orcid, Namespace.OpenAlex, Namespace.DblpPid)
+
+  /**
+   * Namespaces allowed for the work relations `WORK_ID`, `RELATED_WORK_ID` and `CLAIMED_WORK_ID`
+   * (OpenAlex: work IDs `W` only). `ClaimedWork.externalIds` accept any core namespace; only those
+   * in these namespaces become occurrences (CONTRACTS.md section 5.9).
+   */
+  val WorkIdNamespaces: Vector[Namespace] =
+    Vector(Namespace.Doi, Namespace.Arxiv, Namespace.Dblp, Namespace.OpenAlex)
+
+  /**
+   * The namespace of each dataset source's own record ID (CONTRACTS.md section 2.1), which a
+   * `RECORD_ID` occurrence uses.
+   */
+  val RecordIdNamespace: Map[SourceType, Namespace] = Map(
+    SourceType.Dblp -> Namespace.Dblp,
+    SourceType.OpenAlex -> Namespace.OpenAlex,
+    SourceType.Crossref -> Namespace.Doi,
+    SourceType.Orcid -> Namespace.Orcid,
+    SourceType.Arxiv -> Namespace.Arxiv
+  )
+
+  private def keys(ns: Vector[Namespace]): String = ns.map(_.key).mkString(", ")
+
+  /** `ns` is in `allowed`; an OpenAlex value must carry the entity `letter`. */
+  private def namespaceFor(
+      path: String,
+      what: String,
+      allowed: Vector[Namespace],
+      letter: Char,
+      ns: Namespace,
+      value: String
+  ): Errors =
+    if (!allowed.contains(ns))
+      err(
+        s"$path.namespace",
+        s"$what allows only ${keys(allowed)} (openalex: $letter IDs), got '${ns.key}'"
+      )
+    else
+      check(
+        ns != Namespace.OpenAlex || value.headOption.contains(letter),
+        s"$path.value",
+        s"$what in openalex must have the entity letter '$letter', got '$value'"
+      )
+
+  /**
+   * An exact identifier occurrence (D1 item (a) with K1, approved 2026-11-12; CONTRACTS.md sections
+   * 5.8 and 7.1).
+   */
+  given Validator[ExactIdentifierOccurrence] = (o, path) => {
+    val isPerson = PersonRecordSources.contains(o.source)
+    val r = o.relation
+    val namespaceErrors = Namespace.fromKey(o.namespace) match {
+      case None => err(s"$path.namespace", s"unknown namespace '${o.namespace}'")
+      case Some(ns) =>
+        val valueErrors = ExternalIds.normalize(ns, o.value) match {
+          case Left(m) => err(s"$path.value", m)
+          case Right(n) =>
+            check(n == o.value, s"$path.value", s"not in normalized form (expected '$n')")
+        }
+        val relationErrors = r match {
+          case IdentifierRelation.RecordId =>
+            RecordIdNamespace.get(o.source).fold(ok) { own =>
+              check(
+                ns == own,
+                s"$path.namespace",
+                s"a RECORD_ID of a ${o.source.wire} record is in namespace '${own.key}', " +
+                  s"got '${ns.key}'"
+              )
+            } ++
+              check(
+                o.value == o.sourceRecordId,
+                s"$path.value",
+                s"a RECORD_ID must equal the record's own ID '${o.sourceRecordId}'"
+              )
+          case IdentifierRelation.AuthorId =>
+            namespaceFor(path, "AUTHOR_ID", AuthorIdNamespaces, 'A', ns, o.value)
+          case _ =>
+            namespaceFor(path, r.wire, WorkIdNamespaces, 'W', ns, o.value)
+        }
+        valueErrors ++ relationErrors
+    }
+    val relationSourceErrors = r match {
+      case IdentifierRelation.ClaimedWorkId =>
+        check(
+          isPerson,
+          s"$path.relation",
+          s"CLAIMED_WORK_ID is only for person-record sources (v1: ORCID), got ${o.source.wire}"
+        )
+      case IdentifierRelation.WorkId | IdentifierRelation.AuthorId =>
+        check(
+          !isPerson,
+          s"$path.relation",
+          s"${r.wire} names the carrying work or one of its author positions, so it is not " +
+            s"allowed on a person record (${o.source.wire})"
+        )
+      case _ => ok
+    }
+    val sourceWorkErrors =
+      if (o.source == SourceType.ScholarChain) ok
+      else if (isPerson)
+        check(
+          o.sourceWorkId.isEmpty,
+          s"$path.sourceWorkId",
+          s"must be null for a person record (${o.source.wire})"
+        )
+      else
+        o.sourceWorkId match {
+          case None =>
+            err(
+              s"$path.sourceWorkId",
+              s"must be set for a work record of ${o.source.wire} (null only for person records)"
+            )
+          case Some(sw) => sourceWorkKey(s"$path.sourceWorkId", sw, o.source, o.sourceRecordId)
+        }
+    val authorErrors = (r, o.position, o.mentionId) match {
+      case (IdentifierRelation.AuthorId, Some(p), Some(m)) =>
+        check(p >= 1, s"$path.position", s"must be at least 1, got $p") ++
+          mentionOf(s"$path.mentionId", m, o.source, o.sourceRecordId, p)
+      case (IdentifierRelation.AuthorId, p, m) =>
+        check(p.isDefined, s"$path.position", "must be set for AUTHOR_ID") ++
+          check(m.isDefined, s"$path.mentionId", "must be set for AUTHOR_ID")
+      case (_, p, m) =>
+        check(
+          p.isEmpty,
+          s"$path.position",
+          s"must be null for ${r.wire} (set only for AUTHOR_ID)"
+        ) ++
+          check(
+            m.isEmpty,
+            s"$path.mentionId",
+            s"must be null for ${r.wire} (set only for AUTHOR_ID)"
+          )
+    }
+    common(path, o.schemaVersion, o.provenance) ++
+      datasetSourceRecord(path, o.source, o.sourceRecordId) ++
+      namespaceErrors ++
+      relationSourceErrors ++
+      sourceWorkErrors ++
+      authorErrors ++
+      sourceFieldPath(s"$path.fieldPath", o.fieldPath) ++
+      ownSourceProvenance(
+        path,
+        "an identifier occurrence is read from its source",
+        o.source,
+        o.sourceRecordId,
+        o.provenance
+      )
+  }
+
+  /**
+   * A claimed work of a person record (CONTRACTS.md sections 5.9 and 7.1). Each external ID is in
+   * any core section 2 namespace and in its normal form (D1 text; CD2, R11-MINOR-1). Only IDs in a
+   * work namespace ([[WorkIdNamespaces]], OpenAlex `W`) also become `CLAIMED_WORK_ID` or
+   * `RELATED_WORK_ID` occurrences; the [[ExactIdentifierOccurrence]] rule is unchanged.
+   */
+  private def claimedWorkErrors(path: String, w: ClaimedWork): Errors =
+    optNonBlank(s"$path.title", w.title) ++
+      optYear(s"$path.year", w.year) ++
+      w.externalIds.zipWithIndex.flatMap((e, i) => externalId(s"$path.externalIds[$i]", e)) ++
+      check(
+        w.relationships.size == w.externalIds.size,
+        s"$path.relationships",
+        s"must give one relationship per external ID (${w.externalIds.size}), got " +
+          s"${w.relationships.size}"
+      ) ++
+      w.relationships.zipWithIndex.flatMap((rel, i) =>
+        compactToken(s"$path.relationships[$i]", rel)
+      )
+
+  /**
+   * A person record (D1 item (b), approved 2026-11-12, ORCID only in v1, F1 deferred; CONTRACTS.md
+   * sections 5.9 and 7.1).
+   */
+  given Validator[PersonRecord] = (p, path) => {
+    val sourceErrors =
+      if (!PersonRecordSources.contains(p.source))
+        err(
+          s"$path.source",
+          s"person records support source ORCID only in v1, got ${p.source.wire}"
+        )
+      else datasetSourceRecord(path, p.source, p.sourceRecordId)
+    val nameErrors =
+      if (p.rawName.strip().isEmpty) err(s"$path.rawName", "must not be blank")
+      else
+        TextNormalization.name(p.rawName) match {
+          case Left(m) => err(s"$path.rawName", m)
+          case Right(n) =>
+            check(
+              n == p.normalizedName,
+              s"$path.normalizedName",
+              s"must be name-norm-v1 of rawName (expected '$n')"
+            )
+        }
+    common(path, p.schemaVersion, p.provenance) ++
+      sourceErrors ++
+      optNonBlank(s"$path.givenNames", p.givenNames) ++
+      optNonBlank(s"$path.familyName", p.familyName) ++
+      nameErrors ++
+      p.employmentOrganizations.zipWithIndex.flatMap((o, i) =>
+        nonBlank(s"$path.employmentOrganizations[$i]", o)
+      ) ++
+      p.claimedWorks.zipWithIndex.flatMap((w, i) =>
+        claimedWorkErrors(s"$path.claimedWorks[$i]", w)
+      ) ++
+      ownSourceProvenance(
+        path,
+        "a person record is read from its source",
+        p.source,
+        p.sourceRecordId,
+        p.provenance
+      )
+  }
+
+  /** A work-topic link (D1 item (c), approved 2026-11-12; CONTRACTS.md sections 5.10 and 7.1). */
+  given Validator[SourceWorkTopic] = (t, path) =>
+    common(path, t.schemaVersion, t.provenance) ++
+      datasetSourceRecord(path, t.source, t.sourceRecordId) ++
+      sourceWorkKey(s"$path.sourceWorkId", t.sourceWorkId, t.source, t.sourceRecordId) ++
+      idAny(s"$path.workId", StableIds.WorkKinds, t.workId) ++
+      sourceFieldPath(s"$path.fieldPath", t.fieldPath) ++
+      optId(s"$path.topicId", StableIds.TopicKinds, t.topicId) ++
+      nonBlank(s"$path.label", t.label) ++
+      t.sourceScore.fold(ok)(finite(s"$path.sourceScore", _)) ++
+      ownSourceProvenance(
+        path,
+        "a work-topic link is read from its source",
+        t.source,
+        t.sourceRecordId,
+        t.provenance
+      )
+
+  /**
+   * Source mention attributes (D1 item (g), approved 2026-11-12; CONTRACTS.md sections 5.11 and
+   * 7.1).
+   */
+  given Validator[SourceMentionAttributes] = (a, path) =>
+    common(path, a.schemaVersion, a.provenance) ++
+      datasetSourceRecord(path, a.source, a.sourceRecordId) ++
+      check(a.position >= 1, s"$path.position", s"must be at least 1, got ${a.position}") ++
+      mentionOf(s"$path.mentionId", a.mentionId, a.source, a.sourceRecordId, a.position) ++
+      idAny(s"$path.workId", StableIds.WorkKinds, a.workId) ++
+      optNonBlank(s"$path.givenName", a.givenName) ++
+      optNonBlank(s"$path.familyName", a.familyName) ++
+      optNonBlank(s"$path.sourceDisplayName", a.sourceDisplayName) ++
+      optNonBlank(s"$path.positionLabel", a.positionLabel) ++
+      a.affiliationTexts.zipWithIndex.flatMap((s, i) =>
+        nonBlank(s"$path.affiliationTexts[$i]", s)
+      ) ++
+      ownSourceProvenance(
+        path,
+        "source mention attributes are read from their source",
+        a.source,
+        a.sourceRecordId,
+        a.provenance
+      )
 
   /**
    * R3-N1 (CONTRACTS.md section 5.5): checks that `linked`, the entity-resolution version of an

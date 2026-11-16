@@ -344,3 +344,35 @@ object UnsupportedIdentifierReason {
   given ReadWriter[UnsupportedIdentifierReason] =
     WireEnum.codec("UnsupportedIdentifierReason", values.toSeq, _.wire)
 }
+
+/**
+ * How an exact identifier occurrence relates to the record that carries it (D1 item (a), approved
+ * 2026-11-12; CONTRACTS.md section 5.8). A label of where the value was read, never a match
+ * decision.
+ */
+enum IdentifierRelation(val wire: String) {
+
+  /** The record's own ID: the value equals the record's `sourceRecordId`. */
+  case RecordId extends IdentifierRelation("RECORD_ID")
+
+  /** Another ID of the same work (for example a DBLP `ee` DOI, an OpenAlex `ids.doi`). */
+  case WorkId extends IdentifierRelation("WORK_ID")
+
+  /**
+   * The ID of a different, related work (Crossref `relation`, ORCID non-`self` relationships).
+   * Never a work ID of the carrying record.
+   */
+  case RelatedWorkId extends IdentifierRelation("RELATED_WORK_ID")
+
+  /** An author ID at one author position of the carrying work (`position` and `mentionId` set). */
+  case AuthorId extends IdentifierRelation("AUTHOR_ID")
+
+  /** A work ID that a person record claims (ORCID works); person-record sources only. */
+  case ClaimedWorkId extends IdentifierRelation("CLAIMED_WORK_ID")
+}
+
+object IdentifierRelation {
+  def fromWire(s: String): Option[IdentifierRelation] = values.find(_.wire == s)
+  given ReadWriter[IdentifierRelation] =
+    WireEnum.codec("IdentifierRelation", values.toSeq, _.wire)
+}

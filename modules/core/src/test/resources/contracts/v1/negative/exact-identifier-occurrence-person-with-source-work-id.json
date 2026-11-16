@@ -1,0 +1,23 @@
+{
+  "fieldPath": "orcid-identifier.path",
+  "mentionId": null,
+  "namespace": "orcid",
+  "position": null,
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "2026-10-15",
+    "sourceRecordIds": [
+      "0000-0002-1825-0097"
+    ],
+    "sourceType": "ORCID",
+    "upstreamSnapshots": []
+  },
+  "relation": "RECORD_ID",
+  "schemaVersion": 1,
+  "source": "ORCID",
+  "sourceRecordId": "0000-0002-1825-0097",
+  "sourceWorkId": "sw1:0833fddfd9ab5a627a7e6c5d20b46f3de1b586d381fc613a659a6b2c3615d275",
+  "value": "0000-0002-1825-0097"
+}
