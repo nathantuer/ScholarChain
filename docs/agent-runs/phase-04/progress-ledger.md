@@ -209,3 +209,12 @@ Resume from the last line. Times are local (America/Chicago).
 - Phase 4 gate presented. Human: fix the 2 R23 NITs first. HX8 hadoop-engineer dispatched (`work-order-HX8-hadoop-engineer.md`, 20 min hard).
 - HX8 COMPLETE: both R23 NITs fixed, with changes only to HADOOP.md and HadoopDriverSuite. One harness sleep block, not retried. Orchestrator §8.2: **exit 0** (sbt 526 s, wall 538 s); Python 360, core 384, tests 34, hadoop 257; hash `d5fcfe78…078889755` over 313 files (`HX8-report-and-verification.md`). Acceptance evidence updated. Phase 4 gate presented again. No agent running; nothing committed.
 - **Phase 4 ACCEPTED by the human** (decision register, "Phase 4 gate decision"). The human will review and commit; the orchestrator does not commit. Final hash `d5fcfe78…078889755`.
+- 2026-11-15 Human-approved commit `2089a4f`, after placeholder redaction of local paths in 14 evidence files and in line 35 above. Not pushed.
+- 2026-11-15 Human-approved local history redaction (decision register, "Phase 4 history redaction"):
+  - `b58a0e9` → `4d0db05` (7 files, placeholders only).
+  - `2089a4f` → `31be258`, with an identical tree.
+  - Verified before `main` was moved.
+  - Orchestrator §8.2 afterwards: **exit 0** (555 s); Python 360, core 384, hadoop 257, tests 34; hash `d5fcfe78…078889755` unchanged.
+  - Backup branch `backup/phase4-pre-redact` and a bundle in `~/ScholarChain-backups/`.
+  - Older references to `b58a0e9` mean `4d0db05` (`history-redaction-record.md`).
+  - Not pushed.

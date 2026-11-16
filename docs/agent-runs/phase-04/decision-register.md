@@ -205,3 +205,13 @@ Human decision: **fix the 2 R23 NITs first.** A short hadoop-engineer order (HX8
 - Final verified state: `sbt -batch check` exit 0, Python 360, core 384, tests 34, hadoop 257, markTestRun `inputs-sha256=d5fcfe780142372846ae3d78bdd5b5311117d6638250bbd59174637078889755` over 313 relevant files.
 - Code-reviewer verdict: APPROVE (R23, NITs fixed in HX8).
 - HEAD remains `b58a0e9`; all Phase 4 work is uncommitted in the working tree.
+
+## Phase 4 history redaction (2026-11-15)
+
+**Approved by the human** (all six plan steps). Before the first push, the two unpushed commits were replaced so that the checkpoint no longer contains local personal paths.
+- `b58a0e9` → `4d0db05`: 7 evidence files redacted with placeholders only.
+- `2089a4f` → `31be258`: identical tree.
+- Backup: a branch and a bundle in `~/ScholarChain-backups/`.
+- Published history and the 97 already-published files with local paths stay unchanged; published history is not rewritten.
+- No push, force-push or deletion.
+- One documentation-only follow-up commit records the change. Details and verification: `history-redaction-record.md`.
