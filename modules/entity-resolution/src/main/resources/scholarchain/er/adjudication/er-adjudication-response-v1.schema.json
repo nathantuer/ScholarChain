@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "er-adjudication-response-v1",
+  "title": "ScholarChain entity-resolution adjudication response, version er-adjudication-response-v1",
+  "description": "Documentation form of the schema. The binding validator is scholarchain.er.adjudication.AdjudicationResponse.validate, which also checks that candidateIds equal the request pair and that citedFields are request field names.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidateIds", "citedFields", "confidence", "decision", "reasonCodes"],
+  "properties": {
+    "decision": { "type": "string", "enum": ["ACCEPT", "REJECT", "ABSTAIN"] },
+    "candidateIds": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "citedFields": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "reasonCodes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "NAME_CONSISTENT",
+          "NAME_INCONSISTENT",
+          "COAUTHORS_SHARED",
+          "COAUTHORS_DISJOINT",
+          "AFFILIATION_CONSISTENT",
+          "AFFILIATION_INCONSISTENT",
+          "TITLE_CONSISTENT",
+          "TITLE_INCONSISTENT",
+          "VENUE_CONSISTENT",
+          "VENUE_INCONSISTENT",
+          "YEARS_CONSISTENT",
+          "YEARS_INCONSISTENT",
+          "IDENTIFIER_CONSISTENT",
+          "IDENTIFIER_INCONSISTENT",
+          "EVIDENCE_TOO_WEAK",
+          "EVIDENCE_CONTRADICTORY"
+        ]
+      }
+    }
+  }
+}

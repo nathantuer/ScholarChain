@@ -40,6 +40,15 @@ object Versions {
   final val slf4j = "2.0.17"
   final val logback = "1.5.38"
 
+  // Official Anthropic Java SDK (com.anthropic:anthropic-java, MIT) and its Amazon Bedrock backend
+  // (com.anthropic:anthropic-java-bedrock, MIT), used only by entityResolution (work order DP3-B).
+  // Both artifacts are released in lockstep, so one literal pins both.
+  // Pinned to the newest release BELOW 3.0.0: SDK releases 3.0.0 and later send API version
+  // 2026-10-21, which Amazon Bedrock accepts only for Claude 4.7 and later models; the target
+  // model (Claude Haiku 4.5) is earlier. Do not move this pin to 3.x without a model change and
+  // human approval.
+  final val anthropicJava = "2.75.0"
+
   // Hadoop and Spark are Provided: the EMR runtime supplies them. Hadoop is aligned with the
   // hadoop.version that Spark 4.2.1 is built against (3.5.0) so both batch modules see one Hadoop.
   final val hadoop = "3.5.0"

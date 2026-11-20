@@ -153,10 +153,57 @@ object BuildPolicy {
     else Seq(s"$label '$image' is not pinned as name:tag@sha256:<64 hex>")
 
   /**
+   * Fixed floor of the forked-test isolation environment for the Anthropic Java SDK 2.75.0 (review
+   * finding R-DP3B MINOR-1). Each name is passed to System.getenv in the resolved jars (javap):
+   * anthropic-java-core AnthropicBackend$Builder (API_KEY, AUTH_TOKEN, BASE_URL), ClientOptions
+   * $Builder (CUSTOM_HEADERS, WEBHOOK_SIGNING_KEY), CredentialResolver$Companion and
+   * ConfigurationFileProvider$Builder (PROFILE, FEDERATION_RULE_ID, ORGANIZATION_ID,
+   * SERVICE_ACCOUNT_ID, WORKSPACE_ID, IDENTITY_TOKEN, IDENTITY_TOKEN_FILE), ConfigDir (CONFIG_DIR);
+   * anthropic-java-aws AwsBackend$Builder (AWS_API_KEY, AWS_WORKSPACE_ID, AWS_BASE_URL);
+   * anthropic-java-bedrock BedrockMantleBackend$Builder (BEDROCK_MANTLE_BASE_URL, AWS_API_KEY,
+   * AWS_BEARER_TOKEN_BEDROCK) and BedrockBackend$Builder (AWS_BEARER_TOKEN_BEDROCK). The build's
+   * isolation map must contain each entry with exactly this value, so removing one from build.sbt
+   * fails verifyBuildPolicy.
+   */
+  val anthropicIsolationFloor: Map[String, String] = Map(
+    "ANTHROPIC_API_KEY" -> "",
+    "ANTHROPIC_AUTH_TOKEN" -> "",
+    "ANTHROPIC_BASE_URL" -> "",
+    "ANTHROPIC_CUSTOM_HEADERS" -> "",
+    "ANTHROPIC_WEBHOOK_SIGNING_KEY" -> "",
+    "ANTHROPIC_PROFILE" -> "",
+    "ANTHROPIC_CONFIG_DIR" -> "/dev/null/scholarchain-no-anthropic",
+    "ANTHROPIC_FEDERATION_RULE_ID" -> "",
+    "ANTHROPIC_ORGANIZATION_ID" -> "",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID" -> "",
+    "ANTHROPIC_WORKSPACE_ID" -> "",
+    "ANTHROPIC_IDENTITY_TOKEN" -> "",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE" -> "",
+    "ANTHROPIC_AWS_API_KEY" -> "",
+    "ANTHROPIC_AWS_WORKSPACE_ID" -> "",
+    "ANTHROPIC_AWS_BASE_URL" -> "",
+    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL" -> "",
+    "AWS_BEARER_TOKEN_BEDROCK" -> ""
+  )
+
+  /**
    * Every project that has test sources configured must fork its test JVM and set every variable of
-   * the AWS isolation environment to the required value. `(projectId, fork, envVars)`.
+   * the AWS isolation environment to the required value. `(projectId, fork, envVars)`. `required`
+   * must also contain every anthropicIsolationFloor entry with the floor value, and the floor is
+   * enforced on every project even if `required` omits it.
    */
   def checkTestIsolation(
+      projects: Seq[(String, Boolean, Map[String, String])],
+      required: Map[String, String],
+      exempt: Set[String]
+  ): Seq[String] =
+    anthropicIsolationFloor.toSeq.sorted.collect {
+      case (k, v) if !required.get(k).contains(v) =>
+        s"isolation environment (build.sbt awsIsolationEnv) must set $k to the " +
+          "BuildPolicy.anthropicIsolationFloor value"
+    } ++ checkProjectIsolation(projects, anthropicIsolationFloor ++ required, exempt)
+
+  private def checkProjectIsolation(
       projects: Seq[(String, Boolean, Map[String, String])],
       required: Map[String, String],
       exempt: Set[String]

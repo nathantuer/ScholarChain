@@ -2393,3 +2393,58 @@ Retention and cleanup:
   directories are created under the test's own temporary directory and removed by the test suite.
 - Any S3 lifecycle rule for these prefixes is infrastructure (Terraform by infra-engineer, applied
   by the human), not code in this module. None exists yet.
+
+## Phase 5 evaluation run
+
+How the Phase 5 evaluation sample (`datasets/eval/phase5/`, manifest `evaluation_sets.phase5-eval`)
+is run through this stage with the command-line driver (work order HP5). The sample is not under
+`datasets/samples/`, so no test and no `LocalSampleRun` reads it.
+
+**Configuration file** (CONTRACTS.md §8.1; placeholders only, no secrets). The values are those of
+the Phase 4 acceptance sample runs:
+
+```hocon
+scholarchain {
+  config-version = 1
+  hadoop {
+    output-root = "file:///<scratch>/p5-real-run-a"
+    oversize-team-threshold = 100
+    max-block-size = 50
+    oversize-block-policy = "refine-then-chunk-v1"
+    reduce-tasks = 2
+    blocking {
+      title-prefix-words = 3
+      title-word-min-length = 4
+    }
+  }
+}
+```
+
+**Command** (from the repository root). The Test configuration is needed because the Hadoop client
+is `Provided` and the SLF4J binding is test-scope (`build.sbt`, project `hadoop`); `Test / fork`
+runs the driver in a forked JVM. The `-D` options are those of `TestSupport.localConf`: the local
+runner, with its scratch directories outside the output root.
+
+```sh
+S=<scratch>; E=file://$PWD/datasets/eval/phase5; T=$S/p5-real-run-a-hadoop
+sbt -batch "hadoop/Test/runMain scholarchain.hadoop.pipeline.HadoopDriver \
+  -D mapreduce.framework.name=local -D fs.defaultFS=file:/// \
+  -D hadoop.tmp.dir=$T/hadoop-tmp -D mapreduce.cluster.local.dir=$T/local \
+  -D mapreduce.jobtracker.staging.root.dir=$T/staging \
+  -D mapreduce.client.completion.pollinterval=100 \
+  -D mapreduce.local.map.tasks.maximum=4 -D mapreduce.local.reduce.tasks.maximum=4 \
+  -D mapreduce.task.io.sort.mb=16 \
+  --config $S/hp5-run-a.conf \
+  --input dblp:rolling-2026-11-16:$E/dblp/dblp-phase5-eval.real.xml \
+  --input openalex:api-2026-11-16:$E/openalex/openalex-works-phase5-eval.real.jsonl \
+  --input openalex:api-2026-11-16:$E/openalex/openalex-works-phase5-title-search.real.jsonl \
+  --input crossref:api-2026-11-16:$E/crossref/crossref-works-phase5-eval.real.jsonl \
+  --run-id run1:5a1e3c00-0000-4000-8000-000000000005 --started-at 2026-11-16T00:00:00Z"
+```
+
+The snapshot labels are the `snapshot.label` values of the four `.provenance.json` sidecars. A
+second run with the same run ID and start time into another root (a config file that differs only
+in `output-root`) gives byte-identical files except `run-manifest.json` and `counters.json` (and
+their `.crc` files), which embed the output root and are identical after the root directory name
+is replaced. The run's counts and part-file digests are run evidence under `docs/agent-runs/`, not
+in this file.

@@ -1,0 +1,56 @@
+{
+  "coverage": {
+    "crossref": {
+      "authors": 1942,
+      "authors_with_orcid": 534,
+      "works": 447,
+      "works_with_arxiv": 0,
+      "works_with_doi": 447,
+      "works_with_link": 409,
+      "works_with_semantic_scholar": 0
+    },
+    "dblp": {
+      "author_mentions": 2303,
+      "author_mentions_with_orcid": 733,
+      "records": 535,
+      "records_with_arxiv_ee": 0,
+      "records_with_dblp_pid": 0,
+      "records_with_doi": 458,
+      "records_with_other_url_ee": 124,
+      "records_with_semantic_scholar_link": 0
+    },
+    "doi_overlap": {
+      "dblp_dois": 458,
+      "in_all_three": 419,
+      "in_crossref": 447,
+      "in_openalex": 427
+    },
+    "openalex": {
+      "authorships": 1897,
+      "authorships_with_openalex_author_id": 1759,
+      "authorships_with_orcid": 1503,
+      "openalex_work_ids": 427,
+      "works": 427,
+      "works_with_arxiv": 35,
+      "works_with_doi": 427,
+      "works_with_mag_id": 298,
+      "works_with_pmid": 0,
+      "works_with_repository_location": 114,
+      "works_with_semantic_scholar": 0
+    },
+    "openalex_search": {
+      "authorships": 36,
+      "authorships_with_openalex_author_id": 22,
+      "authorships_with_orcid": 16,
+      "openalex_work_ids": 12,
+      "works": 12,
+      "works_with_arxiv": 0,
+      "works_with_doi": 7,
+      "works_with_mag_id": 9,
+      "works_with_pmid": 0,
+      "works_with_repository_location": 2,
+      "works_with_semantic_scholar": 0
+    }
+  },
+  "note": "identifier-namespace coverage of the phase5-eval files, computed by fetch_phase5_eval.py coverage (no network)"
+}

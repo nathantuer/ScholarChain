@@ -90,13 +90,26 @@ val RequiresAwsTag = "RequiresAws"
 // real AWS credentials or instance metadata. sbt starts the forked JVM with the caller's
 // environment plus these entries (java.lang.ProcessBuilder environment().put), so each listed
 // variable is overridden; it cannot be removed. Credential variables are therefore set to the
-// empty string, which AWS SDKs treat as unset (unverified per SDK; no SDK is on the classpath
-// yet). Paths under /dev/null cannot exist. No value here is a secret.
+// empty string. Paths under /dev/null cannot exist. No value here is a secret.
+// The AWS SDK for Java 2.x core (via anthropic-java-bedrock) and the Anthropic Java SDK are on the
+// entityResolution classpath (review finding R-DP3B MINOR-2). Whether the AWS SDK treats an empty
+// value as unset is unverified. In the Anthropic SDK, empty is not the same as unset where it was
+// checked (javap): AnthropicBackend$Builder tests ANTHROPIC_API_KEY only for null and passes ""
+// on as the key, and ConfigDir uses a non-null ANTHROPIC_CONFIG_DIR as the directory. A blank key
+// therefore carries no credential rather than falling back to another source; how the other
+// readers (and the SDK when it receives "") handle an empty value is unverified. For
+// that reason ANTHROPIC_CONFIG_DIR is a non-existent path, not "", which would name a directory
+// relative to the working directory.
 // AWS_BEARER_TOKEN_BEDROCK is the Amazon Bedrock API-key credential read by current AWS SDKs
-// (review finding R2-L2). Deliberately still inherited, because they are not credentials:
-// AWS_REGION, AWS_DEFAULT_REGION, and AWS_ENDPOINT_URL / AWS_ENDPOINT_URL_<SERVICE>. With every
-// credential source above blanked and instance metadata disabled, a region or endpoint alone
-// cannot authenticate a request.
+// (review finding R2-L2) and by the Anthropic Bedrock backends. Deliberately still inherited,
+// because they are not credentials: AWS_REGION, AWS_DEFAULT_REGION, and AWS_ENDPOINT_URL /
+// AWS_ENDPOINT_URL_<SERVICE>; ANTHROPIC_LOG and ANTHROPIC_OPEN_TELEMETRY* (logging and tracing
+// switches). With every credential source above blanked and instance metadata disabled, a region
+// or endpoint alone cannot authenticate a request.
+// ANTHROPIC_* entries (review finding R-DP3B MINOR-1): every credential, identity, profile,
+// configuration-directory and endpoint variable that the Anthropic Java SDK 2.75.0 jars
+// (anthropic-java-core, -aws, -bedrock) pass to System.getenv. BuildPolicy.anthropicIsolationFloor
+// repeats them, so verifyBuildPolicy fails if one is removed here.
 lazy val noAwsFile = "/dev/null/scholarchain-no-aws"
 lazy val awsIsolationEnv: Map[String, String] = Map(
   "AWS_EC2_METADATA_DISABLED" -> "true",
@@ -114,7 +127,24 @@ lazy val awsIsolationEnv: Map[String, String] = Map(
   "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI" -> "",
   "AWS_CONTAINER_CREDENTIALS_FULL_URI" -> "",
   "AWS_CONTAINER_AUTHORIZATION_TOKEN" -> "",
-  "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE" -> ""
+  "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE" -> "",
+  "ANTHROPIC_API_KEY" -> "",
+  "ANTHROPIC_AUTH_TOKEN" -> "",
+  "ANTHROPIC_BASE_URL" -> "",
+  "ANTHROPIC_CUSTOM_HEADERS" -> "",
+  "ANTHROPIC_WEBHOOK_SIGNING_KEY" -> "",
+  "ANTHROPIC_PROFILE" -> "",
+  "ANTHROPIC_CONFIG_DIR" -> "/dev/null/scholarchain-no-anthropic",
+  "ANTHROPIC_FEDERATION_RULE_ID" -> "",
+  "ANTHROPIC_ORGANIZATION_ID" -> "",
+  "ANTHROPIC_SERVICE_ACCOUNT_ID" -> "",
+  "ANTHROPIC_WORKSPACE_ID" -> "",
+  "ANTHROPIC_IDENTITY_TOKEN" -> "",
+  "ANTHROPIC_IDENTITY_TOKEN_FILE" -> "",
+  "ANTHROPIC_AWS_API_KEY" -> "",
+  "ANTHROPIC_AWS_WORKSPACE_ID" -> "",
+  "ANTHROPIC_AWS_BASE_URL" -> "",
+  "ANTHROPIC_BEDROCK_MANTLE_BASE_URL" -> ""
 )
 
 lazy val commonSettings = Seq(
@@ -156,6 +186,11 @@ lazy val slf4jApi = "org.slf4j" % "slf4j-api" % Versions.slf4j
 // classpath.
 lazy val slf4jSimple = "org.slf4j" % "slf4j-simple" % Versions.slf4j
 lazy val logbackClassic = "ch.qos.logback" % "logback-classic" % Versions.logback
+// Anthropic Java SDK (OkHttp client) and its Amazon Bedrock backend; entityResolution only.
+// Pinned below 3.0.0 for Claude Haiku 4.5 on Bedrock (reason in project/Versions.scala).
+lazy val anthropicJava = "com.anthropic" % "anthropic-java" % Versions.anthropicJava
+lazy val anthropicJavaBedrock =
+  "com.anthropic" % "anthropic-java-bedrock" % Versions.anthropicJava
 // Shaded Hadoop client (Java API), the same artifacts Spark 4 builds against.
 lazy val hadoopClientApi = "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop
 lazy val hadoopClientRuntime = "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop
@@ -231,7 +266,11 @@ lazy val entityResolution = project
   .settings(
     commonSettings,
     assemblySettings,
-    name := "scholarchain-entity-resolution"
+    name := "scholarchain-entity-resolution",
+    // The Bedrock-backed adjudicator client. Tests stay offline: Test / envVars (awsIsolationEnv)
+    // blanks every AWS credential source, including AWS_BEARER_TOKEN_BEDROCK, and live calls are
+    // only allowed in RequiresAws-tagged tests, which `check` excludes.
+    libraryDependencies ++= Seq(anthropicJava, anthropicJavaBedrock)
   )
 
 lazy val sparkAnalytics = project

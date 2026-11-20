@@ -833,9 +833,193 @@ def validate(manifest: Any, root: Path, repo_root: Optional[Path] = None) -> Rep
     staging = policy.get("full_retrieval_staging") if isinstance(policy, dict) else None
     if not isinstance(staging, dict) or staging.get("status") not in ("open_human_decision", "decided") or not staging.get("rule"):
         rep.err("retrieval_policy.full_retrieval_staging", "must record the staging decision for full retrievals: status open_human_decision or decided, and the rule (M5)")
+    check_evaluation_sets(manifest, root, rep)
     check_unreferenced_evidence(root, rep)
     check_human_inspected(manifest, repo_root if repo_root is not None else dslib.REPO_ROOT, rep)
     return rep
+
+
+# --------------------------------------------------------------------------------------------
+# Evaluation sets (work order DS1, Phase 5): real cross-source sets kept OUTSIDE samples/, so that
+# the sample limits of shared contract S5 and the Hadoop and contract tests that walk
+# datasets/samples/ are unaffected. Limits are the set's own (manifest `limits`).
+# --------------------------------------------------------------------------------------------
+
+EVAL_ROOT_RE = re.compile(r"^eval/[a-z0-9]+(?:-[a-z0-9]+)*$")
+EVAL_SET_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+EVAL_MAX_TOTAL_BYTES = 10_000_000  # work order DS1: at most 10 MB committed per evaluation set
+
+
+_FILE_CACHE: dict = {}
+
+
+def _eval_file_facts(path: Path, key: Optional[str]) -> dict:
+    """sha256, size, e-mail flag and (for a source file) the parse result of one evaluation file,
+    cached by (path, size, mtime_ns, source): the manifest tests call validate() many times, and
+    the set is about 8 MB. A changed file has a new size or mtime and is read again."""
+    st = path.stat()
+    ck = (str(path), st.st_size, st.st_mtime_ns, key)
+    facts = _FILE_CACHE.get(ck)
+    if facts is None:
+        data = path.read_bytes()
+        text = data.decode("iso-8859-1") if key == "dblp" else data.decode("utf-8", errors="replace")
+        facts = {"sha256": dslib.sha256_bytes(data), "bytes": len(data), "email": bool(dslib._EMAIL_RE.search(text))}
+        if key is not None:
+            facts["parsed"] = parsers.PARSERS[key](data)
+        _FILE_CACHE[ck] = facts
+    return facts
+
+
+def check_evaluation_sets(manifest: dict, root: Path, rep: Report) -> None:
+    sets = manifest.get("evaluation_sets")
+    if sets is None:
+        return
+    if not isinstance(sets, dict) or not sets:
+        rep.err("evaluation_sets", "must be a non-empty mapping when present")
+        return
+    datasets = manifest.get("datasets") if isinstance(manifest.get("datasets"), dict) else {}
+    for name, entry in sets.items():
+        w0 = f"evaluation_sets.{name}"
+        if not EVAL_SET_NAME_RE.fullmatch(str(name)) or not isinstance(entry, dict):
+            rep.err(w0, "name must be a lower-case slug and the entry a mapping")
+            continue
+        rel_root = entry.get("root")
+        if not isinstance(rel_root, str) or not EVAL_ROOT_RE.fullmatch(rel_root):
+            rep.err(w0, f"root must be eval/<slug>, got {rel_root!r}")
+            continue
+        set_root = (root / rel_root).resolve()
+        limits = entry.get("limits") if isinstance(entry.get("limits"), dict) else {}
+        total_cap, file_cap = limits.get("total_bytes"), limits.get("file_bytes")
+        if not isinstance(total_cap, int) or not 0 < total_cap <= EVAL_MAX_TOTAL_BYTES:
+            rep.err(w0, f"limits.total_bytes must be an integer in 1..{EVAL_MAX_TOTAL_BYTES}")
+            total_cap = EVAL_MAX_TOTAL_BYTES
+        if not isinstance(file_cap, int) or not 0 < file_cap <= total_cap:
+            rep.err(w0, "limits.file_bytes must be a positive integer not above limits.total_bytes")
+            file_cap = total_cap
+        for src, fact in (entry.get("terms_rechecked") or {}).items():
+            if src not in datasets:
+                rep.err(f"{w0}.terms_rechecked", f"unknown source {src!r}")
+                continue
+            check_fact(fact, f"{w0}.terms_rechecked.{src}", rep)
+            check_verified_evidence(src, {"t": fact}, root, rep, where_prefix=f"{w0}.terms_rechecked.{src}")
+        listed: set = set()
+        files = entry.get("files")
+        if not isinstance(files, list) or not files:
+            rep.err(w0, "files must be a non-empty list")
+            files = []
+        for i, f in enumerate(files):
+            w = f"{w0}.files[{i}]"
+            if not isinstance(f, dict):
+                rep.err(w, "must be a mapping")
+                continue
+            for k in ("path", "source_key", "kind", "sha256", "bytes", "record_count", "provenance", "provenance_sha256", "retrieval_date", "snapshot", "license"):
+                if k not in f:
+                    rep.err(w, f"missing {k}")
+            key = f.get("source_key")
+            if key not in datasets or key not in parsers.PARSERS:
+                rep.err(w, f"source_key must be a selected dataset, got {key!r}")
+                continue
+            if f.get("kind") != "real":
+                rep.err(w, "evaluation-set files are real data: kind must be real")
+            rel = f.get("path")
+            if not isinstance(rel, str) or not rel.startswith(rel_root + "/"):
+                rep.err(w, f"file must live under {rel_root}/: {rel!r}")
+                continue
+            path = (root / rel).resolve()
+            if set_root not in path.parents or not path.is_file():
+                rep.err(w, f"file not found under {rel_root}/: {rel}")
+                continue
+            listed.add(path)
+            facts = _eval_file_facts(path, key)
+            if facts["sha256"] != f.get("sha256"):
+                rep.err(w, f"sha256 mismatch for {rel}")
+            if facts["bytes"] != f.get("bytes"):
+                rep.err(w, f"byte count mismatch for {rel}: manifest {f.get('bytes')}, file {facts['bytes']}")
+            if facts["bytes"] > file_cap:
+                rep.err(w, f"{rel} is {facts['bytes']} bytes, above the set's {file_cap}-byte per-file limit")
+            if facts["email"]:
+                rep.err(w, f"{rel} contains an e-mail address (privacy, H8)")
+            lic_value = ((datasets.get(key) or {}).get("license") or {}).get("value")
+            lic = f.get("license")
+            if isinstance(lic, dict):
+                check_fact(lic, f"{w}.license", rep)
+                if lic.get("status") != "verified" or lic.get("value") != lic_value:
+                    rep.err(f"{w}.license", "must be the verified dataset license, same wording (N3)")
+            try:
+                dslib.check_date(f.get("retrieval_date"), "retrieval_date")
+            except DatasetError as exc:
+                rep.err(w, str(exc))
+            snap = f.get("snapshot") if isinstance(f.get("snapshot"), dict) else {}
+            problem = dslib.label_rule_problem(snap.get("label_kind"), snap.get("label"), f.get("retrieval_date"))
+            if problem:
+                rep.err(f"{w}.snapshot", problem)
+            prov_rel = f.get("provenance")
+            meta = None
+            if isinstance(prov_rel, str) and prov_rel == rel + ".provenance.json":
+                prov = (root / prov_rel).resolve()
+                if prov.is_file():
+                    listed.add(prov)
+                    if dslib.sha256_file(prov) != f.get("provenance_sha256"):
+                        rep.err(w, f"provenance_sha256 mismatch for {prov_rel}")
+                    if dslib._EMAIL_RE.search(prov.read_text(encoding="utf-8")):
+                        rep.err(w, f"{prov_rel} contains an e-mail address (privacy, H8)")
+                    meta = _load_sidecar(prov, w, rep)
+                else:
+                    rep.err(w, f"provenance sidecar not found: {prov_rel}")
+            else:
+                rep.err(w, "provenance must be <path>.provenance.json")
+            if meta is not None:
+                expect = {"kind": "real", "source_key": key, "evaluation_set": name, "sample_sha256": f.get("sha256"), "retrieval_date": f.get("retrieval_date"), "record_count": f.get("record_count")}
+                for k, v in expect.items():
+                    if meta.get(k) != v:
+                        rep.err(w, f"sidecar {k} {meta.get(k)!r} differs from {v!r}")
+                side_lic = meta.get("license") if isinstance(meta.get("license"), dict) else {}
+                if side_lic.get("name") != lic_value or (isinstance(lic, dict) and side_lic.get("checked_on") != lic.get("checked_on")):
+                    rep.err(w, "sidecar license must name the dataset license with the manifest checked_on")
+                side_snap = meta.get("snapshot") if isinstance(meta.get("snapshot"), dict) else {}
+                if side_snap.get("label") != snap.get("label") or side_snap.get("label_kind") != snap.get("label_kind"):
+                    rep.err(w, "sidecar snapshot differs from the manifest")
+            parsed = facts["parsed"]
+            for p in parsed.problems[:5]:
+                rep.err(w, f"{rel}: {p}")
+            if f.get("record_count") != len(parsed.records):
+                rep.err(w, f"record_count {f.get('record_count')!r} differs from parsed records {len(parsed.records)}")
+            if meta is not None:
+                ids = meta.get("record_ids")
+                if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids) or not sidecar_record_ids_agree(key, ids, parsed.records):
+                    rep.err(w, "sidecar record_ids differ from the file's records")
+        for i, a in enumerate(entry.get("aux_files") or []):
+            w = f"{w0}.aux_files[{i}]"
+            rel = a.get("path") if isinstance(a, dict) else None
+            if not isinstance(rel, str) or not rel.startswith(rel_root + "/") or not rel.endswith(".json"):
+                rep.err(w, f"aux file must be a .json under {rel_root}/")
+                continue
+            path = (root / rel).resolve()
+            if set_root not in path.parents or not path.is_file():
+                rep.err(w, f"aux file not found: {rel}")
+                continue
+            listed.add(path)
+            facts = _eval_file_facts(path, None)
+            if facts["sha256"] != a.get("sha256") or facts["bytes"] != a.get("bytes"):
+                rep.err(w, f"sha256 or bytes mismatch for {rel}")
+            if facts["email"]:
+                rep.err(w, f"{rel} contains an e-mail address (privacy, H8)")
+        total = 0
+        if set_root.is_dir():
+            for p in sorted(set_root.rglob("*")):
+                if p.is_file():
+                    total += p.stat().st_size
+                    if p.resolve() not in listed:
+                        rep.err(w0, f"file in {rel_root}/ is not listed in the manifest: {p.relative_to(root)}")
+        if total > total_cap:
+            rep.err(w0, f"{rel_root}/ totals {total} bytes, above the set's {total_cap}-byte limit")
+        rep.note(f"{rel_root}/: {len(listed)} listed files, {total} bytes")
+    eval_dir = root / "eval"
+    if eval_dir.is_dir():
+        roots = {(root / e.get("root")).resolve() for e in sets.values() if isinstance(e, dict) and isinstance(e.get("root"), str)}
+        for p in sorted(eval_dir.rglob("*")):
+            if p.is_file() and not any(r in p.resolve().parents for r in roots):
+                rep.err("evaluation_sets", f"file in eval/ belongs to no evaluation set: {p.relative_to(root)}")
 
 
 def main(argv: Optional[list[str]] = None) -> int:

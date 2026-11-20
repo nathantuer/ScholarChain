@@ -1,0 +1,672 @@
+# Phase 5 progress ledger
+
+Times are local (America/Chicago). Newest entries at the bottom.
+
+- 2026-11-15 Readiness review (read-only) returned to the human.
+- 2026-11-15 Implementation kickoff received (`prompt.md`). Starting state verified:
+  - HEAD = `origin/main` = `5cb5c5e`, tree clean.
+  - Git identity Nathan Tueres (noreply).
+  - Test marker `d5fcfe78…078889755` (unchanged since the Phase 4 acceptance check).
+- One orchestrator guard block (B2, a compound command that named the test marker); not retried. The marker was read with the Read tool.
+- Execution record created: `prompt.md`, `decision-register.md` (H1–H14, O1–O7, DP-1..DP-4), this ledger.
+- ER-A dispatched to entity-resolution-engineer (`work-order-ER-A-entity-resolution-engineer.md`, 75 min hard). It is the only editing agent.
+- While ER-A ran, the orchestrator wrote `decision-packages.md` (DP-1..DP-4, Bedrock live-test proposal) and `work-order-DS1-dataset-engineer.md`. Slice order changed: DS1 follows ER-A, because the real sample is the long pole for human labeling (amends O7).
+- 2026-11-15 ~22:20 **The ER-A agent terminated after about 45 minutes because of a network/DNS outage (ENOTFOUND)**, not a code failure. It sent no report.
+- 2026-11-15 The human restored connectivity and asked for recovery. Orchestrator inspection:
+  - No leftover process.
+  - 13 untracked files, all under `modules/entity-resolution/`.
+  - All six ER-A deliverables present; 72 tests.
+- Orchestrator §8.2: module test 72/72; `sbt -batch check` **exit 0** (532 s); Python 360, core 384, hadoop 257, tests 34, entity-resolution 72; hash `b7312ddb…e03ecd` over 324 files.
+- ER-A is verified pending code review. No recovery order is needed (`ER-A-report-and-verification.md`).
+- DS1 dispatched to dataset-engineer (75 min hard). It is the only editing agent. ER-A review follows DS1, because reviewers cannot run alongside an editing agent (§8.3).
+- 2026-11-16 ~00:32 DS1 returned BLOCKED-ON, for check duration only: the agent's check took 1608 s (exit 0). Data and limits were met: 47.2 MB downloaded, 8.1 MB committed, under `datasets/eval/phase5/`.
+- Orchestrator §8.2: **exit 0, 1527 s**; Python 378, core 384, hadoop 257, entity-resolution 72, tests 34; hash `36f2d1ec…228165` over 338 files.
+  - All of the extra time is in `hadoop.PipelineSuite` (239 s → 1248 s). Its code and inputs are unchanged since ER-A, so the slowdown is environmental. The cause is not established (post-reboot machine with high antivirus and system-daemon CPU).
+  - DS1 is verified with that exception (`DS1-report-and-verification.md`).
+  - Orchestrator guard blocks B2 and B10 (×2) on its own commands; not retried.
+- Next: parallel read-only reviews of ER-A and DS1 (no editing agent running, marker current), then a hadoop-engineer local run on the new DBLP data, then ER-B1.
+- R-DS1 (code-reviewer): **REQUEST-CHANGES**, no BLOCKER (`review-R-DS1.md`).
+  - F1 (MAJOR): the Hadoop parser has not read the new file. Covered by HP5.
+  - F2 (MAJOR): within-group sampling yields few hard cases. Needs a human decision (cohort v2, about +47 MB of downloads).
+  - F3–F8: minor findings for dataset-engineer.
+  - F4 corrected the orchestrator's environmental attribution of the Python slowdown; the DS1 record was amended.
+- R-ER-A (code-reviewer): **REQUEST-CHANGES** (`review-R-ER-A.md`).
+  - MAJOR-1: K1 conflict groups do not block exact ACCEPT, so a transitive silent merge is possible. It is the ER-A work-order clause, and is fixed in ER-A.
+  - MINOR-2..7 and NIT-8..11. NIT-11 (the orchestrator's per-suite test counts) is corrected.
+- HP5 dispatched to hadoop-engineer (45 min hard; no code change expected). It is the only editing agent. ER-AR (`work-order-ER-AR-entity-resolution-engineer.md`, 60 min) follows.
+- HP5 **COMPLETE** in about 4 minutes (`HP5-report-and-verification.md`).
+  - The real DBLP, OpenAlex and Crossref data parse with 0 rejects (resolves R-DS1 F1).
+  - Two runs are byte-deterministic.
+  - 20,935 mention and 37,643 work candidates.
+  - NOT_EMITTED bound: 39,271 mention pairs and 62,327 work pairs.
+  - Only `HADOOP.md` changed (doc only).
+- Orchestrator verified the part-file sha256 values (A = B) and 0 reject lines.
+- Orchestrator §8.2: **exit 0, 1698 s**; Python 378, core 384, hadoop 257, entity-resolution 72, tests 34; hash `36f2d1ec…228165`, unchanged (Markdown is not relevant). Slowest suites this time:
+  - `SourceJobPolicySuite` 798 s (17 s at ER-A);
+  - `PipelineSuite` 568 s.
+- The stall moves between Hadoop local-runner suites, while the real HP5 Hadoop runs took 40 s. This supports an environmental cause. Not established.
+- ER-AR dispatched to entity-resolution-engineer (60 min hard). It is the only editing agent.
+- ER-AR: the agent session stalled (watchdog) after its own check had finished (exit 0, 593 s). It was resumed for its report only. **COMPLETE** in about 23 minutes; all findings repaired; entity-resolution 96 tests (`ER-AR-report-and-verification.md`).
+  - Deviations: first edits made through Bash Python scripts (later formatted); one guard block (secret-path false positive, not retried through Bash).
+  - Orchestrator path check: no change outside `modules/entity-resolution/`.
+- Orchestrator §8.2: **exit 0**; Python 378, core 384, hadoop 257, entity-resolution 96, tests 34; hash `1af7e8ed…dc98119` over 339 files, equal to the agent's.
+  - Elapsed **26,646 s**: the machine slept (`pmset` log: maintenance sleep and standby on battery; woken by the power button at 09:23). Almost all of the time was in `PipelineSuite` (19,257 s) and `RunLayoutSuite` (5,140 s).
+  - Running on battery with sleep is also a likely contributor to the earlier slow checks (not established).
+- 2026-11-16 09:28 Narrow re-review R-ER-AR dispatched (read-only; no editing agent running; marker current).
+- R-ER-AR: **APPROVE** (`review-R-ER-AR.md`). ER-A is reviewed and verified (an AI verdict, not human acceptance).
+  - Carried forward: MINOR-R1 (chained two-key merge) to ER-B1 (docs) and ER-C (binding cluster re-check); NIT-R2 to ER-B2; NIT-R3..R6 to ER-B1. Both work orders were amended.
+- Interim status reported to the human: decisions DS1-F2 (cohort v2) and DP-1..DP-3, and the machine sleeping on battery.
+- ER-B1 dispatched to entity-resolution-engineer (75 min hard). It is the only editing agent. The dispatch prompt forbids file writes through Bash.
+- 2026-11-16 ~10:40 ER-B1 returned **FAILED** (partial, over budget).
+  - Done: features `er-features-v1`, policy `er-v1` (digest `dbeda2e7…bad0`), the index extension, the X3 state entry, and the carry-overs NIT-R4, NIT-R5, NIT-R6 and MINOR-R1 (docs).
+  - Not done:
+    - the decision pipeline (deterministic and probabilistic paths, authoritative-DIFFERENT overrides) and the never-silent-merge test;
+    - the per-value rationale table;
+    - the NIT-R3 check on real data;
+    - 25 of the required 35 new tests (10 delivered; module total 106).
+  - The agent's own full check was still running in the background when it reported. The orchestrator waits for it to finish before running its own §8.2 check (§8.3: no concurrent sbt).
+  - Agent risk note: making an OpenAlex A DIFFERENT an automatic REJECT may be unsafe, because OpenAlex splits authors. This goes to the follow-up order.
+- The agent's background check finished: entity-resolution 106, core 384, hadoop 257, tests 34, all passed; markTestRun wrote `85bf7bd9…799d` over 343 files (about 11 min). No sbt process is left.
+  - Orchestrator path check: only the 8 files reported changed, all under `modules/entity-resolution/`, none in a gold-set path.
+  - Partial work, not accepted; the §8.2 check is deferred to after the follow-up.
+- O8 recorded: an OpenAlex-A or Semantic Scholar author DIFFERENT is capped at UNRESOLVED, while an ORCID DIFFERENT is still REJECTED. Flagged for the human match-policy review.
+- ER-B1R dispatched to entity-resolution-engineer (`work-order-ER-B1R-entity-resolution-engineer.md`, 75 min hard). It is the only editing agent.
+- 2026-11-16 ~11:17 ER-B1R returned **COMPLETE** in about 35 minutes.
+  - Added `Pipeline.decideAll` and the rules DB-W1, DB-M1, DB-M2 and DB-A1, with the O8 handling.
+  - Entity-resolution tests: 139 (33 new).
+  - Its check: exit 0, 721 s, hash `eaa162d9…3edf` over 348 files. The harness moved the check to the background after 180 s; the agent waited for it.
+  - NIT-R3 holds on HP5 run A: every field value has a matching occurrence.
+  - Smoke run on the 58,578 candidates: exact 4,935 ACCEPTED and 6 CONFLICT; deterministic 3,761 ACCEPTED and 1,629 REJECTED; probabilistic 1,518 ACCEPTED, 40,488 REJECTED and 6,241 UNRESOLVED, of which 5,289 are LLM_ELIGIBLE. These are unlabeled counts.
+  - New assumptions for the human match-policy review:
+    - DB-A1 (ORCID DIFFERENT) sits on the deterministic path;
+    - the new rule INSUFFICIENT_EVIDENCE;
+    - the DB-W1 and DB-M1 conditions.
+- Orchestrator path check: 7 files changed, all under `modules/entity-resolution/`, none in a gold-set path; no sbt process left. The orchestrator's §8.2 check has started.
+- Orchestrator §8.2: **exit 0, 554 s**; Python 378, core 384, hadoop 257, entity-resolution 139, tests 34; hash `eaa162d9…3edf` over 348 files, equal to the agent's (`ER-B1-report-and-verification.md`).
+- Session interrupted after the check. On resume, the orchestrator found the verification record and review dispatch missing. Nothing had changed since the check, so it was not rerun. One orchestrator guard block: B2, a compound command that named the marker; not retried, and the marker was read with the Read tool.
+- R-ER-B1 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-B1: **REQUEST-CHANGES** (`review-R-ER-B1.md`).
+  - No silent-merge path for DIFFERENT, K1 or CONFLICT; the boundary convention is correct.
+  - MAJOR-1: the DB-W1 generic-title false link.
+  - MAJOR-2: `er-v1` accepts on DBLP name and suffix alone (score 0.9526).
+  - MAJOR-3: per-feature tests are missing.
+  - MINOR-1..8, NIT-1..5, and 9 policy questions for the human.
+- O9 recorded: interim conservative answers, which only reduce ACCEPTED outcomes.
+- ER-B1R2 repair dispatched to entity-resolution-engineer (75 min hard). It is the only editing agent.
+- 2026-11-16 ~20:37 ER-B1R2 **stalled** (watchdog) after its check finished; it was resumed for its report only. **FAILED, budget overrun** (19:15 to 20:34; hard limit 20:30).
+  - MAJOR-1, MAJOR-2 and MINOR-3 were repaired; several fixes are untested; MAJOR-3 and the ER.md corrections are not done.
+  - Check log: success, 594 s, entity-resolution 142, hash `69dd778e…b4bec1` (`ER-B1R2-report-and-verification.md`).
+- **§8.3 rule 3: overrun recorded; the human is asked before another agent starts on `modules/entity-resolution/**`.** Draft: `work-order-ER-B1R3-entity-resolution-engineer.md`. Item 1 extends O9 Q3 to the probabilistic path, because of the "Preface" residual risk.
+- Human decision **H15**: continue, split into R3a (correctness) and R3b (docs, remaining items, trial), one after the other. The R3 draft is superseded. Both orders get a 60-minute hard limit and stop editing at 40 minutes.
+- ER-B1R3a dispatched to entity-resolution-engineer. It is the only editing agent.
+- 2026-11-16 22:51 ER-B1R3a **COMPLETE** within budget. Entity-resolution 164 tests (+22). Agent check success, 2210 s, hash `414bf0c1…c938` (`ER-B1R3a-report-and-verification.md`). Path check OK. The orchestrator's §8.2 check is deferred to after R3b.
+- ER-B1R3b dispatched to entity-resolution-engineer. It is the only editing agent.
+- While R3b was editing, the orchestrator's Stop hook refused completion: its `sbt check` hit the 840 s budget because inputs were changing (§8.3, as expected). The orchestrator ended the turn with BLOCKED-ON and started no extra sbt.
+- 2026-11-16 23:18 R3b's session **stalled** (watchdog; the third such stall, each after the harness moved the agent's check to the background). Its check had passed: 664 s, entity-resolution 166, hash `e59ee67d…721b`. Resumed for its report only.
+- R3b reported **BLOCKED-ON orchestrator** only because it never saw the check result itself. All items were done within budget; editing took about 5 minutes.
+  - Done: MINOR-6 (a–c), NIT-3, ER.md aligned with the code (O9 rules marked interim), and a one-line InspectRun counter.
+  - Trial on HP5 run A, against ER-B1R:
+    - deterministic ACCEPTED 3,761 → 3,755;
+    - probabilistic ACCEPTED 1,518 → 1,521 and UNRESOLVED 6,241 → 6,244;
+    - NAME_ONLY_EVIDENCE on 4,330 decisions; SCORE_ACCEPT_CAPPED 2; GENERIC_OR_SHORT_WORK_EVIDENCE 4; LLM_ELIGIBLE 5,288; no differing duplicates.
+  - Deviation: one stray sbt command (`Test/runMain scala.Predef`, output discarded). It wrote nothing.
+- Orchestrator path check: 4 files, all in the module, plus the marker. The orchestrator's §8.2 check covering R3a and R3b has started.
+- Orchestrator §8.2: **exit 0, 539 s**; Python 378, core 384, hadoop 257, entity-resolution 166, tests 34; hash `e59ee67d…721b` over 351 files (`ER-B1R3b-report-and-verification.md`).
+- Re-review R-ER-B1-2 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-B1-2: **REQUEST-CHANGES** (`review-R-ER-B1-2.md`).
+  - No forbidden ACCEPTED path remains. All earlier MAJORs are resolved.
+  - New MAJOR-A: the generic-title list is untested (a test-only repair).
+  - MINOR-A..E and NIT-A; 9 policy questions.
+  - Risk: the O8 binding was missing from the ER-D order. **The orchestrator amended `work-order-ER-D` accordingly.**
+- ER-B1R4 dispatched to entity-resolution-engineer (45 min hard; stop editing at 25). It is the only editing agent.
+- 2026-11-16 23:57 R4 session **stalled** after its check (the fourth time, with the same pattern). Check: success, 586 s, entity-resolution 181, hash `78ef76b6…6de5`. Resumed for its report only.
+- R4 reported **COMPLETE**, all 7 items done within budget (editing 23:35–23:44).
+  - New `PipelineRulesSuite`, 15 tests.
+  - Digest `2e7f618b…8942` → `8979fd0a1a32b63b0be90d733a1375f77ace8125cc058bad7a836ca562adb716`.
+  - The one behaviour change is MINOR-C: two spellings of one ID now count as single-valued. Flagged.
+- Orchestrator path check: 6 files, all in the module, plus the marker. The orchestrator's §8.2 check has started.
+- Orchestrator §8.2: **exit 0, 571 s**; Python 378, core 384, hadoop 257, entity-resolution 181, tests 34; hash `78ef76b6…6de5` over 352 files (`ER-B1R4-report-and-verification.md`).
+- 2026-11-17 Re-review R-ER-B1-3 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-B1-3: **APPROVE** (`review-R-ER-B1-3.md`). This is an AI verdict, not human acceptance.
+  - No forbidden ACCEPTED path; the DB rules are semantically unchanged.
+  - MINOR-F, MINOR-G, NIT-B and NIT-C were carried into the ER-B2 order (amended).
+  - The ER-B1R4 record was annotated for MINOR-F.
+  - 3 new policy questions.
+- ER-B1 is reviewed and verified (§8.2 hash `78ef76b6…6de5`). Per H15, ER-B2 may begin.
+- ER-B2 dispatched to entity-resolution-engineer (`work-order-ER-B2-entity-resolution-engineer.md`, as amended; 60 min hard, stop editing at 40). It is the only editing agent.
+- 2026-11-17 ~00:38 ER-B2 session **stalled** after its check (the fifth time, with the same pattern). Check: success, 651 s, entity-resolution 190, hash `7c7f460e…467a`. Resumed for its report only.
+- ER-B2 reported **COMPLETE** in about 23 minutes.
+  - `ResolveRun` and `ResolveRunSuite`, 6 tests.
+  - Two real runs on HP5 run A, 58,578 decisions each, about 62 s and 1.5 GB RSS.
+  - NIT-R2 and the R-ER-B1-3 carry-overs done. Digest `8979fd0a…b716` → `47477ab6730df09c465f266a59b0e362d3cdcf2a17cea7c0710ee5ee48c70320`.
+  - One agent guard block: B3/B10, glob words in a read-only grep; not retried.
+  - Open: the ER.md §5.1 `EXACT_INVALID_<NS>` claim does not match the code; the evidence sidecar (ER.md §6) is not delivered.
+- Orchestrator checks:
+  - Path check: 6 files in the module, plus the marker.
+  - Determinism reproduced: the part-file sha256 `16391204…d5c3` is equal for A and B; summary, coverage and conflict-groups are identical; `run-manifest.json` differs (the documented `arg.output-root`).
+  - The orchestrator's §8.2 check has started.
+- Orchestrator §8.2 (ER-B2): **exit 0, 548 s**; Python 378, core 384, hadoop 257, entity-resolution 190, tests 34; hash `7c7f460e…467a` (`ER-B2-report-and-verification.md`).
+- Review R-ER-B2 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-B2: **REQUEST-CHANGES** (`review-R-ER-B2.md`).
+  - MAJOR-1: the manifest inputs omit 7 record types the run reads. The root cause is the orchestrator's work-order list.
+  - MINOR-1..5, NIT-1..7, and policy questions P1–P10.
+- O10 recorded:
+  - P1: list every input, per CONTRACTS §6.1;
+  - P2: real startedAt;
+  - P3: an incomplete directory fails the run;
+  - P6: mode 755;
+  - the rest are deferred to the human.
+- ER-B2R dispatched to entity-resolution-engineer (45 min hard; stop editing at 25). It is the only editing agent.
+- 2026-11-17 ~01:19 ER-B2R session **stalled** after its check (the sixth time, with the same pattern). Check: success, 678 s, entity-resolution 197, hash `ccf38147…530f`. Resumed for its report only.
+- ER-B2R reported **BLOCKED-ON orchestrator**, only because it did not see its own check. All 7 items were done; editing took about 9 minutes.
+  - Manifest inputs: 21 directories across 10 record types (HP5 has no person-records).
+  - startedAt is the real start time; the run directory has mode 755.
+  - Incomplete directories fail the run; I/O failures exit 1 with an `error:` message.
+  - The agent's `sbt -batch "entityResolution/Test/compile"` was denied by the auto-mode permission classifier ("Destructive or Unwanted Actions"). It was not retried. This is reported to the human.
+- Orchestrator checks:
+  - Path check: 4 module files plus the marker.
+  - Part-file sha256 unchanged (`16391204…d5c3`) for runs C and D.
+  - summary, coverage and conflict-groups identical; the manifest differs (startedAt and output root, as documented); run directory mode drwxr-xr-x.
+  - The orchestrator's §8.2 check has started.
+- Orchestrator §8.2 (ER-B2R): **exit 0, 608 s**; Python 378, core 384, hadoop 257, entity-resolution 197, tests 34; hash `ccf38147…530f` (`ER-B2R-report-and-verification.md`).
+- Re-review R-ER-B2-2 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-B2-2: **APPROVE** (`review-R-ER-B2-2.md`); an AI verdict, not human acceptance.
+  - All 13 findings are resolved.
+  - New: MINOR-N1 and NIT-N1..N6 (carried into ER-C1); policy questions Q1–Q3.
+- ER-B2 is reviewed and verified (§8.2 hash `ccf38147…530f`).
+- ER-C was split into ER-C1 (clusters, the conflict check, canonical researchers, carry-overs) and ER-C2 (resolved works, authorships, F9, runner, real runs) because of the overrun record (H15). Each is 60 min hard and stops editing at 40.
+- ER-C1 dispatched to entity-resolution-engineer. It is the only editing agent.
+- 2026-11-17 ~02:01 ER-C1 session **stalled** after its check (the seventh time, with the same pattern). Check: success, 649 s, entity-resolution 227, hash `8b511f65…3f62`. Resumed for its report only.
+- ER-C1 reported **COMPLETE**: `Clusters` and `CanonicalResearchers`, 30 new tests, all 4 deliverables done (editing 01:36–01:47).
+  - The required chained two-key test passes.
+  - Rewritten CONFLICT decisions keep their `md1:` and `policyVersion`.
+  - The HP5 part-file comparison is deferred to ER-C2.
+  - Open for the human: (a) md1/policyVersion of rewritten decisions; (d) unverified ORCIDs in `externalIds`; (e) whether a refused work link demotes the dependent DB-M1 decisions.
+- Orchestrator path check: 8 module files plus the marker. The orchestrator's §8.2 check has started.
+- Orchestrator §8.2 (ER-C1): **exit 0, 556 s**; Python 378, core 384, hadoop 257, entity-resolution 227, tests 34; hash `8b511f65…3f62` (`ER-C1-report-and-verification.md`).
+- Review R-ER-C1 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-C1: **REQUEST-CHANGES** (`review-R-ER-C1.md`).
+  - BLOCKER-1: duplicate researcherIds (OpenAlex A or ORCID shared by unjoined clusters).
+  - BLOCKER-2: a multi-valued member bridges disjoint values.
+  - MAJOR-1: DB-M1 over a refused work link; MAJOR-2: r1 depends on edge order; MAJOR-3: multi-source co-authors; MAJOR-4: run-dependent tie-break.
+  - MINOR-1..5, NIT-1..5; Q1–Q7.
+- O11 recorded (interim, merge-preventing or fail-safe; no formula change).
+- **DP-5 opened:** anchor collisions in the stable-ID formula need human sign-off.
+- ER-C1R dispatched to entity-resolution-engineer (60 min hard; stop editing at 40). It is the only editing agent.
+- 2026-11-17 ~02:42 ER-C1R session **stalled** after its check (the eighth time, with the same pattern). Check: success, 711 s, entity-resolution 238, hash `483e9944…46c8`. Resumed for its report only.
+- ER-C1R reported **COMPLETE**: all findings repaired per O11, editing 02:19–02:32, entity-resolution 238 (+11).
+  - BLOCKER-2 is read literally: a member holding two values of one namespace stays a singleton.
+  - A mention with an unknown position on a shared work is treated as a co-author.
+  - Permission denial: a `sed -i` Bash edit was denied by the auto-mode classifier ("Undermining Oversight"). The agent admitted the attempt broke the work order (no Bash writes), did not retry it, and used Edit. Reported to the human.
+- Orchestrator path check: 7 module files plus the marker. The orchestrator's §8.2 check has started.
+- Orchestrator §8.2 (ER-C1R): **exit 0, 589 s**; Python 378, core 384, hadoop 257, entity-resolution 238, tests 34; hash `483e9944…46c8` (`ER-C1R-report-and-verification.md`).
+- Re-review R-ER-C1-2 dispatched to code-reviewer (read-only; no editing agent running; marker current).
+- R-ER-C1-2: **APPROVE** (`review-R-ER-C1-2.md`); an AI verdict, not human acceptance.
+  - All BLOCKERs and MAJORs are resolved; no silent-merge path for consistent inputs.
+  - N-MINOR-1..3 and N-NIT-1..5 carried into ER-C2; P1–P5.
+  - The reviewer warns that real data is likely to hit a DP-5 collision.
+- O12 recorded (outside-universe link → UNRESOLVED; a DP-5 collision → diagnostic plus BLOCKED-ON).
+- ER-C2 work order amended. ER-C2 dispatched to entity-resolution-engineer (60 min hard; stop editing at 40). It is the only editing agent.
+- 2026-11-17 ~03:31 ER-C2 reported **BLOCKED-ON DP-5**. No stall this time.
+  - All synthetic deliverables and tests are done: `resolve/Resolved.scala` (resolved works, authorships, the F9 `ReferenceCheck`, the cluster report), runner wiring, the O12 link-unchecked rewrite, and the carry-overs. Entity-resolution 255 (+17).
+  - Agent check: success, 596 s, hash `bab76c14…5fe` over 360 files.
+  - Both real runs (e, f) exit 1 by design with `RESEARCHER_ID_COLLISION`. Their diagnostics are byte-identical (sha256 `2422ee74…ea8c`).
+  - The collision: `r1:orcid:0000-0001-6885-5185` issued to 2 clusters of 3 mentions. Both carry the same ORCID and OpenAlex A5132602879. Cause `NO_DECISION_BETWEEN_CLUSTERS`: no candidate pair, so they were never compared. In effect, one person split by candidate generation.
+  - Cluster statistics: researchers 6,178 mentions → 2,106 clusters (375 singletons, largest 36), 125 edges refused (ORCID 76, OpenAlex A 72, same-work 49); works 1,421 → 547.
+  - The agent stopped its own `tail -f` helpers with `pkill -f` (scratchpad readers only).
+- Orchestrator checks:
+  - Path check: 8 module files plus the marker; no sbt or tail process left.
+  - Collision diagnostic read and confirmed; no run directory was written.
+  - The orchestrator's §8.2 check has started.
+- **The ER-C2 real-data deliverable stops pending DP-5** (affected-workstream rule). Also affected: the ER-D real replay run and the ER-E real queue, which both need a successful real ResolveRun.
+- Orchestrator §8.2 (ER-C2): **exit 0, 588 s**; Python 378, core 384, hadoop 257, entity-resolution 255, tests 34; hash `bab76c14…5fe` (`ER-C2-report-and-verification.md`).
+- Review R-ER-C2 dispatched to code-reviewer (read-only; no editing agent running; marker current). Synthetic scope; the real runs wait for DP-5.
+- R-ER-C2: **REQUEST-CHANGES** (`review-R-ER-C2.md`).
+  - MAJOR-1: F9 is not applied to the decision outputs.
+  - MAJOR-2: the runner collision branch is untested.
+  - MAJOR-3: work-ID collisions go undetected.
+  - MINOR-1..4, NIT-1..5; P1–P5.
+  - au1, the linking decision, w1, atomicity and the manifest are verified correct.
+- O13 recorded: a work-ID collision fails the run (folded into DP-5); F9 made stricter.
+- ER-C2R dispatched to entity-resolution-engineer (60 min hard; stop editing at 40). It is the only editing agent.
+- ER-C2R: the agent stalled after its final check was moved to the background. I read its log: exit 0, 384/276/257/34, hash 3ddd4d33…4a68a, no sbt process left. I resumed the agent for its report only. It reported BLOCKED-ON orchestrator §8.2, since it had not observed the check result itself. All 7 items were done in about 13 minutes of editing, with no overrun.
+- Path check: only 5 files changed (Resolved.scala, ResolveRun.scala, ResolvedSuite, ResolveRunSuite, ER.md) plus the marker. No gold-set path.
+- Optional run g (diagnostic only, exit 1): 1 researcher collision plus 5 resolvedWorkId collisions over 10 clusters. In each, a 2-member cluster and a singleton share the same w1:doi record ID and no decision links them, a blocking gap. I read and confirmed the diagnostic.
+- Orchestrator §8.2 check started in the background, logging to orch-er-c2r-check.log.
+- Orchestrator §8.2 for ER-C2R: exit 0. Python 378, core 384, ER 276, hadoop 257, tests 34. Hash 3ddd4d33…4a68a, equal to the agent's. Wall-clock about 7 h, likely host sleep (unverified). Record: ER-C2R-report-and-verification.md.
+- Re-review R-ER-C2-2 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-C2-2 returned REQUEST-CHANGES: 0 BLOCKER, 0 MAJOR, 3 MINOR (A: stale diagnostic deleted after publish; B: authorship sw1 not tied to its mention; C: decision F9 untested on rewrites), 5 NIT. MAJOR-1..3 are resolved. Record: review-R-ER-C2-2.md.
+- O14 recorded (interim, merge-preventing): a record work ID carried by two clusters fails the run; the authorship sw1 must be the mention's own source work; DP-5 extended to work IDs.
+- ER-C2R2 dispatched to entity-resolution-engineer (45 min hard; stop editing at 30). It is the only editing agent.
+- ER-C2R2 reported COMPLETE: about 24 min, about 11 min editing, no overrun, no stall. ER suite 289 (+13). Its own check: exit 0, hash 9912d440…19bd.
+- Deviation: 2 extra entityResolution/test runs after a compile error and a fixture error.
+- Path check: only the 5 module files plus the marker. No gold-set path. No sbt process left.
+- Orchestrator §8.2 check started in the background, logging to orch-er-c2r2-check.log.
+- Orchestrator §8.2 for ER-C2R2: exit 0, 506 s. Python 378, core 384, ER 289, hadoop 257, tests 34. Hash 9912d440…19bd, equal to the agent's. Record: ER-C2R2-report-and-verification.md.
+- Re-review R-ER-C2-3 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-C2-3 returned APPROVE: 0/0/0, 3 NIT carried to a later order, Q1 and Q2 for the human. Record: review-R-ER-C2-3.md. ER-C2 passed AI review on synthetic scope (this is not human acceptance). The real runs and NIT-3 part comparison stay blocked on DP-5.
+- ER-D split into ER-D1 (deliverables 1–3) and ER-D2 (4–7). The scope is unchanged, following the H15 and ER-C precedent.
+- ER-D Validate step 2 amended: the real replay run is blocked on DP-5, so the band size is read instead from the run-d pairwise part.
+- ER-D1 dispatched to entity-resolution-engineer (60 min hard; stop editing at 40). It is the only editing agent.
+- ER-D1 reported COMPLETE. Last edit about 33 min in, report about 46 min in, inside the 60-min budget, no stall. AdjudicationSuite 28 tests; ER 317. Its own check: exit 0, hash a19bf218…54e8 over 364 files.
+- Path check: 4 new files plus ER.md plus the marker. No gold-set path. No sbt process left.
+- Orchestrator §8.2 check started, logging to orch-er-d1-check.log.
+- Orchestrator §8.2 for ER-D1: exit 0, 534 s. Python 378, core 384, ER 317, hadoop 257, tests 34. Hash a19bf218…54e8, equal to the agent's. Record: ER-D1-report-and-verification.md.
+- Review R-ER-D1 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D1 returned REQUEST-CHANGES: 1 MAJOR (escaped duplicate keys bypass the duplicate check), 5 MINOR, 5 NIT; P1–P4 for the human. O8 is verified safe. Record: review-R-ER-D1.md.
+- O15 recorded (interim): md1 replacement with one decision persisted per md1 per run; LLM decision provenance via existing fields, or an ER sidecar; escape all non-ASCII characters.
+- ER-D1R dispatched to entity-resolution-engineer (45 min hard; stop editing at 30). It is the only editing agent.
+- ER-D1R OVERRUN (§8.3 rule 3): at 14:55 CST the agent had been running about 85 min against a 45-min hard budget.
+  - Its final sbt -batch check (pid 4957) started about 13:38 and was still running at 14:55, with the log still advancing; the cause is unknown.
+  - My pmset sleep-log query was blocked by the guard as a possible marker write (an over-block); not retried.
+  - I let the running check finish. No other agent will start on modules/entity-resolution/** until the human decides.
+- ER-D1R reported STATUS: FAILED (overrun under §8.3).
+  - Editing ran 13:30:54 to 13:38:36 (about 8 min); the agent's full check ran 13:38:45 to 14:56:32 (4660 s, exit 0); the report came at about 86 min.
+  - All items implemented. ER 336 (+19), hash 2762c18f…a939. Prompt template sha256 is now aaf453b2…3f8f, same version v1 (agent assumption).
+  - Path check: 4 ER-D1 files plus the marker; no gold-set path; no sbt process left.
+- Orchestrator §8.2 check started, logging to orch-er-d1r-check.log. The editing-agent hold on modules/entity-resolution/** stays until the human decides.
+- Orchestrator §8.2 for ER-D1R: exit 0, 563 s (normal). Python 378, core 384, ER 336, hadoop 257, tests 34. Hash 2762c18f…a939, equal to the agent's. Record: ER-D1R-report-and-verification.md.
+- Re-review R-ER-D1-2 dispatched to code-reviewer (read-only, no edits). The marker is current.
+- R-ER-D1-2 returned REQUEST-CHANGES: 0/0/1 MINOR (A: adjudicate does not tie candidate and ctx to prior), 4 NIT; all R-ER-D1 findings resolved except NIT-1, which recurs; Q1–Q3 for the human. Record: review-R-ER-D1-2.md.
+- ER-D1R2 prepared but NOT dispatched. It waits on the human's §8.3 decision after the ER-D1R overrun. Phase 5 editing is paused; no agent is running.
+- HUMAN H16: ER-D1R2 approved under §8.3, with a 30-min editing budget; the orchestrator monitors the final check. Answers: prompt v1 kept until the first ER-D2 run, then frozen; all answers on an AUTH_DIFF pair are a Left (routing or integrity error); ER-D2 must persist and verify provenance first. Not approved: live calls, AWS, downloads, guard changes, DP-5.
+- ER-D1R2 work order finalized: the agent runs only entityResolution/test; the full check is the orchestrator's. Dispatched to entity-resolution-engineer, the only editing agent.
+- ER-D1R2 reported COMPLETE (narrowed gate): about 8.5 min of editing, within the 30-min budget. entityResolution/test 344 passed (Adjudication 55). No full check, per H16.
+  - Agent deviation: it reports that the Edit and Write tools decode a backslash-u sequence into the literal character. Tests therefore use a cp(0x...) helper, and ER.md spells the escapes out in hex.
+  - Path check: 3 files (Adjudication.scala, AdjudicationSuite.scala, ER.md); no gold-set path; no sbt process left.
+- Orchestrator full check started (H16 monitoring, §8.2), logging to orch-er-d1r2-check.log.
+- Orchestrator check for ER-D1R2: exit 0, 629 s. Python 378, core 384, ER 344, hadoop 257, tests 34. Hash 425b1c46…eb20. A spurious "stalled" notice arrived after the hand-back; the file modification times predate the check. One Stop-hook refusal while the check ran (the hook's run hit a lock-wait timeout; no failure record). Record: ER-D1R2-report-and-verification.md.
+- Re-review R-ER-D1-3 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D1-3 returned REQUEST-CHANGES: 0/0/1 MINOR (B: a supporting-namespace exactId DIFFERENT, for example repo-url, is wrongly treated as an authoritative violation), 3 NIT. MINOR-A, H16 Q2 (codes) and NIT-A..D are resolved. Record: review-R-ER-D1-3.md.
+- O16 recorded (interim reading of H16 Q2: authoritative namespaces only, unknown namespaces fail closed); O15 P2 annotated as superseded by H16.
+- ER-D1R3 dispatched under the H16 rules (30-min editing budget; the agent runs entityResolution/test only; the orchestrator runs the full check). It is the only editing agent.
+- ER-D1R3 reported COMPLETE (narrowed gate): about 3.5 min of editing; entityResolution/test 351 passed (Adjudication 62). Path check: 3 files; no gold-set path; no sbt process left.
+- Orchestrator full check started, logging to orch-er-d1r3-check.log.
+- Orchestrator check for ER-D1R3: exit 0, 614 s. Python 378, core 384, ER 351, hadoop 257, tests 34. Hash 9be47bea…2aec. A spurious "stalled" notice arrived after the hand-back (the file modification times predate the check). Record: ER-D1R3-report-and-verification.md.
+- Re-review R-ER-D1-4 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D1-4 returned APPROVE: 0/0/0, 5 NIT (H–L), folded into ER-D2. ER-D1 (with D1R, D1R2 and D1R3) has independent code-review approval, which meets the H16 gate. This is an AI verdict, not human acceptance. Record: review-R-ER-D1-4.md.
+- ER-D2 split into ER-D2a (deliverables 4–6, the provenance store, NITs H–L) and ER-D2b (settings and wiring), under the H16 pattern.
+- ER-D2a dispatched to entity-resolution-engineer (40-min editing budget; the agent runs entityResolution/test only; the orchestrator runs the full check). It is the only editing agent.
+- ER-D2a reported COMPLETE (narrowed gate): about 11 min of editing out of 40; entityResolution/test 389 passed (+38; AdjudicatorSuite 35, AdjudicationSuite 65). Its first test run had 2 test bugs, fixed in the test file only. Path check: 2 new and 3 modified files; no gold-set path; no sbt process left.
+- Orchestrator full check started, logging to orch-er-d2a-check.log.
+- Orchestrator check for ER-D2a: exit 0. Python 378, core 384, ER 389, hadoop 257, tests 34. Hash 43a40cfb…7537 over 366 files. It took 3542 s, the third environmental slow run today (cause not established). Record: ER-D2a-report-and-verification.md.
+- Review R-ER-D2a dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D2a returned REQUEST-CHANGES: 1 MAJOR (no protection against concurrent writers to the stores), 6 MINOR, 8 NIT; Q1–Q4 for the human. Record: review-R-ER-D2a.md.
+- O17 recorded (interim, conservative): store lock file; only live adjudicators write to the cache; fallback-coded priors are not sendable within a run; sticky exhaustion; whole-run fail-closed kept.
+- ER-D2aR dispatched under the H16 pattern (40-min editing budget; the agent runs entityResolution/test only). It is the only editing agent.
+- ER-D2aR reported COMPLETE (narrowed gate): about 14 min of editing out of 40; entityResolution/test 407 passed (+18; AdjudicatorSuite 53) on the first run. One guard block on a read-only grep/wc (a glob over-block, reported verbatim, not retried). Path check: 4 files; no gold-set path; no stray lock files; no sbt process left.
+- Orchestrator full check started, logging to orch-er-d2ar-check.log.
+- Orchestrator check for ER-D2aR: exit 0, 605 s. Python 378, core 384, ER 407, hadoop 257, tests 34. Hash 64b7c1ee…0abb. A spurious "stalled" notice arrived after the hand-back. Record: ER-D2aR-report-and-verification.md.
+- Re-review R-ER-D2a-2 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D2a-2 returned APPROVE: 0/0/0, 7 NIT, folded into ER-D2b; P1–P3 for the human. ER-D2a passed AI review (not human acceptance). Record: review-R-ER-D2a-2.md.
+- O18 recorded (interim): ResolveRun mode is disabled|replay only (fake stays test-only); provenance records the adjudicator kind and the response's decision and codes; permits only for Live, or Replay of a Live entry; sticky exhaustion kept.
+- ER-D2b dispatched under the H16 pattern (40-min editing budget; the agent runs entityResolution/test only; band size read-only from run d). It is the only editing agent.
+- ER-D2b reported COMPLETE (narrowed gate): about 14 min of editing out of 40; entityResolution/test 431 passed (+24, AdjudicationWiringSuite). One guard block on a read-only grep (a glob over-block, verbatim, not retried).
+  - Band size from run d (sha256 16391204…d5c3 verified): 5,288 LLM_ELIGIBLE (5,286 mention pairs, 2 work pairs), an upper bound.
+  - Path check: 4 new and 5 modified module files; no gold-set path; no sbt process left. The example conf holds placeholders only (read by the orchestrator).
+- Orchestrator full check started, logging to orch-er-d2b-check.log.
+- Orchestrator check for ER-D2b: exit 0, 700 s. Python 378, core 384, ER 431, hadoop 257, tests 34. Hash 37ec15df…dafc6 over 370 files. A spurious "stalled" notice arrived after the hand-back. Record: ER-D2b-report-and-verification.md.
+- Review R-ER-D2b dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D2b returned REQUEST-CHANGES: 0/0/3 MINOR (1: provenance writes grow quadratically; 2: settings errors can echo a pasted secret; 3: leftover entries and untested failure paths), 9 NIT; Q1–Q3. Record: review-R-ER-D2b.md.
+- O19 recorded (interim): stores stay in manifest parameters; persist stays strict; entries record runId; MINOR-1 fixed now.
+- ER-D2bR dispatched under the H16 pattern (40-min editing budget). It is the only editing agent.
+- ER-D2bR reported COMPLETE (narrowed gate): about 11 min of editing out of 40; entityResolution/test 442 passed (+11). Two pieces partly done (a run-level verify-failure test; the unreachable md1 branches untested). One guard block on a read-only grep (a B10 over-block, verbatim, not retried). Path check: 8 module files; no gold-set path; no sbt process left.
+- Orchestrator full check started, logging to orch-er-d2br-check.log.
+- Orchestrator check for ER-D2bR: exit 0. Python 378, core 384, ER 442, hadoop 257, tests 34. Hash 35dff795…0e97. It took 2959 s (the fourth environmental slow run today). Record: ER-D2bR-report-and-verification.md.
+- Re-review R-ER-D2b-2 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-D2b-2 returned APPROVE: 0/0/0, 6 NIT. ER-D (offline adjudication) is complete at AI-review level; this is not human acceptance. Record: review-R-ER-D2b-2.md. O20 recorded (interim: NIT-A key text never echoed; NIT-B test added; retention note only).
+- ER-E split into ER-E1 (the O20 carry-overs, queue generator, protocol) and ER-E2 (eval harness, leakage guards). The real queue (deliverable 5) is blocked on DP-5.
+- ER-E1 dispatched under the H16 pattern (40-min editing budget). It is the only editing agent.
+- ER-E1 reported BLOCKED-ON orchestrator §8.2 (it may not claim COMPLETE without a full check). About 13 min of editing out of 40; entityResolution/test 477 passed (+35). NIT-B partly done; NIT-C (optional) not done. LABELING.md has a PROPOSED preprint rule pending the human.
+  - Path check: 11 module files; no labels path exists in the module; no sbt process left.
+- Orchestrator full check started, logging to orch-er-e1-check.log.
+- Orchestrator check for ER-E1: exit 0, 655 s. Python 378, core 384, ER 477, hadoop 257, tests 34. Hash 5fa3dbc4…6694 over 375 files. A spurious "stalled" notice arrived after the hand-back. LABELING.md read by the orchestrator: no labels, item IDs or personal data. Record: ER-E1-report-and-verification.md.
+- Review R-ER-E1 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-E1 returned REQUEST-CHANGES: 1 MAJOR (the item ID and order leak stratum, so outcome), 5 MINOR, 10 NIT; Q1–Q7 for the human. No labels or privacy leak (verified). Record: review-R-ER-E1.md.
+- O21 recorded (interim): sealed/ separation; split hidden from the labeler; target 300 with a warning below 200 test items; ER-E2 must weight by stratum; NIT-B accepted as partial.
+- ER-E1R dispatched under the H16 pattern (40-min editing budget). It is the only editing agent.
+- ER-E1R OVERRUN (§8.3 rule 3) and reported BLOCKED-ON.
+  - Timing: start 02:43:52Z; last edit about 02:53:06Z (about 9 min of editing); then about 64 min idle (cause unknown; the agent says it made no edits); test run 03:57:11–03:57:41Z, 490 passed (+13). The 40-min wall-clock budget was exceeded.
+  - Code findings repaired. NOT done: LABELING.md (O21 Q1/Q2 layout, NIT-7, NIT-9, NIT-3 wording) and the ER.md §15 corrections (MAJOR-1 claim, outputs, MINOR-1..4, NIT-10). **LABELING.md now contradicts the generator; it must not be handed to a labeler.**
+  - Path check: 6 Scala files, all modified 20:46–20:53 CST; no Markdown changed; no labels path; no sbt process left.
+  - The agent broke the work-order rule against Bash globs once (a zsh no-match error; nothing changed).
+- Orchestrator full check started, logging to orch-er-e1r-check.log. No further editing agent on modules/entity-resolution/** until the human decides.
+- Orchestrator check for ER-E1R: exit 0, 606 s. Python 378, core 384, ER 490, hadoop 257, tests 34. Hash aae9b579…035b. Record: ER-E1R-report-and-verification.md.
+- Read-only re-review R-ER-E1-2 dispatched to code-reviewer (no edits; the marker is current). Editing agents stay held pending the human's §8.3 decision.
+- R-ER-E1-2 returned REQUEST-CHANGES (code): 0/0/3 MINOR (A: the visible candidateId lets anyone recompute the split and sampling hash; B: an empty curated root exits 0; C: tests use repository-relative labels paths), 7 NIT, plus the documentation fixes list; Q1–Q3. Record: review-R-ER-E1-2.md.
+- O22 recorded (interim). ER-E1R2 prepared, NOT dispatched (§8.3 hold). No agent is running; the marker is current at aae9b579…035b.
+- HUMAN H17 (2026-11-18): ER-E1R2 approved under §8.3, with a 30-min editing budget; the orchestrator runs the full check; independent review approval is required before ER-E2. Not approved: AWS, live calls, downloads, label changes. DP-5 and the policy decisions stay open.
+- ER-E1R2 dispatched to entity-resolution-engineer. It is the only editing agent.
+- ER-E1R2 reported COMPLETE (narrowed gate): about 8 min of editing out of 30 (H17); entityResolution/test 497 passed (+7, ReviewQueueSuite 49). MINOR-A, B and C, the docs, and NITs a–g done (NIT-b and absolute-path NIT-f untested).
+  - Path check: 6 files; no labels path; no leftover tmp dirs in the module; no sbt process left.
+- Orchestrator full check started, logging to orch-er-e1r2-check.log.
+- Orchestrator check for ER-E1R2: exit 0. Python 378, core 384, ER 497, hadoop 257, tests 34. Hash 0572aa4c…b697. It took 24391 s overnight (environmental). Record: ER-E1R2-report-and-verification.md.
+- Re-review R-ER-E1-3 dispatched to code-reviewer (read-only; the H17 gate before ER-E2). The marker is current, and no editing agent is running.
+- R-ER-E1-3 returned APPROVE: 0/0/0, 4 NIT, folded into ER-E2a; Q1–Q2 for the human. ER-E1 (with E1R and E1R2) passed AI review; the H17 gate is met. This is not human acceptance. Record: review-R-ER-E1-3.md.
+- ER-E2 split into ER-E2a (harness core, weighting, refusal, EvaluateRun, leakage guards, NITs) and ER-E2b (threshold sensitivity, error analysis, caveats).
+- ER-E2a dispatched under the H16 pattern (40-min editing budget). It is the only editing agent.
+- HUMAN (2026-11-18): pause requested. No new agents. ER-E2a was told to stop at a safe checkpoint (finish its current edit, start no new item, run entityResolution/test once, report). The restoration checkpoint will be written when it reports.
+- ER-E2a stopped at a safe checkpoint (BLOCKED-ON, human pause): item 1 partly done (eval/Labels.scala, compiles, untested); items 2–9 not started. entityResolution/test 497 passed. No partial edits; no labels path; no sbt process left. The marker is stale (Labels.scala added); a full check is to run before resume.
+- Restoration checkpoint written: restoration-checkpoint-2026-11-18.md. Session paused; no agents running.
+- HUMAN (2026-11-18, about 15:45 CST): resume ER-E2a from the checkpoint without repeating completed work; full check first; ER-E2b not before ER-E2a passes verification and independent review; pending policy decisions stay open; no AWS, live model calls, downloads, or gold-label changes.
+- Orchestrator verified the tree against the checkpoint (15:45 CST): eval/ holds only Labels.scala; no labels path in the module; no sbt process. Pre-resume full check started (§8.2, checkpoint §4 step 2), logging to orch-pre-e2a-resume-check.log in the new session scratchpad.
+- Orchestrator pre-resume check: exit 0, 580 s (21:45:31–21:55:23Z). verifyBuildPolicy OK, manifest validation OK; core 384, tests 34, hadoop 257, ER 497, all 0 failed. markTestRun inputs-sha256=adabd19cf0f16e18c44c5a74ce7ce09189475bc0f9afaeb8a8d07423f8a2312e over 376 files. The marker is current with Labels.scala in the tree.
+- ER-E2a resume dispatched to entity-resolution-engineer (work-order-ER-E2a-resume-entity-resolution-engineer.md; fresh 40-min editing budget, H16 pattern; item 1 tests first, then items 2–9). It is the only editing agent.
+- ER-E2a resume reported FAILED: OVERRUN (§8.3 rule 3). `date` read 15:56:30 CST at the start and 18:21:57 after its first edit. One Write (eval/Evaluation.scala, 509 lines: join and split recompute, refusal gate, weighted metrics; untested, unreferenced). entityResolution/test 497 passed, 1 of 2 runs. Items 1 and 5–9 not done; 0 new tests. Labels.scala unchanged.
+  - **Cause verified by the orchestrator** from the macOS power log (`pmset -g log`): the host entered Idle Sleep at 15:57:51 CST and woke at 18:19:53 CST (about 142 min). The agent's awake time was about 1.5 min before the sleep and about 3 min after it. This is the first verified cause for the day's long gaps; the earlier slow checks are likely the same, but that is not verified.
+  - Path check by the orchestrator (18:23 CST): eval/ holds Labels.scala (08:04, unchanged) and Evaluation.scala (18:21); no labels path; no sbt process.
+  - One guard block on an orchestrator compound command that named the test marker (B2 over-block), reported verbatim; the documented workaround (run the commands separately, without the marker) was used.
+- Orchestrator full check started under `caffeinate -i` (it prevents idle sleep only while the check runs), logging to orch-er-e2a-resume-check.log. No editing agent will start on modules/entity-resolution/** until the human decides (§8.3 rule 3).
+- HUMAN (2026-11-18, about 18:25 CST), §8.3 rule 3 decision: (1) re-dispatch ER-E2a with a fresh 40-min budget, keeping Evaluation.scala (build on it and test it); the human keeps the host awake during the run. (2) For this order only, the budget counts awake time: a host-sleep interval that `pmset -g log` verifies does not count against it, and the orchestrator records the pmset evidence for any gap. Wall clock stays the rule for other orders. Dispatch waits for the orchestrator's full check to pass.
+- Orchestrator's Stop hook refused one turn end while the full check ran (its own sbt check waited on the lock and timed out with no failure record; expected under §8.3).
+- Orchestrator check for ER-E2a resume 1: exit 0, 572 s under `caffeinate -i` (00:23:47–00:33:33Z). verifyBuildPolicy OK, manifest OK; core 384, tests 34, hadoop 257, ER 497, all 0 failed. markTestRun inputs-sha256=571fa2256d253c62bad9c9e2071be9f19fe1755decb548f4d14e3b42c73539f3 over 377 files.
+- A "stalled" notice for the resume-1 agent arrived after its hand-back. It is spurious: no module file is newer than Evaluation.scala (18:21:44), there is no labels path, and no sbt process is running.
+- ER-E2a resume 2 dispatched to entity-resolution-engineer (work-order-ER-E2a-resume2-entity-resolution-engineer.md; 40 min of awake editing time, per the human's decision). It is the only editing agent.
+- ER-E2a resume 2 reported COMPLETE (narrowed gate): about 9 min of editing (18:40:19–18:49:14 CST, no unexplained gaps); items 1–9 done; entityResolution/test run 1 failed 1 (a defect in its own test, fixed in the test only), run 2 532 passed (+35: EvaluationSuite 18, LabelsSuite 9, EvaluateRunSuite 6, LeakageGuardSuite 2). Production changes: new EvaluateRun.scala; Evaluation.joinDecisions refuses an ambiguous pair fallback; QueueRun NIT 1 (checkOutput before input reads) and NIT 3 (ASCII check on the real path, no dedicated test). Docs: ER.md §15.6, §15.7, new §16; LABELING.md §2, §4, §6. Residual risk: an uncited pair-fallback misjoin is undetectable (ER.md §16.2, DP-5).
+  - Path check by the orchestrator (18:50 CST): exactly the 10 reported files are newer than 18:39, all under modules/entity-resolution/**; Labels.scala unchanged; no labels path; nothing outside the module changed; no sbt process.
+- Orchestrator full check started under `caffeinate -i`, logging to orch-er-e2a-resume2-check.log.
+- Orchestrator's Stop hook refused one turn end while the check ran (lock wait, timeout, no failure record; expected under §8.3).
+- Orchestrator check for ER-E2a resume 2: exit 0, 584 s (00:50:14–01:00:10Z). verifyBuildPolicy OK, manifest OK; core 384, tests 34, hadoop 257, ER 532, all 0 failed. markTestRun inputs-sha256=cdf592cdfcb77ff9d53a391297de2083ffd8c596751f72465df6d529fc7bea14 over 383 files.
+- A "stalled" notice for the resume-2 agent arrived after its hand-back. It is spurious: no module file is newer than 18:49:30 CST, and no sbt process is running.
+- Review R-ER-E2a dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-E2a returned REQUEST-CHANGES: 0/1/4 MINOR, 5 NIT; Q1–Q4 for the human.
+  - MAJOR-1: the weights are not inclusion weights. (a) They count dev and test items instead of the rows used; (b) a round robin over bands makes inclusion unequal within a stratum; (c) the `fill` count of `available` counts the quota strata's leftovers a second time.
+  - MINOR: 1, FULL can be issued with fewer than 200 rows evaluated; 2, NITs 1 and 3 in QueueRun have no test; 3, ER.md §16.2 overstates what is undetectable; 4, a missing path is counted as probabilistic.
+  - The orchestrator spot-checked MAJOR-1 (b) and (c) and the weight formula at the cited lines: confirmed.
+  - Records: review-R-ER-E2a.md, ER-E2a-report-and-verification.md.
+  - ER-E2b not started. Repair held for the human: Q1 (the estimator) is a policy decision that shapes the repair.
+- HUMAN H19 (2026-11-18): R-ER-E2a Q1 (ii), Q2 (exclude, minimum after the join), Q3 (manifest required for FULL, fail closed), Q4 (a separately recorded queue-manifest sha256). ER-E2aR approved under the established rules. Recorded in decision-register.md (H18, H19).
+  - The "professor-approved 168-pair exception" (Q2) could not be verified. No record of it exists in docs/agent-runs, README.md, ER.md, LABELING.md or datasets/eval, and README.md:464 and :1230 require 200. The threshold stays 200, held in one constant, pending evidence from the human.
+- ER-E2aR dispatched to entity-resolution-engineer (work-order-ER-E2aR-entity-resolution-engineer.md; 40-min editing budget, H16 pattern). The marker is current at cdf592cd…ea14. It is the only editing agent.
+- ER-E2aR reported BLOCKED-ON orchestrator §8.2 (all items done). About 16 min of editing (19:26:50–19:42:52 CST, no unexplained gaps); entityResolution/test 549 passed on both runs (+17).
+  - MAJOR-1: the sealed manifest gains `cells`. Each quota cell (stratum, band) is a census of its own picks; a single (fill, all) cell holds every unpicked candidate. Weights are w_c = available_c / m_c, and uncovered cells are reported.
+  - MINOR-1: the minimum (MinTestRows = 200, one constant) is applied after the join.
+  - Q3: FULL requires a label manifest; `--partial` without one is marked UNVERIFIED (PROPOSED).
+  - Q4: `--queue-manifest-sha256` is required and checked first.
+  - MINOR-2, 3 and 4 and NITs 1–5 are done. The LeakageGuard floor was lowered from 20 to 15 files, with a planted control added.
+  - Path check by the orchestrator (19:44 CST): exactly the 11 reported files changed, all under modules/entity-resolution/**; no labels path; nothing outside the module changed; no sbt process.
+- Orchestrator full check started under `caffeinate -i`, logging to orch-er-e2ar-check.log.
+- Orchestrator's Stop hook refused one turn end while the check ran (lock wait, timeout, no failure record; expected under §8.3).
+- Orchestrator check for ER-E2aR: exit 0, 575 s (01:44:07–01:53:59Z). verifyBuildPolicy OK, manifest OK; core 384, tests 34, hadoop 257, ER 549, all 0 failed. markTestRun inputs-sha256=f425301c2cf3f6734ad71e34fb77999e197414efc445c44258d6d0385ff8fd46 over 383 files.
+- A "stalled" notice for the ER-E2aR agent arrived after its hand-back. It is spurious: no module file is newer than 19:43 CST, and no sbt process is running.
+- Re-review R-ER-E2a-2 dispatched to code-reviewer (read-only). The marker is current, and no editing agent is running.
+- R-ER-E2a-2 returned REQUEST-CHANGES: 0/1/2 MINOR, 4 NIT.
+  - Met: Q2 through Q4 of H19, MINOR-1 through MINOR-4, and the earlier NITs.
+  - MAJOR-1: the single fill cell is not an equal-probability cell. Fill draws the global lowest hashes after the quota prefixes, so the band bias is moved rather than corrected, and undecided candidates are hidden in fill's covered population.
+  - The orchestrator spot-checked MAJOR-1 at ReviewQueue.scala:347-374: confirmed.
+  - MINOR-2 (an `assume` in a test): the orchestrator verified from both logs that the test was not skipped (EvaluateRunSuite 0 ignored, 12 total; Passed 549 of 549).
+  - Record: review-R-ER-E2a-2.md. The human's Q1–Q3 shape the next repair. ER-E2b is not started; no editing agent is running.
+
+## 2026-11-18: H20, ER-E2aR2 dispatch
+
+- The human answered R-ER-E2a-2 Q1–Q3 (H20): Q1 option (a), cells by (primary stratum, band); Q2 undecided candidates are NOT EVALUABLE; Q3 a valid label manifest is required for FULL and PARTIAL. The human approved continuing to ER-E2b without a new approval if ER-E2aR2 passes the check and review.
+- 168-pair exception: searched the working tree, all git history, the memory directory and all 11 session transcripts. Not found. The threshold stays 200; discrepancy recorded in H20. README.md:467 also requires a written explanation of the limiting factor for a smaller scale.
+- Work order: work-order-ER-E2aR2-entity-resolution-engineer.md. Dispatched entity-resolution-engineer, the only editing agent, 40-minute editing budget, at most two entityResolution/test runs, no full check.
+- ER-E2aR2 agent report: COMPLETE. Editing 21:07:14–21:20:22 CST (about 13 minutes, no gaps). One entityResolution/test run: Passed 555 of 555 (was 549), 0 ignored. New: KnownPopulationSuite (generator-driven known-population test) and LegacySelection (a frozen copy of the pre-change selection, used to prove that IDs, order, split and selection are unchanged). The sealed strata.jsonl adds `primary`; `--partial` without a manifest is now exit 1.
+- Orchestrator path check: two guard blocks, both the known over-block B3 (a `.claude` glob in a find exclude, and in a ledger heredoc). Neither was retried; the documented workarounds were used (a regex filter; the Edit tool). Exactly the 13 reported files changed, all under modules/entity-resolution/**, and gold-set/ holds only `queue` (no labels).
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-e2ar2-check.log in the scratchpad.
+- Phase 5 completion checklist written: phase-05-completion-checklist.md.
+- The orchestrator's Stop hook refused one turn end while the check ran (lock wait, late start, no failure record; expected).
+- Orchestrator check for ER-E2aR2: exit 0, 643 s (03:21:27–03:32:24Z), under caffeinate -i. verifyBuildPolicy OK, manifest OK; core 384, tests 34, hadoop 257, ER 555, all 0 failed. markTestRun inputs-sha256=0ef7c5de30c2fb7e59a6ae601e5ad849327a9baa136720f65b5c71d68c60be53 over 385 files.
+- A "stalled" notice for the ER-E2aR2 agent arrived after its hand-back. Spurious: no module file is newer than the start of the check.
+- Re-review R-ER-E2a-3 dispatched to code-reviewer (read-only). The marker is current; no editing agent is running.
+- R-ER-E2a-3 returned **APPROVE**: 0 BLOCKER, 0 MAJOR, 0 MINOR, 4 NIT and 1 INFO, none blocking Phase 5. Records: review-R-ER-E2a-3.md and ER-E2aR2-report-and-verification.md (the owner's report is now archived, which closes the INFO). ER-E2a passes verification and independent review at the AI level.
+- Non-blocking human question (it predates this order): undecided hard-case candidates can take hard-quota slots and so spend labeling effort.
+
+## 2026-11-18: ER-E2b dispatch (H20 continuation)
+
+- Work order: work-order-ER-E2b-entity-resolution-engineer.md. It covers threshold sensitivity (dev only), error analysis, the recall caveat (the HP5 NOT_EMITTED bound), threats to validity, and the R-ER-E2a-3 NITs A–D. Dispatched entity-resolution-engineer, the only editing agent, with a 40-minute editing budget and at most two entityResolution/test runs.
+- ER-E2b agent report: COMPLETE (unverified). Editing ran 21:41:01–21:51:30 CST. One entityResolution/test run passed 562 of 562 (555 + 7). Record: ER-E2b-report-and-verification.md.
+- Path check: exactly the 6 reported files changed, all in the module; no labels.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-e2b-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-E2b: exit 0, 678 s (03:52:24–04:03:57Z). Manifest OK; core 384, tests 34, hadoop 257, ER 562, all 0 failed. markTestRun inputs-sha256=2f4dbba91bf32a4864f42b6848a88bc756cb17b1175b53a0453d5c1dab559000 over 387 files.
+- A "stalled" notice for the ER-E2b agent arrived after its hand-back. It is spurious: no module file is newer than the start of the check.
+- Review R-ER-E2b dispatched to code-reviewer (read-only).
+- R-ER-E2b returned REQUEST-CHANGES: 1 MAJOR (blocks Phase 5) and 3 NITs (non-blocking). Record: review-R-ER-E2b.md.
+  - MAJOR-1: cluster-CONFLICT decisions keep `path:probabilistic` with confidence 1.0, so the sensitivity analysis counts them as ACCEPTED at every grid point. The orchestrator spot-checked Analyses.scala:80-95 and Clusters.scala:23, 50, 407 and 460: confirmed.
+- ER-E2bR (work-order-ER-E2bR-entity-resolution-engineer.md) dispatched under the H20 continuation as a narrow repair of a confirmed MAJOR within the approved scope: a 25-minute budget, the only editing agent. R-ER-E2b question 2 (a separate LLM line) stays open for the human.
+- ER-E2bR agent report: COMPLETE (unverified). Editing ran 22:15:20–22:19:35 CST. One entityResolution/test run passed 566 of 566 (562 + 4).
+  - MAJOR-1: `clusterRewritten` covers CONFLICT, ConflictRule and the `ORIGINAL_SCORE:` prefix, which is derived from `ClusterPolicy.originalScoreCode`. It is tested through the real `Clusters.rewrite`.
+  - The limit is documented; NITs 1–3 are done.
+- Path check: exactly the 4 reported files changed; no labels.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-e2br-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-E2bR: exit 0, 653 s (04:20:09–04:31:14Z). Manifest OK; core 384, tests 34, hadoop 257, ER 566, all 0 failed. markTestRun inputs-sha256=08c0412a2d844b2e21df5482a2efbbda1a4e666708a8e11ec0cfc2754f7726a6 over 387 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no module file is newer than the start of the check.
+- Re-review R-ER-E2b-2 dispatched to code-reviewer (read-only).
+- R-ER-E2b-2 returned **APPROVE**: 0 BLOCKER, 0 MAJOR, 0 MINOR, and 1 NIT (NIT-4: evaluation.md omits `originalScore`; out of scope and non-blocking). Record: review-R-ER-E2b-2.md.
+- **ER-E2 (ER-E2a, ER-E2aR, ER-E2aR2, ER-E2b, ER-E2bR) passes the orchestrator's verification and independent review at the AI level.** This is not human acceptance. The marker is current at 08c0412a…26a6.
+- Open non-blocking questions for the human:
+  - R-ER-E2a-3: undecided hard-case candidates take quota slots.
+  - R-ER-E2b-2 Q1: a separate LLM line in the sensitivity output.
+  - R-ER-E2b-2 Q2: NIT-4.
+- No agent is running. The remaining Phase 5 work needs human decisions (phase-05-completion-checklist.md). Restoration checkpoint: restoration-checkpoint-2026-11-18b.md.
+
+## 2026-11-18: H21, DP-5 option (b); ER-F1 dispatch
+
+- The human chose DP-5 option (b), merge on a shared verified identifier, with the conflict checks enforced and no merge on conflicting verified identifiers (H21). Real run and queue generation follow under the established rules. Labeling defaults, queue size and workload go to the human before labeling.
+- The real inputs (HP5 run A, `p5-real-run-a`) still exist in an earlier session's scratchpad.
+- Work order: work-order-ER-F1-entity-resolution-engineer.md (the merge, synthetic only). Dispatched entity-resolution-engineer, the only editing agent, with a 40-minute budget. ER-F2 (the real run, determinism, the queue) follows after the check and review.
+- ER-F1 agent report: COMPLETE (unverified). Editing ran 22:52:24–23:08:03 CST. Two entityResolution/test runs, both passed 574. Record: ER-F1-report-and-verification.md. The PROPOSED points (OpenAlex A counts as verified; the `er-cluster-v1` label is kept) go to the human with the labeling package.
+- Path check: exactly the 9 reported files changed, all in the module; no labels.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-f1-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-F1: exit 0, 581 s (05:09:06–05:19:02Z). Manifest OK; core 384, tests 34, hadoop 257, ER 574, all 0 failed. markTestRun inputs-sha256=c6b47701a36d0906a3c789ee7a2c01a489157138bfa5df42dfbf83345d8d6b9d over 388 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no module file is newer than the start of the check.
+- Review R-ER-F1 dispatched to code-reviewer (read-only).
+- R-ER-F1 returned REQUEST-CHANGES: 1 MAJOR (blocks Phase 5), 2 MINOR, 4 NIT. Record: review-R-ER-F1.md.
+  - MAJOR-1: a shared ID that is a K1 conflict-group key still counts as verified, so a merge could join clusters whose pairwise exact decision is CONFLICT. This breaks the H21 condition.
+  - The orchestrator spot-checked SharedIdMerge.scala:85-102 and ExactPolicy.scala:206: confirmed.
+- ER-F1R (work-order-ER-F1R-entity-resolution-engineer.md) dispatched as a narrow repair of a confirmed MAJOR under H21: a 30-minute budget, the only editing agent. R-ER-F1 Q1–Q4, and the REJECTED half of Q5, go to the human with the labeling package.
+- ER-F1R agent report: work done; STATUS BLOCKED-ON only for the orchestrator's §8.2 check. Editing ran 23:29:11–23:37:31 CST.
+  - Test run 1 had 1 failure: an old test pinned a 2-part message, and NIT-4 adds a third part. The test was updated. Run 2 passed 587 of 587 (13 new, in SharedIdMergeSuite).
+  - K1 group keys make a shared ID unverified (reusing the existing ConflictReport and `ExactPolicy.groupKeyOf`). A CONFLICT decision, or a refused work edge, between the clusters blocks a merge. REJECTED does not block (Q5 stays open). A non-empty `unmergeable` fails closed explicitly (`CLUSTER_UNMERGEABLE:`).
+- Path check: exactly the 7 reported files changed; no labels.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-f1r-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-F1R: exit 0, 583 s (05:38:22–05:48:19Z). Manifest OK; core 384, tests 34, hadoop 257, ER 587, all 0 failed. markTestRun inputs-sha256=673ac27660cf1df3881180dbb030ae3e8bf6128f8de1a769bee0dc3645be5f01 over 389 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no module file is newer than the start of the check.
+- Re-review R-ER-F1-2 dispatched to code-reviewer (read-only).
+- R-ER-F1-2 returned **APPROVE**: 0 BLOCKER, 0 MAJOR, 0 MINOR and 2 NITs (non-blocking). Record: review-R-ER-F1-2.md. The DP-5 (b) merge passes verification and review at the AI level.
+
+## 2026-11-19: ER-F2 dispatch (real run and queue, H21)
+
+- Work order: work-order-ER-F2-entity-resolution-engineer.md. The agent first checks the input hashes, then runs ResolveRun twice (no adjudication settings, so no model calls), checks determinism, runs QueueRun into gold-set/queue, and runs EvaluateRun against an empty temporary labels directory (expects exit 4). It runs existing tools only, with no source changes, and a 40-minute budget. An unmergeable collision means BLOCKED-ON human.
+- ER-F2 agent report: COMPLETE (unverified). Input hashes match; ResolveRun ×2 exit 0 and deterministic. 1 ORCID merge and 5 DOI merges, 0 unmergeable. Pairwise decisions are identical to ER-B2. The queue has 300 items (test 209, dev 91). EvaluateRun on empty labels gave exit 4 (BLOCKED ON HUMAN LABELING). entityResolution/test passed 587. Record: ER-F2-report-and-verification.md.
+- Path check: exactly 6 files changed (5 queue files and ER.md §15.8); no labels directory. Queue-manifest sha256 recomputed by the orchestrator: b12d7ac5…e091, matching.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-f2-check.log.
+- Labeling approval package drafted for the human (H21): labeling-approval-package.md.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-F2: exit 0, 603 s (06:04:30–06:14:49Z). Manifest OK; core 384, tests 34, hadoop 257, ER 587, all 0 failed. markTestRun inputs-sha256=b421e7aae9a674b35eab9c25bcc115149433ec1694f9f71264be733256eb840c over 394 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no module file is newer than the start of the check.
+- Review R-ER-F2 dispatched to code-reviewer (read-only).
+- R-ER-F2 returned REQUEST-CHANGES. Record: review-R-ER-F2.md.
+  - The artifacts are correct: blinding, traceability, counts, provenance and merges all pass.
+  - F-1 MAJOR (a human decision): ORCID URLs, names and affiliations in the queue sit inside the repository tree, contrary to ER.md §15.4, LABELING.md and H8. The orchestrator's ER-F2 order chose that location.
+  - F-2 MINOR: stale DP-5 statements in the docs; a documentation-only order follows the F-1 decision.
+  - F-3: the orchestrator recorded the full input hashes in ER-F2-report-and-verification.md.
+  - F-4: the work count is corrected (542 canonical work clusters).
+  - F-7: the LLM path and sparse work cells (human).
+- labeling-approval-package.md updated with F-1 (options P1/P2/P3; P3 recommended), blinding, and the work per-path question.
+- **Phase 5 is now waiting on the human:** the H21 labeling approval (queue size, defaults, workload), the F-1 privacy and commit choice, DP-3 / the LLM gap, and R-ER-F1 Q1–Q5. No agent is running. The marker is current at b421e7aa…840c.
+
+## 2026-11-19: H22; ER-F3 dispatch
+
+- The human approved P3 (personal-data queue files stay outside Git; only hashes and non-sensitive docs are committed) and provisionally approved a target of about 360, with selections and splits preserved and verified. Labeling does not start yet. The human asked for the labeling defaults, the merge-policy decisions and the minimum compliant LLM-path approach, presented before any further policy change.
+- Work order: work-order-ER-F3-entity-resolution-engineer.md (Target 360 with subset tests; move the t300 queue out of the repository with `mv`, no `rm`; regenerate t360 in <private queue root>/; verify the subset; P3 and F-2 docs; the pair-fallback count). Dispatched entity-resolution-engineer, the only editing agent, with a 40-minute budget.
+- Decisions brief for the human: decisions-brief-2026-11-19.md (labeling defaults A1–A11, merge policy B1–B5, LLM path L0/L1/L2 with costs).
+- The orchestrator's Stop hook ran its own sbt check while ER-F3 was mid-edit (01:09 CST): scalafmtCheck failed on ReviewQueueSuite.scala. This is the §8.3 concurrent-editing case; the orchestrator did not act on it.
+- ER-F3 agent report: COMPLETE (unverified). Editing ran 01:06:31–01:21:11 CST. One entityResolution/test run passed 589 of 589 (+2).
+  - The queue `Version` is kept, so every hash is preserved. Target 360, fill 75.
+  - t300 was moved (`mv`) to <private queue root>/hp5-run-a-t300; its hashes are unchanged.
+  - t360 was generated there: 360 items, 249 test and 111 dev. t300 ⊆ t360, with 0 field differences and order preserved. The 60 added items are all fill: 48 work-rejected and 12 researcher hard cases.
+  - EvaluateRun exit 4. Pair fallback: 0 decisions without an mc1 citation, and 0 items with a non-2 source-record count.
+  - P3 and F-2 docs fixed.
+- Path check: exactly the 5 reported module files changed. gold-set/queue holds only LABELING.md (its only orcid.org text is a URL template); no labels directory. The t360 manifest sha256, recomputed: 751429bb…87b9, matching.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-f3-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-F3: exit 0, 703 s (07:24:29–07:36:27Z). Format check passes, which resolves the mid-edit failure. Manifest OK; core 384, tests 34, hadoop 257, ER 589, all 0 failed. markTestRun inputs-sha256=6447ba8a7aff474cffd749bbd3a43f58c047afa41877194c2259ec71bfa679f8 over 389 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no module file is newer than the start of the check.
+- Review R-ER-F3 dispatched to code-reviewer (read-only).
+- R-ER-F3 returned **APPROVE**: 2 NIT and 2 INFO, none blocking. Record: review-R-ER-F3.md. P3 and the t360 queue are verified at the AI level.
+- Human questions: HQ1 confirm the target of 360 and the kept version; HQ2 replace the private path (which contains the username) in the committed docs with a placeholder; HQ3 an optional count of REJECTED decisions between merged clusters.
+- **Waiting on the human** for the decisions brief (A1–A11, B1–B5, L0/L1/L2) and HQ1–HQ3. No agent is running. The marker is current at 6447ba8a…79f8.
+
+## 2026-11-19: H23; ER-F4 dispatch
+
+- H23:
+  - 360 and the version label confirmed;
+  - path placeholder;
+  - B5 read-only check;
+  - targeted LLM approach (L1) approved in principle: DP-3 implementation and offline tests only, with no AWS and no spending;
+  - A1–A11 presented for approval;
+  - labeling guidance after approval.
+- ER-F4 (work-order-ER-F4-entity-resolution-engineer.md) dispatched: the placeholder in the docs, the B5 crossing-decision count, and the labeling-file alignment check. A 20-minute budget, the only editing agent.
+- ER-F4 agent report: COMPLETE. Editing ran 01:46:48–01:48:32 CST, Markdown only.
+  - HQ2: 3 lines now read `<private queue root>`.
+  - B5: no pairwise decision of any outcome crosses any of the 6 merges. The pre-merge membership was rebuilt, and its first members match cluster-report 6/6. No merge overrode a REJECTED, UNRESOLVED or CONFLICT decision; the shared verified ID is the only link.
+  - Alignment: 360 of 360 rows align across the template, queue.csv and queue.jsonl. Two queue.csv rows (146, 321) have embedded newlines.
+  - Labels.read accepts the template header, with rows in any order.
+- Orchestrator verification: only ER.md and LABELING.md changed (Markdown, not relevant under §8.1 rule 3, so the marker 6447ba8a…79f8 stays current and no check rerun is needed). A grep finds no username, `/Users/` or private path in the module outside target/. Independent review of this Markdown diff is folded into the next code review (DP-3).
+- DP3-B (work-order-DP3-B-build-engineer.md) dispatched to build-engineer: the Anthropic Java SDK Bedrock backend, pinned below 3.0.0 (Haiku 4.5 on Bedrock), entityResolution only, offline. A 30-minute budget, the only editing agent.
+- DP3-B agent report: COMPLETE (unverified). The run took 01:49:34–01:51:42 CST.
+  - `com.anthropic:anthropic-java` and `anthropic-java-bedrock` 2.75.0 (the newest below 3.0.0, MIT), entityResolution only. verifyBuildPolicy now counts 15 pins.
+  - `BedrockMantleBackend` and `BedrockBackend` both exist in `com.anthropic.bedrock.backends`.
+  - New transitive artifacts: AWS SDK 2.46.8 core, Jackson 2.19.4, Kotlin stdlib 1.9.x, OkHttp 4.12.0, OpenTelemetry API and others (listed in the report).
+  - entityResolution/test passed 589.
+  - The agent also used `curl` to fetch Maven Central metadata and POMs. That is read-only, but beyond sbt's own resolution; noted.
+  - Agent-flagged risks: Jackson against Spark on the `tests` classpath; assembly merge conflicts; slf4j eviction.
+- Path check: only build.sbt and project/Versions.scala changed.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-dp3b-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for DP3-B: exit 0, 582 s (07:52:26–08:02:23Z). verifyBuildPolicy reports 15 pinned dependencies and OK. Manifest OK; core 384, tests 34 (correction per R-DP3B NOTE-4: this does not show the absence of a Jackson/Spark conflict, because no Spark code is loaded by those tests; the conflict is untested, a Phase 6 risk), hadoop 257, ER 589, all 0 failed. markTestRun inputs-sha256=d44bf2cb528dbbcfd67b367f24b7d95f7979b64723334df11bfba083091d971d over 389 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no file is newer than the start of the check.
+- Review R-DP3B dispatched to code-reviewer (read-only). It also covers the ER-F4 Markdown diff.
+- R-DP3B: **APPROVE** both parts. Record: review-R-DP3B.md, which also archives the DP3-B report summary. MINOR-1 (forked tests do not blank ANTHROPIC_* credentials) must be fixed before ER-G1; MINOR-2 is a stale comment. NOTE-3 (assembly) is deferred to before Phase 13/15. NOTE-4 is corrected above.
+- Pre-commit step recorded: redact the username and absolute private and scratchpad paths in the phase-05 evidence before the human's commit (H23 HQ2). This is not done now, because live work orders need real paths.
+- DP3-B2 (work-order-DP3-B2-build-engineer.md) dispatched to build-engineer: the ANTHROPIC_* isolation and the comment fix. A 20-minute budget, the only editing agent. ER-G1 is prepared and waits for it.
+- DP3-B2 agent report: COMPLETE (unverified). The run took 02:09:59–02:13:27 CST.
+  - 17 ANTHROPIC_* variables, found from `javap` evidence in the 2.75.0 jars, are added to awsIsolationEnv. ANTHROPIC_CONFIG_DIR is set to a nonexistent path, because an empty value is not the same as unset.
+  - A fixed `anthropicIsolationFloor` in BuildPolicy is enforced by checkTestIsolation. The comment is corrected.
+  - verifyBuildPolicy OK; entityResolution/test 589.
+  - One guard block, a javap|sed pipeline (B10-like false positive), was not retried.
+- Path check: only build.sbt and project/BuildPolicy.scala changed.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-dp3b2-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for DP3-B2: exit 0, 588 s (08:14:14–08:24:15Z). verifyBuildPolicy OK with 15 pins; core 384, tests 34, hadoop 257, ER 589, all 0 failed. markTestRun inputs-sha256=ed34fd7697d3d8949f0c38f5a62132f1dd4a26524425742b8a9e417cdfd95d6c over 389 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no file is newer than the start of the check.
+- Review R-DP3B2 dispatched to code-reviewer (read-only).
+- R-DP3B2 returned **APPROVE** (3 NOTEs, none blocking). Record: review-R-DP3B2.md. NOTE-3 (inject the client; never `fromEnv` in tests) is added to the ER-G1 work order. NOTE-2 (JVM-option environment variables) is deferred as later hardening.
+
+## 2026-11-19: ER-G1 dispatch
+
+- ER-G1 (work-order-ER-G1-entity-resolution-engineer.md) dispatched: the Bedrock adjudicator (`mode = live`, max-calls ≤ 40), `--adjudicate-only`, QueueLlmBandList, the evaluation-compatibility rule, an offline fake end-to-end run, and a prepared live command (not run). A 45-minute budget, the only editing agent. No AWS, no network.
+- ER-G1 agent report: COMPLETE (unverified). Editing ran 02:30:48–02:53:09 CST. entityResolution/test run 1 failed to compile (-Werror on deprecated SDK accessors in tests; fixed with a local nowarn). Run 2 passed 612 (589 + 23).
+  - `BedrockAdjudicator`: BedrockMantleBackend with DefaultCredentialsProvider and Region; `maxRetries(0)`; `max_tokens` 12288; no other parameter. The SDK names were verified with javap.
+  - Live caps 40/2 (PROPOSED). Fake mode is ABSTAIN-only with a `fake-` model ID.
+  - `--adjudicate-only`; QueueLlmBandList: t360 gives **17 items**, list sha256 4c36d83c….
+  - `er-eval-compat-v1` (PROPOSED) is implemented as `--base-run` with `--adjudicate-only`, fail closed.
+  - Fake end-to-end run: 17 sent, all ABSTAIN; 58,561 untouched decisions byte-identical to h1; EvaluateRun exit 4.
+  - The live command is prepared in ER.md §14.8, not run. At most 34 calls are needed.
+  - No real client was ever built.
+- Path check: exactly the 12 reported files changed; no labels.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-g1-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-G1: exit 0, 614 s (08:54:14–09:04:43Z). core 384, tests 34, hadoop 257, ER 612, all 0 failed. markTestRun inputs-sha256=cec8173ec00f035100a23c79d8c5fcc79ac16527eb0da16faac81622ef086da7 over 393 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no file is newer than the start of the check.
+- Review R-ER-G1 dispatched to code-reviewer (read-only).
+- R-ER-G1 returned **APPROVE**: 3 MINOR and 4 NIT, none blocking Phase 5. Record: review-R-ER-G1.md.
+  - MINOR-1 (one fallback targeted pair makes the live run unevaluable) must be fixed before any live run.
+  - Orchestrator interim choices for HQ1–HQ4, conservative and PROPOSED: a new run ID with an explicit base-run record; live requires `--adjudicate-only`; a cumulative 40-call cap; the list must equal the recomputed QueueLlmBandList selection.
+- ER-G2 (work-order-ER-G2-entity-resolution-engineer.md) dispatched: a 40-minute budget, the only editing agent, offline.
+- ER-G2 agent report: work done; status BLOCKED-ON only for the §8.2 check. Editing ran 03:14:11–03:32:37 CST. One entityResolution/test run passed 620 (612 + 8).
+  - `er-eval-compat-v2`: fallback pairs accepted and recorded apart; new run ID with `adjudication.base-run`.
+  - `md1:` IDs are run-derived, so compatibility relabels them. Stable entity IDs are identical on run A (2105 / 6178 / 1421).
+  - Live requires `--adjudicate-only` and `--base-run`. A cumulative 40-call cap. The list must equal the recomputed selection.
+  - OkHttp `retryOnConnectionFailure(false)` was verified by javap; `maxRetries(0)` is pinned.
+  - The real-data pass path is shown on a SYNTHETIC replay copy: PASSED, 17 changed, 58,561 unchanged. EvaluateRun on empty labels exit 4. The updated live command is in ER.md §14.8.
+- Path check: exactly the 10 reported files changed; no labels.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-g2-check.log.
+- The Stop hook refused one turn end while the check ran (late start, no failure record; expected).
+- Orchestrator check for ER-G2: exit 0, 631 s (09:33:36–09:44:22Z). core 384, tests 34, hadoop 257, ER 620, all 0 failed. markTestRun inputs-sha256=58e2a7f76af3a8a668eb8864f1850e3ac306537b9b79f16a9810e0633a024ef6 over 394 files.
+- A "stalled" notice arrived after the hand-back. It is spurious: no file is newer than the start of the check.
+- Re-review R-ER-G1-2 dispatched to code-reviewer (read-only).
+- R-ER-G1-2 returned **APPROVE**: 3 MINOR and 3 NIT, none blocking Phase 5, all relevant only before a live run. Record: review-R-ER-G1-2.md.
+  - The offline DP-3 preparation (DP3-B, DP3-B2, ER-G1, ER-G2) is complete at the AI level.
+  - MINOR-A/B/C, NIT-1/3 and HQ-B are bundled into a pre-live order, ER-G3, which is dispatched only if the human approves the live run.
+- **No agent is running.** The marker is current at 58e2a7f7…4ef6. Waiting on the human: A1–A11, B1–B5, DP-3 approval 1 (the dependency), and the live-run decision with HQ-A/HQ-B.
+- **H24 recorded** (decision-register.md): A1–A11, B1–B5 and DP-3 approval 1 approved; HQ-A (record actual Bedrock usage) and HQ-B (accept cluster-caused changes, fail closed otherwise) decided. Live run intended but NOT authorized.
+- Labeling guide written: labeling-guide-t360.md. An offline label helper (no data, no network; exports the labels-template.csv format; every label is clicked by the human) was written to the session scratchpad as label-helper.html. Its script passed `node --check`. A write to the private root was blocked by the guard (orchestrator fence); the human copies the helper instead.
+- Hand-out hash re-verified by the orchestrator: shasum of sealed/queue-manifest.json = 751429bb960100116dbf62319cdc9daac5b483d0720382a5e309dc90a39187b9.
+- Guard B10 over-block once (a regex in the command text); not retried. Used the documented workaround: the script moved into a scratchpad file.
+- ER-G3 (work-order-ER-G3-entity-resolution-engineer.md) dispatched: a 50-minute budget, the only editing agent, offline. It also marks the labeling protocol final in LABELING.md.
+- ER-G3 agent report: COMPLETE within scope. Editing ran 10:04–10:23 CST (about 19 of 50 minutes). Test run 1 failed test compile (an unused private member, removed); run 2 passed, ER 629 (620 + 9).
+  - `er-eval-compat-v3`: deterministic recompute through `ResolveRun.resolveClusters`; cluster-caused pairs reported as `cluster-rewritten`; differing stable IDs listed.
+  - MINOR-A: fake runs refused. MINOR-B: test on real formula IDs. The attempt journal is fsynced before each send, and the cap counts it. NIT-1 and NIT-3 done. LABELING.md final; ER.md §14.8 gate-record checklist.
+  - Open risks: the real-data harness was not re-run under v3; the `threatsToValidity` code text lacks A10/A11; the v3 recompute is untimed on HP5.
+- Path check: exactly the 10 reported files changed; no labels directory.
+- Orchestrator full check started: `caffeinate -i sbt -batch check`, logging to orch-er-g3-check.log.
+- Orchestrator check for ER-G3: exit 0, 605 s (16:24:44–16:34:49Z). core 384, tests 34, hadoop 257, ER 629, all 0 failed. markTestRun inputs-sha256=00ae299c7f1e18450eefea5574160cfc8abe8cb97929d353b780f29658953bfb over 395 files.
+- A "stalled" notice arrived for the ER-G3 agent after its hand-back. It is spurious: no module file is newer than the start of the check.
+- Review R-ER-G3 dispatched to code-reviewer (read-only).
+- R-ER-G3 returned **REQUEST-CHANGES**: 1 MAJOR, 3 MINOR. Nothing blocks the live run. Record: review-R-ER-G3.md.
+  - MAJOR-1: v3 does not verify that current code reproduces the base run, so drift or a hand edit could be credited as cluster-caused. Not waived.
+- ER-G4 (work-order-ER-G4-entity-resolution-engineer.md) dispatched: a 40-minute budget, the only editing agent, offline. It covers MAJOR-1, MINOR-1/2/3 and the real-data harness under v3 with timing.
+- ER-G4 agent report: BLOCKED-ON. Editing ran 10:45–10:58 CST (about 12.5 of 40 minutes).
+  - MAJOR-1 and MINOR-1/2/3 done; test run 1 passed, ER 633.
+  - Test run 2 had 1 failure, in the new item-6 test (a fixture `mc1:` ID that was not 64 hex). The fixture is fixed but unrun.
+  - Real-data MAJOR-1 reproduction (harness `--reproduce`): h1 REPRODUCED in 30.1 s and e2 REPRODUCED in 24.9 s (58,578 decisions, 2,105 researchers, 1,421 works, 6,178 authorships).
+  - The full harness (v3 pass and fake refusal on real data) was not run, because it needs the sealed queue and the work order forbade the private root. That conflict is the orchestrator's work-order error, not an agent fault.
+  - Disposition: the full v3 real-data check is deferred to the post-live EvaluateRun, which reads the sealed queue anyway. It is not needed before the live run.
+- Orchestrator full check started (path check included), logging to orch-er-g4-check.log.
+- Path check: exactly the 7 reported files changed; no labels directory.
+- Orchestrator check for ER-G4: exit 0, 629 s (16:58:48–17:09:17Z). core 384, tests 34, hadoop 257, ER 634 (includes the fixed item-6 test), all 0 failed. markTestRun inputs-sha256=4038870668f9a11c82c6f2f8aecbbb7d247feec767bc4c94b8800c6ae64e1a85 over 395 files.
+- A "stalled" notice for the ER-G4 agent after its hand-back is spurious.
+- Guard B3 over-block once (a grep pattern named the marker path); not retried as such. Used the documented workaround, a pattern without the path.
+- Focused re-review R-ER-G3-2 dispatched to code-reviewer (read-only).
+- R-ER-G3-2 returned **APPROVE**: MAJOR-1 and MINOR-1/2/3 fixed. MINOR-N1 (v2 path, both manifests hand-stripped) and MINOR-N2 (full harness not run on real data) are non-blocking. Record: review-R-ER-G3-2.md.
+- ER-G3 and ER-G4 are accepted at the AI level. MINOR-N1 is deferred; MINOR-N2 is covered by the post-live EvaluateRun.
+- **No agent is running.** The marker is current at 40388706…1a85. Waiting on the human: the separate live-run authorization (ER.md §14.8), and labeling.
+- **Human labeling complete** (reported by the human). The orchestrator verified the label file read-only; nothing was written.
+  - The file is at the human's Desktop working folder, `labels-t360.csv`, not the path the human named. sha256 d7e4161862a15b992f333cdd43868a45d3806b90f608b9168c90491f814317fa, 24,946 bytes.
+  - Format: UTF-8, no BOM, CRLF. The header equals the template exactly.
+  - Rows: 360 in template order, the same set as the queue, no duplicates.
+  - Content: 0 errors (labels, initials, dates, UNSURE notes); 1 initials value; all dated 2026-11-19. MATCH 158, NON_MATCH 177, UNSURE 25.
+  - Privacy heuristics on the 25 notes: 0 name-like, 0 ORCID-like, 0 URLs.
+  - The working-copy queue and template hashes equal the private originals.
+- Proposed next steps are awaiting human approval. Destination: modules/entity-resolution/src/test/resources/gold-set/labels/ (absent today, not gitignored).
+- The human copied the labels into modules/entity-resolution/src/test/resources/gold-set/labels/ and wrote labels-manifest.json.
+- Orchestrator verification, read-only: the copy is byte-identical to the Desktop original (cmp), sha256 d7e41618…17fa; the manifest lists exactly that file with that hash; the directory holds only the two files.
+- Orchestrator full check started (labels present), logging to orch-labels-check.log.
+- Work order ER-H1 written (the FULL evaluation of h1; writes nothing in the repository). It will be dispatched after the check.
+- Orchestrator check with labels present: exit 0, 654 s (00:07:12–00:18:06Z, 2026-11-20 UTC). core 384, tests 34, hadoop 257, ER 634, all 0 failed. markTestRun inputs-sha256=65184fb4644b655232c5ea70556a814b7d06a7b42b689ad9e8ebc3a556c91509 over 397 files (395 + the 2 label files).
+- ER-H1 dispatched to entity-resolution-engineer: a 30-minute budget; writes nothing in the repository.
+- ER-H1 agent report: EvaluateRun FULL, exit 0, 234 evaluated test rows (200 required). Labels hash unchanged. Status BLOCKED-ON only for a guard over-block on jq text (per-group intervals); a classifier denial of a pre-check on the sealed directory was not retried.
+- Orchestrator verification: evaluation.json sha256 a73330cd…45e2e. The pooled and per-group weighted figures, with Wilson intervals, were extracted read-only via a script file and match the agent's report. Record: ER-H1-report-and-verification.md.
+- No code changed, so no code review is needed. Next: the human's match-policy review of these figures.
+- **H25 recorded:** thresholds unchanged (match-policy review, part 1). The human preserved er-h1-eval in the private root.
+- Commit-attribution check (read-only): the last commits are authored and committed by the human. Four existing commits carry a `Co-Authored-By: Claude` trailer: 31c4961, 4d0db05, 31be258, 5cb5c5e. The branch shows main...origin/main with nothing ahead, so these appear to be already on the remote.
+- **H26 recorded:** no Claude attribution on future commits or PRs; the existing commits stay unchanged.
+  - Read-only checks: the user-level Claude Code settings hold only the theme. The repository-local Git identity (name "Nathan Tueres", local email) overrides a different global identity, and the effective email matches the last commit's author. There is no commit template, no trailer config, and no active git hook.
+  - The orchestrator could not write the user settings or its memory file (guard: write outside the repository); the human makes the settings edit.
+- **H27 recorded:** O8, O9 and O13–O22 confirmed; the match-policy review is closed. Option B: commit offline Phase 5 first; the live run follows.
+- ER-I1 (work-order-ER-I1-entity-resolution-engineer.md) dispatched: a 30-minute budget, the only editing agent. In parallel, the orchestrator redacts paths in docs/agent-runs/phase-05 only (not §8.1-relevant).
+- **Path redaction (H23)** applied by the orchestrator to docs/agent-runs/phase-05/*.md: 44 files, 58 replacements.
+  - Placeholders: `<scratchpad>`, `<session root>`, `<private queue root>`, `<home>`, `<user>`.
+  - The 2 remaining matches are pattern descriptions, not paths.
+  - The public Git identity (real name and GitHub handle) is kept; it is not the macOS username.
+  - The script lives in the session scratchpad (redact_paths.py) and is not committed.
+- ER-I1 agent report: COMPLETE. Editing took about 7 minutes; ER 635 (634 + 1) in one run.
+  - Threat text updated; MINOR-N1 closed (an undeclared cluster file forces the recompute); no private paths in the module.
+  - PROPOSED markers changed only where H21/H23/H24/H27 apply.
+  - Left PROPOSED: the estimator assumptions, the ER-G1 §14.8 rules and the ER-G2 HQ1–HQ3 run rules. The work order wrongly credited them to H24 (an orchestrator error); the agent correctly declined. They stay pending the live-run authorization.
+- Orchestrator full check started (labels file confirmed present and unchanged), logging to orch-er-i1-check.log.
+- Orchestrator check for ER-I1: exit 0, 598 s (01:23:04–01:33:02Z, 2026-11-20 UTC). core 384, tests 34, hadoop 257, ER 635, all 0 failed. markTestRun inputs-sha256=5841f0472fe02a1a0bb6e26f5771d864f7d855debc65ac2241dba09b9a4e6bfb over 397 files. The labels are unchanged (d7e41618…).
+- The "stalled" notice for the ER-I1 agent is spurious (it came after the hand-back).
+- Final review R-FINAL-05 dispatched to code-reviewer (read-only): label leakage (README gate) and Phase 5 acceptance readiness.
+- R-FINAL-05 returned **APPROVE**: no label leakage, no BLOCKER or MAJOR. Record: review-R-FINAL-05.md.
+  - MINOR-1 fixed by the orchestrator (ledger line 502 path redacted).
+  - NIT-1 (a public ORCID/OpenAlex ID in ER.md and 3 reports) is for the human to decide. NIT-2 and NIT-3 are deferred.
+- The gate record draft is filled with the final check and the review verdict. The offline Phase 5 work is complete at the AI level. No agent is running.
+- Markdown-only edits since the check (docs/agent-runs, not §8.1-relevant), so the marker 5841f047… stays current.

@@ -224,12 +224,13 @@ def commit_bytes(repo: Path, rel: str, data: bytes) -> Path:
 
 @contextlib.contextmanager
 def copied_datasets_tree():
-    """Copy manifest, scripts, schemas, samples and evidence to a temp dir for mutation tests."""
+    """Copy manifest, scripts, schemas, samples, evidence and evaluation sets to a temp dir for
+    mutation tests."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve() / "datasets"
         root.mkdir()
         shutil.copy2(DATASETS_DIR / "dataset-manifest.yaml", root / "dataset-manifest.yaml")
-        for d in ("scripts", "schemas", "samples", "evidence"):
+        for d in ("scripts", "schemas", "samples", "evidence", "eval"):
             shutil.copytree(DATASETS_DIR / d, root / d, ignore=shutil.ignore_patterns("__pycache__"))
         yield root
 

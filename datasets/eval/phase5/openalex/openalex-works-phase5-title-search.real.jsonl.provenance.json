@@ -1,0 +1,316 @@
+{
+  "access": "anonymous public API: no account, no API key, no mailto, generic User-Agent",
+  "evaluation_set": "phase5-eval",
+  "kind": "real",
+  "license": {
+    "checked_on": "2026-11-05",
+    "evidence": [
+      "evidence/openalex/license-cc0.json"
+    ],
+    "evidence_url": "https://openalex.s3.amazonaws.com/LICENSE.txt",
+    "name": "CC0 1.0 Universal",
+    "status": "verified"
+  },
+  "parameters": {
+    "keys": [
+      "reference/se/LiMW10",
+      "reference/crc/Liotta13",
+      "reference/crc/AudzevichMRSTCAHWWPWDEE12",
+      "reference/crc/GiacomoDL13",
+      "reference/knowledge/CroasdellW11",
+      "reference/knowledge/MartinsonsD11",
+      "reference/ethics/Chen07",
+      "reference/dataware/ZhangOOO09",
+      "reference/dataware/Wang09",
+      "reference/dataware/WangW09",
+      "reference/dataware/Chen09",
+      "series/faia/LiZL06",
+      "series/gidiss/Wang20",
+      "series/gidiss/Behnke19",
+      "conf/sutc/ChouCL06",
+      "conf/mspe/KuhnW06",
+      "conf/cita/WangD03",
+      "conf/cita/LimL03",
+      "conf/dexaw/Lee95",
+      "conf/mmm/KimPJJKL93"
+    ],
+    "retrieval_date": "2026-11-16",
+    "stage": "openalex-title-search"
+  },
+  "query": "for the first 20 records of dblp/dblp-phase5-eval.real.xml (dump order) without a DOI ee: filter title.search:<title, punctuation removed>,publication_year:<year>, per_page=1",
+  "record_count": 12,
+  "record_ids": [
+    "https://openalex.org/W110067427",
+    "https://openalex.org/W191726723",
+    "https://openalex.org/W2054521721",
+    "https://openalex.org/W2073598804",
+    "https://openalex.org/W2406931340",
+    "https://openalex.org/W2810673341",
+    "https://openalex.org/W41861516",
+    "https://openalex.org/W4241930039",
+    "https://openalex.org/W4243489125",
+    "https://openalex.org/W4253609251",
+    "https://openalex.org/W83424276",
+    "https://openalex.org/W89623229"
+  ],
+  "records": [
+    {
+      "doi": null,
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "conf/cita/WangD03",
+      "record_id": "https://openalex.org/W110067427",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": null,
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "conf/dexaw/Lee95",
+      "record_id": "https://openalex.org/W191726723",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1007/s10115-009-0245-8",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "reference/dataware/WangW09",
+      "record_id": "https://openalex.org/W2054521721",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1109/icdm.2009.147",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "reference/dataware/Chen09",
+      "record_id": "https://openalex.org/W2073598804",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1201/b15385-11",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "reference/crc/GiacomoDL13",
+      "record_id": "https://openalex.org/W2406931340",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": null,
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "conf/mmm/KimPJJKL93",
+      "record_id": "https://openalex.org/W2810673341",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1081/e-ese-120044305",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "reference/se/LiMW10",
+      "record_id": "https://openalex.org/W41861516",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1201/b15385-7",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "reference/crc/Liotta13",
+      "record_id": "https://openalex.org/W4241930039",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1201/b11643-19",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "reference/crc/AudzevichMRSTCAHWWPWDEE12",
+      "record_id": "https://openalex.org/W4243489125",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "https://doi.org/10.1109/sutc.2006.1636225",
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "conf/sutc/ChouCL06",
+      "record_id": "https://openalex.org/W4253609251",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": null,
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "series/faia/LiZL06",
+      "record_id": "https://openalex.org/W83424276",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": null,
+      "email_redactions": [],
+      "match_status": "unverified: first hit of a title search, not asserted to be the same work",
+      "query_dblp_key": "conf/cita/LimL03",
+      "record_id": "https://openalex.org/W89623229",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "bytes_received": 8331,
+      "dblp_key": "reference/se/LiMW10",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Software+Testing+Tools,publication_year:2010&per_page=1"
+    },
+    {
+      "bytes_received": 7732,
+      "dblp_key": "reference/crc/Liotta13",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Proximity+Drawings,publication_year:2013&per_page=1"
+    },
+    {
+      "bytes_received": 17806,
+      "dblp_key": "reference/crc/AudzevichMRSTCAHWWPWDEE12",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Intelligent+Energy-Aware+Networks,publication_year:2012&per_page=1"
+    },
+    {
+      "bytes_received": 13815,
+      "dblp_key": "reference/crc/GiacomoDL13",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Spine+and+Radial+Drawings,publication_year:2013&per_page=1"
+    },
+    {
+      "bytes_received": 1087,
+      "dblp_key": "reference/knowledge/CroasdellW11",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Virtue-Nets,publication_year:2011&per_page=1"
+    },
+    {
+      "bytes_received": 1256,
+      "dblp_key": "reference/knowledge/MartinsonsD11",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Knowledge+Management+in+the+Chinese+Business+Context,publication_year:2011&per_page=1"
+    },
+    {
+      "bytes_received": 1248,
+      "dblp_key": "reference/ethics/Chen07",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Content+Filtering+Methods+for+Internet+Pornography,publication_year:2007&per_page=1"
+    },
+    {
+      "bytes_received": 1219,
+      "dblp_key": "reference/dataware/ZhangOOO09",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Mass+Informatics+in+Differential+Proteomics,publication_year:2009&per_page=1"
+    },
+    {
+      "bytes_received": 1308,
+      "dblp_key": "reference/dataware/Wang09",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Data+Mining+in+Protein+Identification+by+Tandem+Mass+Spectrometry,publication_year:2009&per_page=1"
+    },
+    {
+      "bytes_received": 14010,
+      "dblp_key": "reference/dataware/WangW09",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Data+Mining+with+Incomplete+Data,publication_year:2009&per_page=1"
+    },
+    {
+      "bytes_received": 16342,
+      "dblp_key": "reference/dataware/Chen09",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Subsequence+Time+Series+Clustering,publication_year:2009&per_page=1"
+    },
+    {
+      "bytes_received": 15157,
+      "dblp_key": "series/faia/LiZL06",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Quantification+of+Customer+Multi-Preference+and+Motivation+through+Data+and+Text+Mining+in+New+Product+Design,publication_year:2006&per_page=1"
+    },
+    {
+      "bytes_received": 1236,
+      "dblp_key": "series/gidiss/Wang20",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Die+Erforschung+der+Wahrnehmung+durch+die+Augen,publication_year:2020&per_page=1"
+    },
+    {
+      "bytes_received": 1239,
+      "dblp_key": "series/gidiss/Behnke19",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Hierarchisches+Planen+durch+Propositionale+Logik,publication_year:2019&per_page=1"
+    },
+    {
+      "bytes_received": 15315,
+      "dblp_key": "conf/sutc/ChouCL06",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:An+improvement+of+an+efficient+user+identification+scheme+based+on+ID-based+cryptosystem,publication_year:2006&per_page=1"
+    },
+    {
+      "bytes_received": 1180,
+      "dblp_key": "conf/mspe/KuhnW06",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Community-Aware+Mobile+Networking,publication_year:2006&per_page=1"
+    },
+    {
+      "bytes_received": 8301,
+      "dblp_key": "conf/cita/WangD03",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:MAS-based+Knowledge+Management+Framework+for+Home,publication_year:2003&per_page=1"
+    },
+    {
+      "bytes_received": 9099,
+      "dblp_key": "conf/cita/LimL03",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Object-relational+Mapping+Service+Architecture,publication_year:2003&per_page=1"
+    },
+    {
+      "bytes_received": 8891,
+      "dblp_key": "conf/dexaw/Lee95",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:A+Control+Architecture+for+Implementing+On-Target+Expertise+Database+of+Real-Time+Switching+System,publication_year:1995&per_page=1"
+    },
+    {
+      "bytes_received": 10563,
+      "dblp_key": "conf/mmm/KimPJJKL93",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=title.search:Service+Primitives+for+Multimedia+Transfer+Protocol+for+Multimedia+Applications,publication_year:1993&per_page=1"
+    }
+  ],
+  "retrieval_date": "2026-11-16",
+  "sample_bytes": 111921,
+  "sample_file": "openalex-works-phase5-title-search.real.jsonl",
+  "sample_sha256": "907163c7b0309388f0da440ecea3795015863cae89b282c813eeca3f4d9af2fd",
+  "snapshot": {
+    "label": "api-2026-11-16",
+    "label_kind": "api",
+    "note": "shared contract S3a: live API list queries, which name no release",
+    "publisher_release": null
+  },
+  "source_key": "openalex",
+  "transformations": [
+    "first hit re-serialised as canonical JSON (sorted keys) on one line; lines sorted by OpenAlex id; duplicates dropped",
+    "fields removed when present: abstract_inverted_index",
+    "e-mail-like substrings replaced by '[e-mail removed]' (listed per record)"
+  ]
+}

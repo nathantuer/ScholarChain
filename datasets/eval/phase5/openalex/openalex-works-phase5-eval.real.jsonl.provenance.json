@@ -1,0 +1,4010 @@
+{
+  "access": "anonymous public API: no account, no API key, no mailto/polite-pool parameter, generic User-Agent",
+  "dois_not_returned": [
+    "10.1002/9780470050118.ecse048",
+    "10.1002/9780470050118.ecse094",
+    "10.1002/9780470050118.ecse438",
+    "10.1002/9780470050118.ecse561",
+    "10.1007/0-387-30038-4_243",
+    "10.1007/978-0-387-09766-4_187",
+    "10.1007/978-0-387-09766-4_278",
+    "10.1007/978-0-387-30440-3_132",
+    "10.1007/978-0-387-35973-1_1161",
+    "10.1007/978-0-387-35973-1_1296",
+    "10.1007/978-0-387-35973-1_1351",
+    "10.1007/978-1-4614-8265-9_62",
+    "10.1007/978-1-4939-2864-4_689",
+    "10.1007/978-3-030-00256-5_3",
+    "10.1007/978-3-319-17885-1_1022",
+    "10.1007/978-3-319-17885-1_1161",
+    "10.1007/978-3-319-17885-1_1296",
+    "10.1007/978-3-319-17885-1_1351",
+    "10.1007/978-3-319-17885-1_1629",
+    "10.1016/b978-0-12-809633-8.20328-2",
+    "10.1109/.2001.980334",
+    "10.1109/.2001.980818",
+    "10.1145/1065579.1065628",
+    "10.1145/1146909.1146990",
+    "10.1145/1146909.1147012",
+    "10.1145/1146909.1147102",
+    "10.1201/9781420013481.ch25",
+    "10.1201/9781420013481.ch28",
+    "10.2312/egs.20231009",
+    "10.2312/egt.20001033",
+    "10.2312/egt.20171032"
+  ],
+  "dois_requested": 458,
+  "dois_skipped_unsafe_in_filter": [],
+  "evaluation_set": "phase5-eval",
+  "kind": "real",
+  "license": {
+    "checked_on": "2026-11-05",
+    "evidence": [
+      "evidence/openalex/license-cc0.json"
+    ],
+    "evidence_url": "https://openalex.s3.amazonaws.com/LICENSE.txt",
+    "name": "CC0 1.0 Universal",
+    "status": "verified"
+  },
+  "parameters": {
+    "batch": 40,
+    "doi_count": 458,
+    "dois_sha256": "feb64a9b5e0d185c21df149b0007df23caef8facc0cee4718573fa6cee4e1a22",
+    "retrieval_date": "2026-11-16",
+    "stage": "openalex"
+  },
+  "query": "DOIs (first DOI ee of each record) of dblp/dblp-phase5-eval.real.xml, 40 per request",
+  "record_count": 427,
+  "record_ids": [
+    "https://openalex.org/W2400921732",
+    "https://openalex.org/W1926798936",
+    "https://openalex.org/W1591287284",
+    "https://openalex.org/W1527553305",
+    "https://openalex.org/W1523156461",
+    "https://openalex.org/W1587154142",
+    "https://openalex.org/W1586769788",
+    "https://openalex.org/W1537904533",
+    "https://openalex.org/W1489236501",
+    "https://openalex.org/W1517607196",
+    "https://openalex.org/W1581604037",
+    "https://openalex.org/W1770696880",
+    "https://openalex.org/W2064839892",
+    "https://openalex.org/W1519534701",
+    "https://openalex.org/W1575463611",
+    "https://openalex.org/W1552325196",
+    "https://openalex.org/W2159670762",
+    "https://openalex.org/W1503908692",
+    "https://openalex.org/W1989214692",
+    "https://openalex.org/W35935764",
+    "https://openalex.org/W1562229902",
+    "https://openalex.org/W200631787",
+    "https://openalex.org/W59807757",
+    "https://openalex.org/W4251303777",
+    "https://openalex.org/W2495735743",
+    "https://openalex.org/W159974831",
+    "https://openalex.org/W1554752165",
+    "https://openalex.org/W2403320017",
+    "https://openalex.org/W657497574",
+    "https://openalex.org/W2163622527",
+    "https://openalex.org/W1811609020",
+    "https://openalex.org/W1525325563",
+    "https://openalex.org/W2890103577",
+    "https://openalex.org/W2904075311",
+    "https://openalex.org/W2965072665",
+    "https://openalex.org/W2916449298",
+    "https://openalex.org/W2943940575",
+    "https://openalex.org/W2951527456",
+    "https://openalex.org/W2964836678",
+    "https://openalex.org/W2966501858",
+    "https://openalex.org/W2974166895",
+    "https://openalex.org/W2997614996",
+    "https://openalex.org/W2998669675",
+    "https://openalex.org/W2998022783",
+    "https://openalex.org/W3121400930",
+    "https://openalex.org/W3123694608",
+    "https://openalex.org/W3133537680",
+    "https://openalex.org/W3204883475",
+    "https://openalex.org/W4225773420",
+    "https://openalex.org/W4312417564",
+    "https://openalex.org/W4385355646",
+    "https://openalex.org/W3190667021",
+    "https://openalex.org/W4361854568",
+    "https://openalex.org/W4386974107",
+    "https://openalex.org/W4391251869",
+    "https://openalex.org/W4390747303",
+    "https://openalex.org/W4391274674",
+    "https://openalex.org/W4391274467",
+    "https://openalex.org/W4402450692",
+    "https://openalex.org/W4409112486",
+    "https://openalex.org/W4411507048",
+    "https://openalex.org/W7150168241",
+    "https://openalex.org/W4415189252",
+    "https://openalex.org/W7167593367",
+    "https://openalex.org/W7204476687",
+    "https://openalex.org/W7204480200",
+    "https://openalex.org/W7204476905",
+    "https://openalex.org/W7204456807",
+    "https://openalex.org/W7204451445",
+    "https://openalex.org/W7214454151",
+    "https://openalex.org/W2501713361",
+    "https://openalex.org/W1026966675",
+    "https://openalex.org/W2125069987",
+    "https://openalex.org/W1808296972",
+    "https://openalex.org/W207879698",
+    "https://openalex.org/W4299547722",
+    "https://openalex.org/W2403280842",
+    "https://openalex.org/W145224306",
+    "https://openalex.org/W186841353",
+    "https://openalex.org/W15779796",
+    "https://openalex.org/W398115157",
+    "https://openalex.org/W2151460988",
+    "https://openalex.org/W584359966",
+    "https://openalex.org/W1148545202",
+    "https://openalex.org/W1155405410",
+    "https://openalex.org/W2345149452",
+    "https://openalex.org/W1959176866",
+    "https://openalex.org/W815852833",
+    "https://openalex.org/W2218174945",
+    "https://openalex.org/W1843843203",
+    "https://openalex.org/W2190730839",
+    "https://openalex.org/W2296349740",
+    "https://openalex.org/W2467050828",
+    "https://openalex.org/W2471316106",
+    "https://openalex.org/W2433437745",
+    "https://openalex.org/W2473055702",
+    "https://openalex.org/W2471276488",
+    "https://openalex.org/W2462769997",
+    "https://openalex.org/W2466840440",
+    "https://openalex.org/W2471877100",
+    "https://openalex.org/W2462584863",
+    "https://openalex.org/W2772232040",
+    "https://openalex.org/W2773695316",
+    "https://openalex.org/W2772205355",
+    "https://openalex.org/W2542307253",
+    "https://openalex.org/W2588810728",
+    "https://openalex.org/W2616337954",
+    "https://openalex.org/W2770585182",
+    "https://openalex.org/W2592788043",
+    "https://openalex.org/W2767869512",
+    "https://openalex.org/W2806358497",
+    "https://openalex.org/W2979054132",
+    "https://openalex.org/W2805365348",
+    "https://openalex.org/W2240175899",
+    "https://openalex.org/W2157508621",
+    "https://openalex.org/W1498049356",
+    "https://openalex.org/W1506785539",
+    "https://openalex.org/W1848220826",
+    "https://openalex.org/W1761223567",
+    "https://openalex.org/W1495885219",
+    "https://openalex.org/W1591487369",
+    "https://openalex.org/W1687050178",
+    "https://openalex.org/W1567761131",
+    "https://openalex.org/W2097537444",
+    "https://openalex.org/W1601952019",
+    "https://openalex.org/W1537826567",
+    "https://openalex.org/W1580495490",
+    "https://openalex.org/W1523229004",
+    "https://openalex.org/W1529946372",
+    "https://openalex.org/W1548523074",
+    "https://openalex.org/W1587195097",
+    "https://openalex.org/W4233165551",
+    "https://openalex.org/W2145640896",
+    "https://openalex.org/W1827866540",
+    "https://openalex.org/W1485681046",
+    "https://openalex.org/W1504613582",
+    "https://openalex.org/W1524350573",
+    "https://openalex.org/W1587715560",
+    "https://openalex.org/W1605039841",
+    "https://openalex.org/W4296449149",
+    "https://openalex.org/W1480205731",
+    "https://openalex.org/W1486335947",
+    "https://openalex.org/W1448172222",
+    "https://openalex.org/W188114849",
+    "https://openalex.org/W1525449720",
+    "https://openalex.org/W1571189041",
+    "https://openalex.org/W1517260290",
+    "https://openalex.org/W1554292664",
+    "https://openalex.org/W2113069567",
+    "https://openalex.org/W1481705458",
+    "https://openalex.org/W1490666121",
+    "https://openalex.org/W2139860604",
+    "https://openalex.org/W1495134838",
+    "https://openalex.org/W1604588251",
+    "https://openalex.org/W2121138253",
+    "https://openalex.org/W1494512684",
+    "https://openalex.org/W2116084496",
+    "https://openalex.org/W104890203",
+    "https://openalex.org/W2160816593",
+    "https://openalex.org/W1578340400",
+    "https://openalex.org/W1521978842",
+    "https://openalex.org/W2477547908",
+    "https://openalex.org/W2282132673",
+    "https://openalex.org/W193123473",
+    "https://openalex.org/W3445038",
+    "https://openalex.org/W128216765",
+    "https://openalex.org/W54602586",
+    "https://openalex.org/W117329953",
+    "https://openalex.org/W71751999",
+    "https://openalex.org/W16888541",
+    "https://openalex.org/W2112877971",
+    "https://openalex.org/W188952929",
+    "https://openalex.org/W81265497",
+    "https://openalex.org/W159032697",
+    "https://openalex.org/W175551839",
+    "https://openalex.org/W24749746",
+    "https://openalex.org/W2394918764",
+    "https://openalex.org/W58939658",
+    "https://openalex.org/W2401368781",
+    "https://openalex.org/W115342371",
+    "https://openalex.org/W2182241056",
+    "https://openalex.org/W178971623",
+    "https://openalex.org/W2103373748",
+    "https://openalex.org/W2217547390",
+    "https://openalex.org/W18873129",
+    "https://openalex.org/W50437035",
+    "https://openalex.org/W2484872721",
+    "https://openalex.org/W963663150",
+    "https://openalex.org/W2116161556",
+    "https://openalex.org/W2524560845",
+    "https://openalex.org/W1549562450",
+    "https://openalex.org/W1597705134",
+    "https://openalex.org/W45091099",
+    "https://openalex.org/W1509992751",
+    "https://openalex.org/W2788349290",
+    "https://openalex.org/W2904969108",
+    "https://openalex.org/W2992143548",
+    "https://openalex.org/W4252843981",
+    "https://openalex.org/W4205222672",
+    "https://openalex.org/W3107968918",
+    "https://openalex.org/W7128422518",
+    "https://openalex.org/W4405989428",
+    "https://openalex.org/W4405838789",
+    "https://openalex.org/W4407254215",
+    "https://openalex.org/W4376486036",
+    "https://openalex.org/W4376485980",
+    "https://openalex.org/W4388454474",
+    "https://openalex.org/W4390580312",
+    "https://openalex.org/W1803107477",
+    "https://openalex.org/W1524098273",
+    "https://openalex.org/W3139394106",
+    "https://openalex.org/W4401811875",
+    "https://openalex.org/W2038614106",
+    "https://openalex.org/W2095375074",
+    "https://openalex.org/W2066289559",
+    "https://openalex.org/W2050086048",
+    "https://openalex.org/W2081877233",
+    "https://openalex.org/W2068135620",
+    "https://openalex.org/W2060444532",
+    "https://openalex.org/W2150510489",
+    "https://openalex.org/W1984370755",
+    "https://openalex.org/W2038089057",
+    "https://openalex.org/W2138151602",
+    "https://openalex.org/W2097303307",
+    "https://openalex.org/W2133171792",
+    "https://openalex.org/W2295917400",
+    "https://openalex.org/W2108519617",
+    "https://openalex.org/W2025329190",
+    "https://openalex.org/W2039696740",
+    "https://openalex.org/W2166550386",
+    "https://openalex.org/W2066600828",
+    "https://openalex.org/W2162343230",
+    "https://openalex.org/W2142928983",
+    "https://openalex.org/W2119074598",
+    "https://openalex.org/W2152239165",
+    "https://openalex.org/W2020234097",
+    "https://openalex.org/W2155424164",
+    "https://openalex.org/W2134607257",
+    "https://openalex.org/W2293114121",
+    "https://openalex.org/W2011285051",
+    "https://openalex.org/W1966699657",
+    "https://openalex.org/W2007333924",
+    "https://openalex.org/W2024558115",
+    "https://openalex.org/W2034568127",
+    "https://openalex.org/W2022096838",
+    "https://openalex.org/W2053296692",
+    "https://openalex.org/W2095356079",
+    "https://openalex.org/W2037253353",
+    "https://openalex.org/W1975094341",
+    "https://openalex.org/W2157541699",
+    "https://openalex.org/W1999116995",
+    "https://openalex.org/W1978226299",
+    "https://openalex.org/W2156257723",
+    "https://openalex.org/W2144988408",
+    "https://openalex.org/W1971848880",
+    "https://openalex.org/W2097990568",
+    "https://openalex.org/W2012700015",
+    "https://openalex.org/W2013213086",
+    "https://openalex.org/W1985282266",
+    "https://openalex.org/W2020380328",
+    "https://openalex.org/W2017562311",
+    "https://openalex.org/W2105400363",
+    "https://openalex.org/W1999923062",
+    "https://openalex.org/W1996419749",
+    "https://openalex.org/W2066359147",
+    "https://openalex.org/W1989374541",
+    "https://openalex.org/W2042998937",
+    "https://openalex.org/W1977145270",
+    "https://openalex.org/W2074346254",
+    "https://openalex.org/W2024891381",
+    "https://openalex.org/W2047326825",
+    "https://openalex.org/W2093676633",
+    "https://openalex.org/W2017534219",
+    "https://openalex.org/W2395206555",
+    "https://openalex.org/W2406444183",
+    "https://openalex.org/W2397666238",
+    "https://openalex.org/W2586224398",
+    "https://openalex.org/W2625793927",
+    "https://openalex.org/W2626265663",
+    "https://openalex.org/W2741115544",
+    "https://openalex.org/W2741542521",
+    "https://openalex.org/W2772185703",
+    "https://openalex.org/W2776360073",
+    "https://openalex.org/W4251903759",
+    "https://openalex.org/W2806157035",
+    "https://openalex.org/W2798354744",
+    "https://openalex.org/W2799140726",
+    "https://openalex.org/W2821242355",
+    "https://openalex.org/W2891003468",
+    "https://openalex.org/W2892142500",
+    "https://openalex.org/W2892039402",
+    "https://openalex.org/W2935818459",
+    "https://openalex.org/W2945445229",
+    "https://openalex.org/W2946747688",
+    "https://openalex.org/W2946543926",
+    "https://openalex.org/W2945514487",
+    "https://openalex.org/W2953867581",
+    "https://openalex.org/W2947936100",
+    "https://openalex.org/W2978578609",
+    "https://openalex.org/W2029506076",
+    "https://openalex.org/W2138986335",
+    "https://openalex.org/W3031288551",
+    "https://openalex.org/W3045200674",
+    "https://openalex.org/W3034364571",
+    "https://openalex.org/W3178827611",
+    "https://openalex.org/W3155314443",
+    "https://openalex.org/W3157004043",
+    "https://openalex.org/W3177561612",
+    "https://openalex.org/W3214095927",
+    "https://openalex.org/W3178005070",
+    "https://openalex.org/W3175118881",
+    "https://openalex.org/W4226395152",
+    "https://openalex.org/W4284712760",
+    "https://openalex.org/W4284689794",
+    "https://openalex.org/W4224950663",
+    "https://openalex.org/W3215589195",
+    "https://openalex.org/W3216558745",
+    "https://openalex.org/W4293023476",
+    "https://openalex.org/W4293023542",
+    "https://openalex.org/W4293024022",
+    "https://openalex.org/W4293025163",
+    "https://openalex.org/W4293024097",
+    "https://openalex.org/W4206494176",
+    "https://openalex.org/W4205767988",
+    "https://openalex.org/W4384652088",
+    "https://openalex.org/W4384887346",
+    "https://openalex.org/W4384775326",
+    "https://openalex.org/W4384642686",
+    "https://openalex.org/W4384652602",
+    "https://openalex.org/W4381327185",
+    "https://openalex.org/W4380926844",
+    "https://openalex.org/W4387451176",
+    "https://openalex.org/W4389780797",
+    "https://openalex.org/W4389780836",
+    "https://openalex.org/W4392445462",
+    "https://openalex.org/W4392445505",
+    "https://openalex.org/W4400524564",
+    "https://openalex.org/W4400525788",
+    "https://openalex.org/W4389966390",
+    "https://openalex.org/W4391467246",
+    "https://openalex.org/W4392086595",
+    "https://openalex.org/W4392086753",
+    "https://openalex.org/W4392088339",
+    "https://openalex.org/W4392079427",
+    "https://openalex.org/W4392079991",
+    "https://openalex.org/W4392079879",
+    "https://openalex.org/W4392081021",
+    "https://openalex.org/W4404133626",
+    "https://openalex.org/W4404133843",
+    "https://openalex.org/W4404133955",
+    "https://openalex.org/W4404132954",
+    "https://openalex.org/W4399282404",
+    "https://openalex.org/W4399282381",
+    "https://openalex.org/W4400067445",
+    "https://openalex.org/W4401887840",
+    "https://openalex.org/W4407755780",
+    "https://openalex.org/W4411464968",
+    "https://openalex.org/W4414760685",
+    "https://openalex.org/W4412377957",
+    "https://openalex.org/W4412377794",
+    "https://openalex.org/W4412376888",
+    "https://openalex.org/W4412394832",
+    "https://openalex.org/W4412394909",
+    "https://openalex.org/W4410812580",
+    "https://openalex.org/W4410812621",
+    "https://openalex.org/W4410813014",
+    "https://openalex.org/W7162755163",
+    "https://openalex.org/W4413820670",
+    "https://openalex.org/W4413820695",
+    "https://openalex.org/W7223240645",
+    "https://openalex.org/W7223227107",
+    "https://openalex.org/W7225416217",
+    "https://openalex.org/W7131906544",
+    "https://openalex.org/W7223205320",
+    "https://openalex.org/W7223254327",
+    "https://openalex.org/W7225401068",
+    "https://openalex.org/W7225433939",
+    "https://openalex.org/W7155409693",
+    "https://openalex.org/W7223245879",
+    "https://openalex.org/W7225387664",
+    "https://openalex.org/W7225377769",
+    "https://openalex.org/W4416932207",
+    "https://openalex.org/W7223224123",
+    "https://openalex.org/W7223221464",
+    "https://openalex.org/W2123184444",
+    "https://openalex.org/W2145742521",
+    "https://openalex.org/W1978921131",
+    "https://openalex.org/W7155611491",
+    "https://openalex.org/W7155643101",
+    "https://openalex.org/W7167033808",
+    "https://openalex.org/W7168358928",
+    "https://openalex.org/W7167887476",
+    "https://openalex.org/W4417118004",
+    "https://openalex.org/W7168426648",
+    "https://openalex.org/W7167900665",
+    "https://openalex.org/W7168409857",
+    "https://openalex.org/W7167930966",
+    "https://openalex.org/W4415090280",
+    "https://openalex.org/W7159797564",
+    "https://openalex.org/W7163040342",
+    "https://openalex.org/W2003715248",
+    "https://openalex.org/W2009776988",
+    "https://openalex.org/W1964104258",
+    "https://openalex.org/W2137033696",
+    "https://openalex.org/W4238290790",
+    "https://openalex.org/W4205441674",
+    "https://openalex.org/W2978866803",
+    "https://openalex.org/W2973170623",
+    "https://openalex.org/W3207468188",
+    "https://openalex.org/W4385572239",
+    "https://openalex.org/W4385571794",
+    "https://openalex.org/W4385571576",
+    "https://openalex.org/W4412889252",
+    "https://openalex.org/W4412889235",
+    "https://openalex.org/W2511970762",
+    "https://openalex.org/W2760800362",
+    "https://openalex.org/W997208376",
+    "https://openalex.org/W2121172278",
+    "https://openalex.org/W3037095092",
+    "https://openalex.org/W3037855741",
+    "https://openalex.org/W2406959623",
+    "https://openalex.org/W7161816429",
+    "https://openalex.org/W2251848625",
+    "https://openalex.org/W2250887565",
+    "https://openalex.org/W2544476732",
+    "https://openalex.org/W2968439243",
+    "https://openalex.org/W4285613594"
+  ],
+  "records": [
+    {
+      "doi": "10.1007/11011620_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2400921732",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11518655_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1926798936",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11536444_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1591287284",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11551492_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1527553305",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11573937_27",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1523156461",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11750734_14",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1587154142",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11788713_122",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1586769788",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11823940_12",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1537904533",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11823940_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1489236501",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/11823940_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1517607196",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-36379-3_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1581604037",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-40064-8_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1770696880",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-55121-2_25",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2064839892",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-56402-0_30",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1519534701",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-57899-4_46",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1575463611",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-58429-3_41",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1552325196",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-59071-4_38",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2159670762",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-60618-1_90",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1503908692",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/3-540-62559-3_15",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1989214692",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-0-387-46276-9_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W35935764",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-0-387-85820-3_22",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1562229902",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-0-85729-859-1_27",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W200631787",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4419-0140-8_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W59807757",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4419-0263-4_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4251303777",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4614-8618-3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2495735743",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4615-1467-1_7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W159974831",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4615-1641-5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1554752165",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4899-7637-6_23",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2403320017",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-4939-2092-1_30",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W657497574",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-84882-299-3_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2163622527",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-84882-299-3_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1811609020",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-1-84882-765-3_14",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1525325563",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-00305-0_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2890103577",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-05710-7_52",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2904075311",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-12334-5_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2965072665",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-13472-3_11",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2916449298",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-19810-7_23",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2943940575",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-21952-9_21",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2951527456",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-31500-9_12",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2964836678",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-31500-9_20",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2966501858",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-31500-9_25",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2974166895",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-34356-9_35",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2997614996",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-37731-1_22",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2998669675",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-37734-2_28",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2998022783",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-67832-6_57",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3121400930",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-67832-6_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3123694608",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-71590-8_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3133537680",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-88418-5_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3204883475",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-030-98358-1_47",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4225773420",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-15914-5_28",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4312417564",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-25263-1_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4385355646",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-25734-6_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3190667021",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-27818-1_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4361854568",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-43380-1_7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4386974107",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-50758-8_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4391251869",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-51479-1_19",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4390747303",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-53305-1_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4391274674",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-53311-2_32",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4391274467",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-57345-3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4402450692",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-82349-7_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4409112486",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-031-95841-0_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4411507048",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-06264-2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7150168241",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-11835-6_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4415189252",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-30813-9_32",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7167593367",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-36547-7_14",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7204476687",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-36547-7_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7204480200",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-36547-7_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7204476905",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-36547-7_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7204456807",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-36547-7_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7204451445",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-032-38695-3_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7214454151",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-00563-8_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2501713361",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-03017-3_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1026966675",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-04114-8_38",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2125069987",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-04117-9_20",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1808296972",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-04166-7_10",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W207879698",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-05290-8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4299547722",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-05642-5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2403280842",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-07518-1_20",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W145224306",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-07941-7_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W186841353",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-07941-7_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W15779796",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-07941-7_31",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W398115157",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-11212-1_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2151460988",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-14442-9_58",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W584359966",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-19321-2_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1148545202",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-19419-6_23",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1155405410",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-19419-6_24",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2345149452",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-19419-6_38",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1959176866",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-19683-1_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W815852833",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-19947-4_7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2218174945",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-22416-9_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1843843203",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-24177-7_28",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2190730839",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-24753-3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2296349740",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_25",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2467050828",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_35",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2471316106",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_39",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2433437745",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_41",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2473055702",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_43",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2471276488",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_44",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2462769997",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_45",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2466840440",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-33625-1_46",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2471877100",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-39324-7_21",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2462584863",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-43665-4_24",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2772232040",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-43665-4_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2773695316",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-43665-4_7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2772205355",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-44881-7_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2542307253",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-52277-7_19",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2588810728",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-59111-7_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2616337954",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-68520-5_10",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2770585182",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-68705-6_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2592788043",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-70863-8_12",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2767869512",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-90403-0_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2806358497",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-91908-9_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2979054132",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-319-92459-5_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2805365348",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-24624-4_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2240175899",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-24624-4_23",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2157508621",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-24669-5_90",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1498049356",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-30199-8_16",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1506785539",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-30200-1_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1848220826",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-30200-1_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1761223567",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-30220-9_25",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1495885219",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-30559-0_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1591487369",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-39890-5_10",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1687050178",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-39890-5_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1567761131",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-68127-4_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2097537444",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-69423-6_35",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1601952019",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-69423-6_51",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1537826567",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-70658-8_14",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1580495490",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-70658-8_16",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1523229004",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-70934-3_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1529946372",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-71549-8_26",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1548523074",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-73723-0_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1587195097",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-73723-0_7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4233165551",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-73723-0_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2145640896",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-73922-7_22",
+      "email_redactions": [
+        "$.locations[3].id"
+      ],
+      "record_id": "https://openalex.org/W1827866540",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-74972-1_22",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1485681046",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-75384-1_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1504613582",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-75767-2_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1524350573",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-78293-3_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1587715560",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-78488-3_32",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1605039841",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-85644-3_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4296449149",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-87656-4_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1480205731",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-88313-5_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1486335947",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-88833-8_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1448172222",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-89968-6_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W188114849",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-540-92238-4_26",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1525449720",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-01203-7_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1571189041",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-02193-0_11",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1517260290",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-03246-2_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1554292664",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-03644-6_29",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2113069567",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-04117-4_21",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1481705458",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-04117-4_37",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1490666121",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-04227-0_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2139860604",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-04444-1_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1495134838",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-10690-3_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1604588251",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-11301-7_59",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2121138253",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-13769-3_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1494512684",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-14977-1_9",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2116084496",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-16750-8_5",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W104890203",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-17832-0_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2160816593",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-17832-0_29",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1578340400",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-17910-5_12",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1521978842",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-17916-7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2477547908",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-18387-4_34",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2282132673",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-18387-4_35",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W193123473",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-18387-4_47",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3445038",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-19551-8_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W128216765",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-20533-0_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W54602586",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-21222-2_16",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W117329953",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-22359-4_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W71751999",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-22359-4_16",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W16888541",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-22371-6_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2112877971",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-29694-9_14",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W188952929",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-30659-4_2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W81265497",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-30732-4_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W159032697",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-30732-4_23",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W175551839",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-33926-4_19",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W24749746",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-33938-7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2394918764",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-34611-8_12",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W58939658",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-35485-4_14",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2401368781",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-35725-1_47",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W115342371",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-35728-2_15",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2182241056",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-35728-2_23",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W178971623",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-36252-1_70",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2103373748",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-39829-2_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2217547390",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-45043-3_19",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W18873129",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-642-45293-2_10",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W50437035",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-662-46981-1_54",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2484872721",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-662-53174-7_18",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W963663150",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-662-53174-7_6",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2116161556",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-662-53536-3_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2524560845",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-7091-6586-7_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1549562450",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-3-7091-6867-7_1",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1597705134",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-94-015-8802-7_16",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W45091099",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-94-015-8802-7_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1509992751",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-10-8123-1_3",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2788349290",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-13-3044-5_17",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2904969108",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-15-0637-6_13",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2992143548",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-15-7160-2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4252843981",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-16-8174-5_7",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4205222672",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-33-4214-9_19",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3107968918",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-95-6957-1_31",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7128422518",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-96-2054-8_22",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4405989428",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-96-2064-7_15",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4405838789",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-97-8702-9_24",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4407254215",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-99-2385-4_25",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4376486036",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-99-2385-4_8",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4376485980",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-99-7872-4_4",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4388454474",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/978-981-99-9637-7_21",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4390580312",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1007/b116104",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1803107477",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1016/b0-12-227240-4/00006-x",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1524098273",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1016/j.ifacol.2021.08.496",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3139394106",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1016/j.ifacol.2024.07.431",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4401811875",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.2041405",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2038614106",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.2041437",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2095375074",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.271602",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2066289559",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.524639",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2050086048",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.704747",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2081877233",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.761105",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2068135620",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.804985",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2060444532",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.837591",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2150510489",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.872432",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1984370755",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1117/12.906341",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2038089057",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1008992.1009020",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2138151602",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1065579.1065652",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2097303307",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1065579.1065711",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2133171792",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1111037.1111063",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2295917400",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1229390.1229396",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2108519617",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1231956.1231975",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2025329190",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1274971.1274987",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2039696740",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1278480.1278694",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2166550386",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1341811.1341856",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2066600828",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1378600.1378620",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2162343230",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1391469.1391508",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2142928983",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1571941.1571951",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2119074598",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/157485.164920",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2152239165",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/157485.165051",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2020234097",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1629911.1630065",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2155424164",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1629911.1630125",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2134607257",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1810085.1810088",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2293114121",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1835449.1835534",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2011285051",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1835449.1835554",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1966699657",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1837274.1837468",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2007333924",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1837274.1837475",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2024558115",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1837856.1837863",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2034568127",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/199544.199600",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2022096838",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/1998582.1998604",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2053296692",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2009916.2010135",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2095356079",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2009916.2010156",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2037253353",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/217306.217316",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1975094341",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2228360.2228442",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2157541699",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2228360.2228499",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1999116995",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2228360.2228500",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1978226299",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2307636.2307638",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2156257723",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2307636.2307688",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2144988408",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2338714.2338716",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1971848880",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2338714.2338723",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2097990568",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2350046.2350064",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2012700015",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2463209.2488841",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2013213086",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2463209.2488847",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1985282266",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2463209.2488850",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2020380328",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2466533.2466541",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2017562311",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2484028.2484057",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2105400363",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2591635.2591668",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1999923062",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2628588.2628593",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1996419749",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2633211.2633212",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2066359147",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2633948.2633953",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1989374541",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2668883.2669586",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2042998937",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2742647.2749243",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1977145270",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2744769.2744865",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2074346254",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2766462.2767810",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2024891381",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/277044.277153",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2047326825",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/277044.277247",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2093676633",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2811780.2811919",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2017534219",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2897937.2897970",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2395206555",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2897937.2897976",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2406444183",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/2897937.2898102",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2397666238",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3029375.3029381",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2586224398",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3061639.3062239",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2625793927",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3061639.3062329",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2626265663",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3077136.3080693",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2741115544",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3077136.3080784",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2741542521",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3156346.3156351",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2772185703",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3157754.3157778",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2776360073",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/317825.317846",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4251903759",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3193077.3193081",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2806157035",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3209978.3210003",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2798354744",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3209978.3210202",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2799140726",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3210240.3210346",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2821242355",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3230348.3230360",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2891003468",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3242840.3242873",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2892142500",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3242840.3242883",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2892039402",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3312662.3312694",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2935818459",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3316781.3317770",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2945445229",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3316781.3317805",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2946747688",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3316781.3317832",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2946543926",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3316781.3317879",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2945514487",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3331184.3331252",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2953867581",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3331184.3331371",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2947936100",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3345035.3345054",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2978578609",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/337292.337407",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2029506076",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/337292.337604",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2138986335",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3380625.3380642",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3031288551",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3397271.3401063",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3045200674",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3397271.3401141",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3034364571",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3404835.3462989",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3178827611",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3404835.3463056",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3155314443",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3404835.3463079",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3157004043",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3404835.3464922",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3177561612",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3444757.3485104",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3214095927",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3456529.3456559",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3178005070",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3458864.3467879",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3175118881",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3477495.3531847",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4226395152",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3477495.3531855",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4284712760",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3477495.3531946",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4284689794",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3477495.3531973",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4224950663",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3481127.3481132",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3215589195",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3481127.3481256",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3216558745",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3489517.3530466",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4293023476",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3489517.3530469",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4293023542",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3489517.3530477",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4293024022",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3489517.3530516",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4293025163",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3489517.3530564",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4293024097",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3490700.3490704",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4206494176",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3490700.3490713",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4205767988",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3539618.3591655",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4384652088",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3539618.3591732",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4384887346",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3539618.3591749",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4384775326",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3539618.3591940",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4384642686",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3539618.3591962",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4384652602",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3577193.3593729",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4381327185",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3581791.3596835",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4380926844",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3611314.3615914",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4387451176",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3616712.3616715",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4389780797",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3616712.3616766",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4389780836",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3616901.3616904",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392445462",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3616901.3616914",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392445505",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3626772.3657688",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4400524564",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3626772.3657721",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4400525788",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3629264.3629281",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4389966390",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3631908.3631932",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4391467246",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640927",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392086595",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640930",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392086753",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640935",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392088339",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640936",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392079427",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640946",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392079991",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640951",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392079879",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3640912.3640985",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4392081021",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3649329.3657318",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4404133626",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3649329.3657350",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4404133843",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3649329.3657370",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4404133955",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3649329.3663523",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4404132954",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3650200.3656609",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4399282404",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3650200.3661896",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4399282381",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3660354.3660358",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4400067445",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3670653.3670660",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4401887840",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3701047.3701064",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4407755780",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3703412.3703440",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4411464968",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3711875.3729134",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4414760685",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3726302.3730104",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412377957",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3726302.3730112",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412377794",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3726302.3730164",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412376888",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3726302.3731936",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412394832",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3726302.3731959",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412394909",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3728199.3728247",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4410812580",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3728199.3728256",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4410812621",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3728199.3728266",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4410813014",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3745756.3809192",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7162755163",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3746237.3746287",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4413820670",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3746237.3746299",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4413820695",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3803939",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223240645",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3803947",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223227107",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804025",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7225416217",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804048",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7131906544",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804092",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223205320",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804095",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223254327",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804188",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7225401068",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804192",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7225433939",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804197",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7155409693",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804230",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223245879",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804264",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7225387664",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804283",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7225377769",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804352",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4416932207",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3804356",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223224123",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3770743.3807725",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7223221464",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/378239.379048",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2123184444",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/37888.37903",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2145742521",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/37888.37907",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1978921131",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3789418.3789446",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7155611491",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3789418.3789448",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7155643101",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3797905.3806075",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7167033808",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3808461",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7168358928",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3808475",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7167887476",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3808578",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4417118004",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3808618",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7168426648",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3808646",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7167900665",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3809554",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7168409857",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3809568",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7167930966",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3809578",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4415090280",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3805712.3809755",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7159797564",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/3812835.3814854",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7163040342",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/564376.564443",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2003715248",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/74382.74423",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2009776988",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/74382.74496",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W1964104258",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/74382.74514",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2137033696",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1145/77726.255133",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4238290790",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.1201/9781420035315.ch52",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4205441674",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18420/muc2018-ws19-0551",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2978866803",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18420/muc2019-ws-633",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2973170623",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/2022.dialdoc-1.2",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3207468188",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/2023.bea-1.32",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4385572239",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/2023.bea-1.39",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4385571794",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/2023.bea-1.49",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4385571576",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/2025.bea-1.15",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412889252",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/2025.bea-1.67",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4412889235",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/w16-0522",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2511970762",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.18653/v1/w17-5011",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2760800362",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.2312/egp.20151035",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W997208376",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.2312/egs.20061018",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2121172278",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.2312/egt.20061058",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3037095092",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.2312/egt.20081055",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W3037855741",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.2312/egt.20091068",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2406959623",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.2312/egt.20261004",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W7161816429",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.3115/v1/w14-4906",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2251848625",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.3115/v1/w15-0608",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2250887565",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.4108/icst.mobicase.2014.257796",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2544476732",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.5220/0007952807890794",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W2968439243",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    },
+    {
+      "doi": "10.5220/0011286000003271",
+      "email_redactions": [],
+      "record_id": "https://openalex.org/W4285613594",
+      "removed_fields": [
+        "abstract_inverted_index"
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "bytes_received": 272836,
+      "dois_requested": 40,
+      "response_sha256": "27b3fdeca2855f9ef4709c4b0a3ad2540b4b12726a0afcc3191b0a51bdc10a14",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1007/978-3-642-04117-4_21|10.1007/978-3-642-04117-4_37|10.1007/978-1-4939-2864-4_689|10.1016/b0-12-227240-4/00006-x|10.1201/9781420013481.ch28|10.1201/9781420013481.ch25|10.1201/9781420035315.ch52|10.1002/9780470050118.ecse048|10.1002/9780470050118.ecse094|10.1002/9780470050118.ecse438|10.1002/9780470050118.ecse561|10.1007/978-1-4939-2092-1_30|10.1007/978-1-4899-7637-6_23|10.1016/b978-0-12-809633-8.20328-2|10.1007/0-387-30038-4_243|10.1007/978-0-387-85820-3_22|10.1007/978-3-319-17885-1_1022|10.1007/978-3-319-17885-1_1351|10.1007/978-3-319-17885-1_1629|10.1007/978-3-319-17885-1_1161|10.1007/978-0-387-35973-1_1296|10.1007/978-3-319-17885-1_1296|10.1007/978-0-387-35973-1_1351|10.1007/978-0-387-35973-1_1161|10.1007/978-0-85729-859-1_27|10.1007/978-0-387-09766-4_187|10.1007/978-0-387-09766-4_278|10.1007/978-1-4614-8265-9_62|10.1007/978-0-387-30440-3_132|10.1007/978-3-032-06264-2|10.1007/978-3-642-17910-5_12|10.1007/978-3-540-73723-0_7|10.1007/978-3-319-24753-3|10.1007/978-3-540-73723-0_6|10.1007/978-3-319-19683-1_3|10.1007/978-3-642-20533-0_2|10.1007/978-3-540-89968-6_9|10.1007/978-3-540-73723-0_8|10.1007/978-3-642-17916-7|10.1007/978-3-540-74972-1_22&per_page=100"
+    },
+    {
+      "bytes_received": 563779,
+      "dois_requested": 40,
+      "response_sha256": "ab1c29b1a4476d3a30fde3c0fb9d92d5ba90fa45348155b62e70fb1e3dd20379",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1007/978-3-319-03017-3_4|10.1007/978-3-319-44881-7_5|10.1007/978-1-84882-765-3_14|10.1007/978-1-4419-0140-8_4|10.1007/978-1-4615-1467-1_7|10.1007/978-0-387-46276-9_6|10.1007/978-3-030-12334-5_8|10.1007/978-3-319-90403-0_5|10.1007/978-3-319-19947-4_7|10.1007/978-1-4615-1641-5|10.1007/b116104|10.1007/978-1-4419-0263-4_8|10.1007/978-3-031-25263-1_4|10.1007/978-3-031-57345-3|10.1007/978-3-642-18387-4_47|10.1007/978-3-642-18387-4_35|10.1007/978-3-642-18387-4_34|10.1007/978-3-319-05290-8|10.1007/978-981-15-7160-2|10.1007/978-3-030-71590-8_2|10.1007/978-3-319-91908-9_9|10.1007/978-3-319-05642-5|10.1007/978-3-031-50758-8_4|10.1007/978-3-642-04227-0_1|10.1007/978-3-642-33938-7|10.1007/978-3-642-19551-8_13|10.1007/978-3-540-68127-4_17|10.1007/978-3-642-30732-4_1|10.1007/978-3-540-70658-8_14|10.1007/11011620_5|10.1007/978-3-540-78488-3_32|10.1007/978-3-540-75384-1_3|10.1007/978-3-540-85644-3_2|10.1007/978-3-540-70658-8_16|10.1007/978-3-540-75767-2_6|10.1007/978-3-642-29694-9_14|10.1007/978-3-540-78293-3_9|10.1007/978-3-642-30732-4_23|10.1007/978-3-642-01203-7_17|10.1007/978-3-642-35485-4_14&per_page=100"
+    },
+    {
+      "bytes_received": 669463,
+      "dois_requested": 40,
+      "response_sha256": "a9dcb043c9b132dc73b6adc598f72ff5f2736763ef4dccf6dfc6bea1e5199940",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1007/978-3-642-02193-0_11|10.1007/978-3-642-30659-4_2|10.1007/978-3-642-10690-3_1|10.1007/978-1-4614-8618-3|10.1007/978-3-319-43665-4_24|10.1007/978-3-319-43665-4_7|10.1007/978-3-319-43665-4_5|10.1007/978-1-84882-299-3_6|10.1007/978-1-84882-299-3_3|10.1007/978-94-015-8802-7_16|10.1007/978-94-015-8802-7_4|10.1145/1065579.1065652|10.1145/277044.277153|10.1145/1065579.1065711|10.1145/3770743.3804283|10.1145/3316781.3317879|10.1145/1629911.1630065|10.1145/3061639.3062239|10.1145/3770743.3804264|10.1145/3316781.3317805|10.1145/74382.74514|10.1145/1837274.1837468|10.1145/3649329.3657370|10.1145/1146909.1147012|10.1145/3770743.3804197|10.1145/3770743.3804048|10.1145/3649329.3657350|10.1145/1146909.1147102|10.1145/3770743.3804352|10.1145/1278480.1278694|10.1145/3770743.3803939|10.1145/1391469.1391508|10.1145/3649329.3657318|10.1145/337292.337407|10.1145/3770743.3804192|10.1145/3489517.3530469|10.1145/2463209.2488850|10.1145/3489517.3530477|10.1145/2897937.2897976|10.1145/2228360.2228499&per_page=100"
+    },
+    {
+      "bytes_received": 704870,
+      "dois_requested": 40,
+      "response_sha256": "45c8cc05e67e6950fe9d3de0c35949482613ac8365173ad9e0b5f7e2f1213e41",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1145/157485.165051|10.1145/1837274.1837475|10.1145/2744769.2744865|10.1145/3770743.3804356|10.1145/37888.37903|10.1145/337292.337604|10.1145/317825.317846|10.1145/378239.379048|10.1145/2463209.2488841|10.1145/277044.277247|10.1145/3489517.3530516|10.1145/3770743.3807725|10.1145/74382.74496|10.1145/3770743.3804025|10.1145/3770743.3804230|10.1145/3316781.3317770|10.1145/2228360.2228442|10.1145/3770743.3804188|10.1145/1629911.1630125|10.1145/3770743.3803947|10.1145/2228360.2228500|10.1145/3489517.3530564|10.1145/3770743.3804095|10.1145/1146909.1146990|10.1145/37888.37907|10.1145/3649329.3663523|10.1145/2463209.2488847|10.1145/3316781.3317832|10.1145/74382.74423|10.1145/2897937.2898102|10.1145/1065579.1065628|10.1145/3770743.3804092|10.1145/2897937.2897970|10.1145/3489517.3530466|10.1145/157485.164920|10.1145/3061639.3062329|10.1117/12.271602|10.1117/12.2041437|10.1117/12.804985|10.1117/12.524639&per_page=100"
+    },
+    {
+      "bytes_received": 800109,
+      "dois_requested": 40,
+      "response_sha256": "1a7eb202aabf708dc54e92111d10f5713d69ef7a41a9c668639a0cf9f865765d",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1117/12.761105|10.1145/3539618.3591655|10.1145/3209978.3210003|10.1145/3626772.3657688|10.1145/3404835.3463056|10.1145/3726302.3730112|10.1145/564376.564443|10.1145/3726302.3731936|10.1145/3331184.3331252|10.1145/3805712.3809578|10.1145/1835449.1835534|10.1145/3726302.3731959|10.1145/3404835.3464922|10.1145/3397271.3401141|10.1145/3539618.3591962|10.1145/3477495.3531973|10.1145/3805712.3808618|10.1145/3726302.3730164|10.1145/3477495.3531946|10.1145/3077136.3080784|10.1145/3805712.3808646|10.1145/2766462.2767810|10.1145/3805712.3808578|10.1145/3477495.3531847|10.1145/3077136.3080693|10.1145/3805712.3808475|10.1145/3209978.3210202|10.1145/3626772.3657721|10.1145/2009916.2010156|10.1145/3805712.3808461|10.1145/3805712.3809755|10.1145/3539618.3591749|10.1145/3331184.3331371|10.1145/2633211.2633212|10.1145/3805712.3809568|10.1145/3539618.3591940|10.1145/1571941.1571951|10.1145/2009916.2010135|10.1145/3397271.3401063|10.1145/3404835.3462989&per_page=100"
+    },
+    {
+      "bytes_received": 650784,
+      "dois_requested": 40,
+      "response_sha256": "cfb064937fd1cb266bb7eac5b63865280b6d2961c2e0d4f6aa9faf99e5b82dac",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1145/3477495.3531855|10.1145/3539618.3591732|10.1145/3805712.3809554|10.1145/1835449.1835554|10.1145/3726302.3730104|10.1145/2484028.2484057|10.1145/3404835.3463079|10.1145/1008992.1009020|10.1016/j.ifacol.2024.07.431|10.1016/j.ifacol.2021.08.496|10.3115/v1/w14-4906|10.1007/978-3-319-33625-1_41|10.1007/978-3-319-33625-1_45|10.1007/978-3-319-33625-1_44|10.1007/978-3-319-33625-1_25|10.1007/978-3-030-19810-7_23|10.1007/978-3-319-33625-1_39|10.1007/978-3-319-33625-1_43|10.1007/978-3-319-33625-1_35|10.1007/978-3-319-33625-1_46|10.1007/978-3-030-21952-9_21|10.1007/978-3-319-19419-6_38|10.1007/978-3-319-92459-5_13|10.1007/978-3-319-07941-7_18|10.1007/978-3-319-07941-7_31|10.1007/978-3-319-19419-6_23|10.1007/978-3-319-07941-7_17|10.1007/978-3-319-19419-6_24|10.1007/3-540-56402-0_30|10.1007/978-3-032-11835-6_2|10.1007/978-3-031-43380-1_7|10.1007/978-3-540-30559-0_2|10.1007/3-540-57899-4_46|10.1007/3-540-36379-3_6|10.1007/978-3-662-53174-7_6|10.1007/978-3-319-68705-6_5|10.1007/3-540-55121-2_25|10.1007/978-3-030-00256-5_3|10.1007/978-3-540-39890-5_10|10.1007/3-540-40064-8_8&per_page=100"
+    },
+    {
+      "bytes_received": 591957,
+      "dois_requested": 40,
+      "response_sha256": "d2f3cfa6b44feb13da02d4affbb8b3ee7130d858992adeb6f23ec9ef0e38604f",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1007/978-3-662-53174-7_18|10.1007/3-540-62559-3_15|10.1007/978-3-662-53536-3_4|10.1007/978-3-031-15914-5_28|10.1007/3-540-59071-4_38|10.1007/978-3-642-45043-3_19|10.1007/3-540-60618-1_90|10.1007/978-3-540-39890-5_17|10.1007/978-3-642-34611-8_12|10.1145/3616712.3616766|10.1145/3481127.3481132|10.1145/3481127.3481256|10.1145/3157754.3157778|10.1145/3616712.3616715|10.1145/3345035.3345054|10.1145/3312662.3312694|10.1145/3380625.3380642|10.1007/978-3-540-30199-8_16|10.1145/3640912.3640951|10.1145/3701047.3701064|10.1145/3728199.3728247|10.1145/3640912.3640927|10.1145/3728199.3728266|10.1145/3640912.3640930|10.1145/3640912.3640936|10.1145/3640912.3640935|10.1145/3640912.3640946|10.1145/3640912.3640985|10.1145/3728199.3728256|10.1007/978-3-319-04114-8_38|10.1007/978-3-319-14442-9_58|10.1007/978-3-642-35728-2_15|10.1007/978-3-540-69423-6_51|10.1007/978-3-030-05710-7_52|10.1007/978-3-031-27818-1_2|10.1007/978-3-030-37734-2_28|10.1007/978-981-95-6957-1_31|10.1007/978-3-031-53311-2_32|10.1007/978-3-031-53305-1_5|10.1007/978-3-030-37731-1_22&per_page=100"
+    },
+    {
+      "bytes_received": 594060,
+      "dois_requested": 40,
+      "response_sha256": "2925b81cd4cad7a318859367cb98fc963063eb3b7dcdd65ad2f5d3a1044564c0",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1007/978-3-642-17832-0_1|10.1007/978-3-030-67832-6_6|10.1007/978-3-540-69423-6_35|10.1007/978-3-319-04117-9_20|10.1007/978-3-642-35725-1_47|10.1007/978-3-642-17832-0_29|10.1007/978-3-642-11301-7_59|10.1007/978-3-642-35728-2_23|10.1007/978-3-030-67832-6_57|10.1007/978-981-96-2064-7_15|10.1007/978-981-96-2054-8_22|10.1007/978-3-030-98358-1_47|10.1007/978-3-642-39829-2_3|10.1145/3789418.3789446|10.1145/3242840.3242873|10.1145/3490700.3490713|10.1145/3789418.3789448|10.1145/3242840.3242883|10.1145/3490700.3490704|10.1145/3631908.3631932|10.1145/199544.199600|10.1145/1111037.1111063|10.1007/978-3-540-24669-5_90|10.1007/978-3-030-13472-3_11|10.1007/978-3-540-70934-3_9|10.1109/.2001.980334|10.1109/.2001.980818|10.1145/2668883.2669586|10.1145/2811780.2811919|10.1007/978-3-642-33926-4_19|10.1007/978-3-319-04166-7_10|10.1007/3-540-58429-3_41|10.1007/978-3-319-70863-8_12|10.18420/muc2019-ws-633|10.18420/muc2018-ws19-0551|10.1145/3670653.3670660|10.1007/978-3-319-22416-9_18|10.1007/978-3-642-45293-2_10|10.1007/11573937_27|10.1007/978-981-99-7872-4_4&per_page=100"
+    },
+    {
+      "bytes_received": 648414,
+      "dois_requested": 40,
+      "response_sha256": "9a3f74d374aa97313855b8bdd2fe3c49e533cec3de6d6b2d51892543c148e96a",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1007/978-3-642-03644-6_29|10.1007/11788713_122|10.1145/1274971.1274987|10.1145/2591635.2591668|10.1145/3577193.3593729|10.1145/3797905.3806075|10.1145/1810085.1810088|10.1145/77726.255133|10.1145/3650200.3661896|10.1145/3650200.3656609|10.1145/1231956.1231975|10.1145/2633948.2633953|10.1145/3703412.3703440|10.1145/3230348.3230360|10.1145/2350046.2350064|10.1007/978-3-642-21222-2_16|10.1007/978-3-642-13769-3_3|10.1007/978-3-540-87656-4_5|10.1007/978-3-030-00305-0_6|10.1007/978-3-642-04444-1_8|10.1007/978-3-030-31500-9_12|10.1007/978-3-031-25734-6_18|10.1007/978-3-030-31500-9_20|10.1007/978-3-030-31500-9_25|10.1007/978-3-319-24177-7_28|10.1007/978-3-319-11212-1_18|10.1007/978-3-540-88313-5_3|10.1007/978-3-032-38695-3_1|10.1007/978-3-031-51479-1_19|10.1007/978-3-031-82349-7_18|10.1007/978-3-030-88418-5_13|10.1007/978-3-319-19321-2_13|10.1007/978-3-540-24624-4_23|10.1007/978-3-540-92238-4_26|10.1007/11551492_5|10.1007/978-3-540-24624-4_17|10.1145/2338714.2338716|10.1145/1229390.1229396|10.1145/3611314.3615914|10.1145/2628588.2628593&per_page=100"
+    },
+    {
+      "bytes_received": 632569,
+      "dois_requested": 40,
+      "response_sha256": "6b310aa33d7ccbfc15a39d0b52a7529bb0c75448f3fd9e2e0b7746ae8ba6289c",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1145/3746237.3746299|10.1145/217306.217316|10.1145/3746237.3746287|10.1145/2338714.2338723|10.1145/2466533.2466541|10.1007/978-3-642-16750-8_5|10.1145/3029375.3029381|10.1145/3156346.3156351|10.1007/978-3-319-00563-8_1|10.1007/978-3-319-39324-7_21|10.1007/978-981-99-2385-4_25|10.1007/978-981-99-2385-4_8|10.1007/978-981-13-3044-5_17|10.1007/978-981-99-9637-7_21|10.1145/1998582.1998604|10.1007/978-981-97-8702-9_24|10.5220/0011286000003271|10.5220/0007952807890794|10.1007/978-3-030-34356-9_35|10.1007/978-3-319-07518-1_20|10.4108/icst.mobicase.2014.257796|10.18653/v1/2022.dialdoc-1.2|10.1007/978-3-7091-6867-7_1|10.1007/978-3-7091-6586-7_13|10.1007/11750734_14|10.1007/978-3-540-30200-1_9|10.1007/978-3-642-22359-4_13|10.1007/978-3-540-30200-1_3|10.1007/978-3-540-88833-8_9|10.1007/978-3-642-14977-1_9|10.1007/978-3-642-22359-4_16|10.1007/11518655_17|10.1007/978-981-15-0637-6_13|10.1145/3812835.3814854|10.1145/1378600.1378620|10.1145/3210240.3210346|10.1145/3711875.3729134|10.1145/2742647.2749243|10.1145/2307636.2307638|10.1145/3745756.3809192&per_page=100"
+    },
+    {
+      "bytes_received": 583939,
+      "dois_requested": 40,
+      "response_sha256": "b57e18e9d2b6684032fcfd4e69490b2282491b2d1ae57b2315b132b6672133d7",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1145/2307636.2307688|10.1145/3458864.3467879|10.1145/3581791.3596835|10.1007/978-3-032-30813-9_32|10.1007/978-3-031-95841-0_5|10.1007/978-3-032-36547-7_4|10.1007/978-3-032-36547-7_14|10.1007/978-3-032-36547-7_18|10.1145/3444757.3485104|10.1007/978-3-032-36547-7_3|10.1007/978-3-032-36547-7_2|10.1145/3660354.3660358|10.1117/12.704747|10.1117/12.2041405|10.1117/12.906341|10.1117/12.837591|10.1117/12.872432|10.1145/1341811.1341856|10.2312/egt.20081055|10.2312/egs.20231009|10.2312/egt.20171032|10.2312/egt.20261004|10.2312/egt.20091068|10.2312/egt.20001033|10.2312/egp.20151035|10.2312/egs.20061018|10.2312/egt.20061058|10.18653/v1/w16-0522|10.18653/v1/2025.bea-1.67|10.18653/v1/2023.bea-1.49|10.18653/v1/2023.bea-1.39|10.18653/v1/w17-5011|10.18653/v1/2023.bea-1.32|10.3115/v1/w15-0608|10.18653/v1/2025.bea-1.15|10.1145/3616901.3616904|10.1145/3616901.3616914|10.1007/978-3-319-68520-5_10|10.1145/1837856.1837863|10.1007/978-3-319-52277-7_19&per_page=100"
+    },
+    {
+      "bytes_received": 260650,
+      "dois_requested": 18,
+      "response_sha256": "9ea6cb4109ad5efa552fa179a0472d2072871377c58e853ad48639a4286ed121",
+      "status": 200,
+      "url": "https://api.openalex.org/works?filter=doi:10.1145/3629264.3629281|10.1145/3456529.3456559|10.1145/3193077.3193081|10.1007/978-3-319-59111-7_1|10.1007/978-3-540-30220-9_25|10.1007/11823940_9|10.1007/978-3-642-03246-2_8|10.1007/11536444_8|10.1007/11823940_18|10.1007/11823940_12|10.1007/978-3-540-73922-7_22|10.1007/978-3-642-22371-6_4|10.1007/978-3-540-71549-8_26|10.1007/978-3-662-46981-1_54|10.1007/978-3-642-36252-1_70|10.1007/978-981-33-4214-9_19|10.1007/978-981-10-8123-1_3|10.1007/978-981-16-8174-5_7&per_page=100"
+    }
+  ],
+  "retrieval_date": "2026-11-16",
+  "sample_bytes": 5971981,
+  "sample_file": "openalex-works-phase5-eval.real.jsonl",
+  "sample_sha256": "0aa90e67c8c5abd4ba3e4faa25550143a66bbe3531ba639fdd1ce930b91b0add",
+  "snapshot": {
+    "label": "api-2026-11-16",
+    "label_kind": "api",
+    "note": "shared contract S3a: live API list queries, which name no release",
+    "publisher_release": null
+  },
+  "source_key": "openalex",
+  "transformations": [
+    "each returned work re-serialised as canonical JSON (sorted keys) on one line; lines sorted by lower-cased DOI",
+    "fields removed when present: abstract_inverted_index",
+    "e-mail-like substrings replaced by '[e-mail removed]' (listed per record)",
+    "only works whose DOI was requested are kept; the first returned work per DOI"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "bytes": 70732,
+    "sha256": "d314af62e52fd40eb173fb97c64a952ec85aaf26c8ac83c70aa4975b60350f69"
+  },
+  "evidence_version": 1,
+  "excerpt": "No sign-up is required to use the REST API, and almost none of the metadata is subject to copyright, and you may use it for any purpose. Some abstracts contained in the metadata may be subject to copyright by publishers or authors.",
+  "http_status": 200,
+  "id": "rest-api-terms-phase5",
+  "method": "GET",
+  "retrieval_tool": "curl 8.12.1 -sS --max-filesize 4194304 -H 'Accept-Encoding: identity' -A ScholarChain-dataset-sampler/1.0",
+  "retrieved_on": "2026-11-16",
+  "source_key": "crossref",
+  "supports": "evaluation_sets.phase5-eval Crossref terms of use of the REST API (re-read on the Phase 5 retrieval date)",
+  "url": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"
+}

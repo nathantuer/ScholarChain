@@ -1162,6 +1162,166 @@ datasets:
         provenance_sha256: 82718877ed89b5aaded0ab00f21b79cd067382ab63729e8ce40eb56a68e58690
       # END phase4 fixtures (crossref)
 
+# Evaluation sets (Phase 5, work order DS1, human decision H8). Real, cross-source data for
+# entity-resolution evaluation and human gold-set labelling. They live under eval/, NOT under
+# samples/, because (1) shared contract S5 limits samples to 256 KiB per file and 1 MiB per source,
+# and (2) Hadoop and contract tests walk whole sample directories (BlockingSuite and HX6TitleSuite
+# walk samples/dblp; OrcidNormalizerSuite walks samples/<source>; tests DatasetArtefacts walks all
+# of samples/ for *.real.* sidecars), so a file under samples/ would change their inputs. No
+# existing test input, sample or pinned digest changes. validate_manifest.py checks every file
+# (sha256, bytes, sidecar, license, snapshot label, parse, record IDs, no e-mail address, no
+# unlisted file, set total <= limits.total_bytes <= 10,000,000).
+evaluation_sets:
+  phase5-eval:
+    root: eval/phase5
+    work_order: docs/agent-runs/phase-05/work-order-DS1-dataset-engineer.md
+    script: scripts/fetch_phase5_eval.py
+    commands:
+      - python3 -B -P datasets/scripts/fetch_phase5_eval.py dblp --compressed-bytes 36000000 --retrieval-date 2026-11-16 --license-checked-on 2026-11-05
+      - python3 -B -P datasets/scripts/fetch_phase5_eval.py openalex --retrieval-date 2026-11-16 --license-checked-on 2026-11-05
+      - python3 -B -P datasets/scripts/fetch_phase5_eval.py crossref --retrieval-date 2026-11-16 --license-checked-on 2026-11-05
+      - python3 -B -P datasets/scripts/fetch_phase5_eval.py coverage
+    purpose: >-
+      Genuine candidate pairs for at least 200 human gold-set labels (Phase 5), across both
+      candidate kinds (DBLP-internal mention pairs and cross-source mention or work pairs) and
+      across easy (distinctive names, shared DOI) and hard (common surname-plus-initial groups
+      with many DBLP homonyms; works without a DOI) cases.
+    limits:
+      total_bytes: 10000000
+      file_bytes: 8000000
+    downloads: >-
+      All requests are in eval/phase5/download-ledger.json (46 requests, 47,116,381 bytes
+      received: DBLP one ranged GET of 36,000,000 bytes plus HEAD; OpenAlex 12 DOI list
+      requests, 6,973,430 bytes, and 20 title searches, 155,135 bytes; Crossref 12 DOI list
+      requests, 3,987,816 bytes). Outside the script, on the same day: two probe requests (OpenAlex
+      20,611 bytes, Crossref 11,769 bytes) and the two terms pages below (7,047 and 70,732 bytes).
+      Total 47,226,540 bytes, below the 100,000,000-byte cap of the work order.
+    cohort_rule: >-
+      phase5-cohort-v1 (fetch_phase5_eval.COHORT_RULE, copied into the DBLP sidecar with per-group
+      counts). Universe: publication records (article, inproceedings, incollection, book,
+      phdthesis, mastersthesis) that parse cleanly in the first 36,000,000 compressed bytes of the
+      rolling DBLP dump. Name group: surname plus first initial of the author string after entity
+      decoding, removal of a DBLP 4-digit homonym suffix, accent removal and lower-casing.
+      Ambiguous: groups with at least 2 suffixed (DBLP-disambiguated) author strings, ranked by
+      distinct author strings, then records, then key; first 20; at most 18 records each, round
+      robin over the group's author strings. Distinctive: groups with one author string, no
+      suffix, at least 2 name tokens and 6..40 records, ranked by sha256('phase5-cohort-v1:' +
+      key); first 20; first 12 records each in dump order. No matching outcome, score, DOI
+      presence, venue or year is used.
+    transformations: >-
+      DBLP: selection only. Records are copied byte for byte from the decompressed dump, in dump
+      order, under the dump's own XML declaration and DOCTYPE in a <dblp> wrapper (the Phase 3
+      sample format, which the Hadoop parser reads unchanged); no field, attribute or entity is
+      edited. OpenAlex: abstract_inverted_index removed; Crossref: abstract and reference removed;
+      both re-serialised as canonical JSON lines sorted by DOI; e-mail-like substrings replaced by
+      "[e-mail removed]" (one OpenAlex value; listed per record in the sidecar).
+    privacy: >-
+      H8 and D1. No ORCID person record was requested. ORCID iDs are kept only where the DBLP,
+      OpenAlex or Crossref work records carry them. No biography or contact field is added; no
+      request carried a name, e-mail, mailto or key. Records keep the fields the Phase 3 samples
+      keep (author names, raw affiliation strings, institutions), which is personal data of
+      identifiable researchers under CC0 or fact-only terms (datasets.*.privacy).
+    coverage: eval/phase5/coverage.json
+    limitations:
+      - "The cohort comes from a dump prefix (key order of the rolling dump on 2026-11-16, mostly conf/ records), not from a random sample of DBLP; the ambiguous groups the rule selects are all East Asian surname-plus-initial groups."
+      - "The rolling dump changes daily; rerunning the dblp stage on another day gives a different prefix (the sidecar records etag, last_modified and prefix_sha256 of the version read)."
+      - "Title-search OpenAlex records are first hits of a search, not asserted to be the same work as the DBLP record (match_status in the sidecar)."
+      - "The bulk DBLP format carries no author PID (deferred item X1); DBLP homonym suffixes in author strings are DBLP's disambiguation, not ScholarChain ground truth."
+    licenses:
+      dblp: &dblp_eval_license
+        value: "CC0 1.0 Public Domain Dedication (secondary license: ODC-BY 1.0)"
+        status: verified
+        evidence_url: https://dblp.org/xml/README.txt
+        checked_on: "2026-11-05"
+        evidence:
+          - evidence/dblp/license-cc0.json
+          - evidence/dblp/license-odc-by-secondary.json
+      openalex: &openalex_eval_license
+        value: CC0 1.0 Universal
+        status: verified
+        evidence_url: https://openalex.s3.amazonaws.com/LICENSE.txt
+        checked_on: "2026-11-05"
+        evidence:
+          - evidence/openalex/license-cc0.json
+      crossref: &crossref_eval_license
+        value: >-
+          Bibliographic metadata, including references: facts, not subject to copyright;
+          Crossref-generated data: CC0; abstracts: copyright held by the publisher or author
+        status: verified
+        evidence_url: https://www.crossref.org/documentation/retrieve-metadata/
+        checked_on: "2026-11-05"
+        evidence:
+          - evidence/crossref/license-table.json
+    terms_rechecked:
+      openalex:
+        value: CC0 1.0 Universal (LICENSE.txt at the snapshot bucket root, unchanged 7,047 bytes)
+        status: verified
+        evidence_url: https://openalex.s3.amazonaws.com/LICENSE.txt
+        checked_on: "2026-11-16"
+        evidence:
+          - evidence/openalex/license-cc0-phase5.json
+      crossref:
+        value: >-
+          REST API: no sign-up; almost none of the metadata is subject to copyright and it may be
+          used for any purpose; some abstracts may be copyrighted (abstracts are removed)
+        status: verified
+        evidence_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+        checked_on: "2026-11-16"
+        evidence:
+          - evidence/crossref/rest-api-terms-phase5.json
+    files:
+      - path: eval/phase5/dblp/dblp-phase5-eval.real.xml
+        source_key: dblp
+        kind: real
+        sha256: 2e50da43b3369b88f133e51e822d9841b325d886d7a7451d1519e0e834d10d02
+        bytes: 304640
+        record_count: 535
+        provenance: eval/phase5/dblp/dblp-phase5-eval.real.xml.provenance.json
+        provenance_sha256: a968b891d77c5bf741f51350f49c57afe9d0e514bec1564133e48d270c59c728
+        retrieval_date: "2026-11-16"
+        snapshot: {label: rolling-2026-11-16, label_kind: rolling}
+        license: *dblp_eval_license
+      - path: eval/phase5/openalex/openalex-works-phase5-eval.real.jsonl
+        source_key: openalex
+        kind: real
+        sha256: 0aa90e67c8c5abd4ba3e4faa25550143a66bbe3531ba639fdd1ce930b91b0add
+        bytes: 5971981
+        record_count: 427
+        provenance: eval/phase5/openalex/openalex-works-phase5-eval.real.jsonl.provenance.json
+        provenance_sha256: 17748ec10bc2a3aaf503aff33d9cef716833ad5b0d1e548ccefe0c5a69612f9d
+        retrieval_date: "2026-11-16"
+        snapshot: {label: api-2026-11-16, label_kind: api}
+        license: *openalex_eval_license
+      - path: eval/phase5/openalex/openalex-works-phase5-title-search.real.jsonl
+        source_key: openalex
+        kind: real
+        sha256: 907163c7b0309388f0da440ecea3795015863cae89b282c813eeca3f4d9af2fd
+        bytes: 111921
+        record_count: 12
+        provenance: eval/phase5/openalex/openalex-works-phase5-title-search.real.jsonl.provenance.json
+        provenance_sha256: 5ddf207af75a556b5bcedd185d4980bc2f62b14b489a5c5dd7a63579bc2dea33
+        retrieval_date: "2026-11-16"
+        snapshot: {label: api-2026-11-16, label_kind: api}
+        license: *openalex_eval_license
+      - path: eval/phase5/crossref/crossref-works-phase5-eval.real.jsonl
+        source_key: crossref
+        kind: real
+        sha256: c063b0e29f570bd0f0a65bdf297e4fc973507bce0086a2e4dda4794d654c6a2b
+        bytes: 1409809
+        record_count: 447
+        provenance: eval/phase5/crossref/crossref-works-phase5-eval.real.jsonl.provenance.json
+        provenance_sha256: 15b52ff6f7a420b0e5314e7063b92065bda623944e66d4b0965fdc8c6ccb392b
+        retrieval_date: "2026-11-16"
+        snapshot: {label: api-2026-11-16, label_kind: api}
+        license: *crossref_eval_license
+    aux_files:
+      - path: eval/phase5/download-ledger.json
+        sha256: b455c42dc3f1d39afed378b41acc81ffbc4ccaf5b2f929f6e6bf4f31543e9df3
+        bytes: 37323
+      - path: eval/phase5/coverage.json
+        sha256: 7d3bcddcd383d77f7f1ef78a468b43da4833fd66ed8d2a9888775ccaa1bbf405
+        bytes: 1589
+
 # Not selected in Phase 3 (work order). Listed for completeness; not researched in depth.
 candidates:
   - name: Semantic Scholar datasets API
