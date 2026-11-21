@@ -1569,6 +1569,75 @@ class AdjudicationWiringSuite extends munit.FunSuite {
     finally c.close()
   }
 
+  // --- ER-J2 (H29): M1 transport failure text and the bearer-token refusal -----------------------
+
+  test("ER-J2 M1: an SDK transport exception yields only its class, never its message") {
+    val sentinel = "SERVICE-TEXT-SENTINEL-ER-J2"
+    // An inert stub backend that throws before any request leaves the process.
+    val stub = new com.anthropic.backends.Backend {
+      def baseUrl(): String = "http://127.0.0.1:9"
+      override def prepareRequest(
+          r: com.anthropic.core.http.HttpRequest
+      ): com.anthropic.core.http.HttpRequest = throw new IllegalStateException(sentinel)
+      override def authorizeRequest(
+          r: com.anthropic.core.http.HttpRequest
+      ): com.anthropic.core.http.HttpRequest = throw new IllegalStateException(sentinel)
+      def close(): Unit = ()
+    }
+    val c = BedrockAdjudicator.client(stub)
+    try {
+      val r = SdkMessagesTransport(c).send(Model, BedrockAdjudicator.MaxTokens, "P")
+      assert(r.isLeft, r.toString)
+      assert(r.swap.exists(_.startsWith("transport failure: ")), r.toString)
+      assert(!r.swap.exists(_.contains(sentinel)), r.toString)
+    } finally c.close()
+  }
+
+  test(
+    "ER-J2 bearer token: a non-empty AWS_BEARER_TOKEN_BEDROCK is refused; unset or empty is not"
+  ) {
+    val v = BedrockAdjudicator.BearerTokenVar
+    assertEquals(v, "AWS_BEARER_TOKEN_BEDROCK")
+    val refused = BedrockAdjudicator.bearerTokenRefusal(Map(v -> "placeholder-not-a-token"))
+    assert(refused.exists(m => m.contains(v) && m.contains("unset")), refused.toString)
+    assert(!refused.exists(_.contains("placeholder-not-a-token")), refused.toString)
+    assertEquals(BedrockAdjudicator.bearerTokenRefusal(Map.empty), None)
+    assertEquals(BedrockAdjudicator.bearerTokenRefusal(Map(v -> "")), None)
+    assertEquals(BedrockAdjudicator.bearerTokenRefusal(Map("OTHER" -> "x")), None)
+  }
+
+  tmp.test("ER-J2 bearer token: live mode refuses before any client, journal write or send") {
+    root =>
+      val st = liveSettings(root)
+      val r = BedrockAdjudicator.liveWith(st, Map(BedrockAdjudicator.BearerTokenVar -> "x"))
+      assert(r.swap.exists(_.contains("unset it before a live run")), r.toString)
+      // No journal, cache or provenance directory is created by the refusal.
+      assert(!Files.exists(st.provenanceDir), st.provenanceDir.toString)
+      assert(!Files.exists(st.cacheDir), st.cacheDir.toString)
+      // Outside mode live, the mode refusal still comes first, whatever the environment.
+      val d = BedrockAdjudicator.liveWith(
+        settings(root, AdjudicationMode.Replay),
+        Map(BedrockAdjudicator.BearerTokenVar -> "x")
+      )
+      assert(d.swap.exists(_.contains("only settings mode live")), d.toString)
+  }
+
+  tmp.test("ER-J2 bearer token: the stage refuses in live mode before the journal is written") {
+    root =>
+      val (res, _) = bandItems(root)
+      val st = liveSettings(root)
+      val r = ResolveRun.adjudicateStage(
+        res,
+        root.resolve("s.conf"),
+        st,
+        Ctx,
+        None,
+        s => BedrockAdjudicator.liveWith(s, Map(BedrockAdjudicator.BearerTokenVar -> "x"))
+      )
+      assert(r.swap.exists(_.contains(BedrockAdjudicator.BearerTokenVar)), r.toString)
+      assert(!Files.exists(st.provenanceDir.resolve(AttemptJournal.FileName)), "journal written")
+  }
+
   // --- ER-G3 item 4 (MINOR-C, HQ-A): the attempt journal --------------------------------------
 
   tmp.test("ER-G3 journal: a faulted call is journaled before it is sent, and counts") { root =>

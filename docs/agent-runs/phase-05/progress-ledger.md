@@ -670,3 +670,130 @@ Times are local (America/Chicago). Newest entries at the bottom.
   - NIT-1 (a public ORCID/OpenAlex ID in ER.md and 3 reports) is for the human to decide. NIT-2 and NIT-3 are deferred.
 - The gate record draft is filled with the final check and the review verdict. The offline Phase 5 work is complete at the AI level. No agent is running.
 - Markdown-only edits since the check (docs/agent-runs, not §8.1-relevant), so the marker 5841f047… stays current.
+
+## 2026-11-20: H28; ER-J1 (```json fence in live responses)
+
+- The human reports that a live run happened outside this session: six Haiku 4.5 responses, all INVALID because of a ```json fence. The orchestrator found:
+  - an ad-hoc strip in `AdjudicationRun.send`;
+  - `AdjudicationCache.record` and `lookupValid` validating the raw text;
+  - the validator rejecting fences.
+
+  `AdjudicationRun.scala` (15:21 CST) and `BedrockAdjudicator.scala` (11:57 CST) were changed after R-FINAL-05, by no work order.
+- **H28 recorded.** ER-J1 (work-order-ER-J1-entity-resolution-engineer.md) dispatched: a 30-minute budget, the only editing agent, offline.
+- While ER-J1 edited, the orchestrator's Stop hook refused 5 times on scalafmtCheck. This is the §8.3 concurrent-editing case; not acted on. An addendum told the agent to run scalafmt on the module.
+- ER-J1 agent report: COMPLETE. Editing ran 15:29–15:33 CST.
+  - Test run 1 failed with a NoClassDefFoundError: a concurrent Stop-hook sbt recompiled test classes mid-run.
+  - Run 2 passed: ER 641.
+  - One exact ```json + newline … newline + ``` fence is accepted inside `AdjudicationResponse.validate`; the ad-hoc strip is removed.
+  - The raw text and its sha256 are kept. The old strip had hashed the stripped text into provenance, which no longer matched the cache entry; this is fixed.
+- Agent findings in the uncontrolled edits:
+  - `BedrockAdjudicator.scala:9/191`: backend switched from `BedrockMantleBackend` to `BedrockBackend`.
+  - `:57`: `System.err.println(s"DEBUG: ${e.getMessage}")`, which may echo request data. Not removed; outside H28.
+- Path check: exactly the 6 reported files changed (`Adjudication.scala`, `AdjudicationRun.scala`, `BedrockAdjudicator.scala` scalafmt only, `ER.md`, `AdjudicationSuite.scala`, `AdjudicatorSuite.scala`).
+- Orchestrator check for ER-J1: `caffeinate -i sbt -batch check`, exit 0. core 384, tests 34, ER 641, hadoop 257, all 0 failed. markTestRun inputs-sha256=eb4e04d445dc0b17a824807ae191bff7b4dbe370a7a51ed414818628461cbdce over 397 files. Log: orch-er-j1-check.log.
+- Review R-ER-J1 dispatched to code-reviewer (read-only): the fix plus the uncontrolled Bedrock edits.
+- R-ER-J1 returned **REQUEST-CHANGES** (review-R-ER-J1.md).
+  - The H28 fix passes.
+  - M1: a DEBUG stderr print of the exception message.
+  - M2: the backend switch is unratified, its docs are stale, and the bearer-token precedence is unverified.
+  - m1, m2: test gaps.
+- No repair is dispatched; it waits on the human (M1 and M2 are outside H28). No agent is running. The marker is current at eb4e04d4…1cbdce.
+- **H29 recorded:** `BedrockBackend` kept; the R-ER-J1 repair approved. ER-J2 (work-order-ER-J2-entity-resolution-engineer.md) dispatched: a 30-minute budget, the only editing agent, offline.
+- ER-J2 agent report: COMPLETE. Editing ran 16:08–16:16 CST. One test run passed: ER 646 (+5).
+  - M1: the DEBUG line was deleted, with a sentinel test.
+  - M2: the Scaladoc and ER.md §14.8 now name `BedrockBackend`, with an H29 deviation note.
+  - Bearer token: javap of anthropic-java-bedrock 2.75.0 shows that an explicit `awsCredentialsProvider` causes the env token to be ignored; only `fromEnv` reads it.
+  - Defence in depth: live mode refuses when `AWS_BEARER_TOKEN_BEDROCK` is non-empty, before the client is built and before the journal is written. ER.md §14.8 says to unset it.
+  - m1 and m2 tests added.
+- The agent left a read-only background javap scan running; the orchestrator stopped it with TaskStop. A "stalled" notice after the hand-back is spurious.
+- Path check: exactly the 5 reported files changed (`BedrockAdjudicator.scala`, `ER.md`, `AdjudicationWiringSuite.scala`, `AdjudicatorSuite.scala`, `CacheSeed.scala`). No DEBUG or `System.err` remains in `BedrockAdjudicator.scala`.
+- Orchestrator check for ER-J2: `caffeinate -i sbt -batch check`, exit 0. core 384, tests 34, ER 646, hadoop 257, all 0 failed. markTestRun inputs-sha256=e95fc156db7ed44940610662d6c66e3c86828897f696d3c155a85bb6baa9c2d4 over 397 files. Log: orch-er-j2-check.log.
+- Focused re-review R-ER-J1-2 dispatched to code-reviewer (read-only).
+- R-ER-J1-2 returned **APPROVE** (review-R-ER-J1-2.md). M1, M2, m1 and m2 are closed; the bearer-token handling passes; no collateral changes. N1 (MINOR, non-blocking): the M1 SDK-path test does not pin the exception class. It is offered to the human as optional and not dispatched.
+- ER-J1 and ER-J2 are accepted at the AI level. **No agent is running.** The marker is current at e95fc156…c2d4.
+
+## 2026-11-20: live verification reported; commit preparation
+
+- **Human report:** the final live verification passed. 58,578 decisions; 1 live Bedrock call; 1 adjudication accepted; 0 invalid; 0 faults. The run's output files are outside the repository and were not seen by the orchestrator.
+- Record: phase-05-live-verification-record.md. It notes that the human completes the CloudWatch, journal, cost and bearer-token fields, and that the bounded 17-item targeted evaluation is not done.
+- **Git review:**
+  - 1d1db94 (Phase 5 offline) is already committed and pushed. Its author is the human's no-reply identity, and it has no co-author trailer.
+  - The working tree holds only ER-J1/ER-J2 (7 module files) and the phase-05 records.
+  - Ignored: the test marker, `settings.local.json`, `datasets/scripts/__pycache__/`, `project/project/`, and build output; none is staged by the proposed command.
+  - A credential and private-path scan of the files to commit found two scratchpad paths in the ER-J1/ER-J2 work orders, now replaced with `<scratchpad>`. No secrets.
+- A final orchestrator full check started (orch-final-j-check.log).
+- Final orchestrator check: exit 0. core 384, tests 34, ER 646, hadoop 257, all 0 failed. markTestRun inputs-sha256=e95fc156db7ed44940610662d6c66e3c86828897f696d3c155a85bb6baa9c2d4 over 397 files, unchanged, so there is no regression since ER-J2.
+- **Budget reconciliation (human chose Option A):**
+  - **Journals:** `<tmp>/scholarchain-p5-live` holds 11 sends (8 first tries, 3 retries, 3 decisions, 16:54–18:07Z), with 6 live INVALID cache entries. `<tmp>/scholarchain-p5-verification` holds 1 send, 1 VALID entry and 1 provenance entry. Total journaled: **12**. Both folders were backed up by the human to `<private root>/p5-live-evidence/`; the orchestrator confirmed with `diff` that they are identical.
+  - **CloudWatch (read-only, credentials valid, nothing printed), `AWS/Bedrock`, model `us.anthropic.claude-haiku-4-5-20251001-v1:0`, us-east-1, 2026-11-20 (hours in CST):**
+    - 11:00: 1 invocation, 9 input and 4 output tokens. Not a ScholarChain prompt, which runs about 900 tokens; an outside smoke test.
+    - 12:00: 6 invocations, 5,382 input and 1,444 output tokens. These are the 6 INVALID responses.
+    - 17:00: 1 invocation, 933 input and 226 output tokens. This is the verification call, and it matches the run manifest's live usage.
+    - No client errors, server errors or throttles.
+    - us-east-2: 1 invocation on 2026-11-16 UTC, before the Phase 5 live work.
+    - So 5 journaled sends without a response never became Bedrock invocations.
+  - **Conservative project count kept at 12 (the larger of the journal and CloudWatch); 28 remain.**
+- **Final-run preparation (no inference):**
+  - The verification cache and provenance were copied, verified identical, to `<scratchpad>/p5-final/{live,dryrun}`. The originals are untouched.
+  - Settings: max-calls 28; 28 × 12288 output tokens is within 417,792.
+  - Run ID `…0000000000e5` (e1–e4 are used).
+  - **Offline replay dry run** (run ID …e6): exit 0. 17 sendable; 1 replayed (the accepted decision, not billed); 16 cache misses; 0 calls; the journal is unchanged.
+  - Waiting for the human's explicit approval of the live run with max-calls 28.
+- **H30 recorded.**
+- The orchestrator ran the live command (00:06:28–00:07:19Z, 2026-11-21): exit 1, `adjudication stage: bedrock: transport failure: software.amazon.awssdk.core.exception.SdkClientException (fail closed; no SDK retry)`.
+  - **1 send journaled** (attempt 1, 00:07:16Z); no cache entry; no output. The project count is now **13; 27 remain**.
+  - Cause, inferred: the Java SDK credential chain resolves no credentials in the orchestrator's shell, although the CLI's `sts get-caller-identity` succeeds. Not verified further, because the guard forbids inspecting credential environment variables.
+- Not retried. The settings were lowered to max-calls 27, and the command was packaged as `<scratchpad>/p5-final/run-live.sh` (syntax-checked) for the human to run in their own terminal, where the 17:02 verification worked.
+- **Run 2, by the human from their terminal (00:13:38–00:14:45Z, 2026-11-21):** exit 1, `transport failure: com.anthropic.errors.RateLimitException (fail closed; no SDK retry)`. Journal 2 → 15 lines (13 sends).
+  - **Cache:** 13 entries (11 VALID, 2 INVALID). No provenance or output, because the run fails closed.
+  - **Per item:**
+    - 10 new decisions got a VALID answer.
+    - 1 decision (md1:16f3…) was INVALID twice, giving `LLM_INVALID_OUTPUT`. The validator errors were `unknown citedFields: feature.title.similarity` and `feature.title.MISSING`: real schema errors by the model inside a correct fence, which H28 rightly rejects.
+    - 1 send (md1:bd9a…) was throttled.
+    - 4 items were never sent.
+  - **CloudWatch 00:14Z:** Invocations 12, InvocationThrottles 1, input 11,092 and output 3,056 tokens. This matches the journal exactly. The 00:07Z send of run 1 has no CloudWatch record, so it never reached Bedrock.
+  - **Service quotas, read-only:** "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5" = **10**; the tokens-per-minute quota is 5,000,000. Cause: **account quota throttling (requests per minute)**. The runner sends back to back, about 1.3 s apart, with no pacing, so it sent 13 requests in 17 s.
+- **Project count: 13 + 13 = 26 journaled sends, 14 remain.** CloudWatch shows 20 invocations plus 1 throttle.
+- **Offline replay of a copy of the cache** (run ID …e7, mode replay): exit 0. 17 sendable, **11 replayed (6 accept, 3 reject, 2 abstain), 6 cache misses**, 0 calls. The originals are unchanged.
+- **Offline preview EvaluateRun FULL `--base-run` on …e7:** exit 0, after sbt's default 1 GB heap ran out of memory; `-J-Xmx6g` was used.
+  - v3 compatibility passed.
+  - LLM-adjudicated row: n = 4 test items (researcher), sample P 1.000, R 0.750; preview only.
+  - The generated threat text "llmPathNotExercised … pending" is now stale, an emitted string in `Analyses.Threats`.
+- **Prepared run 3:** max-calls 9, below 10 per minute; project total 26 + 9 = 35. Script: `<scratchpad>/p5-final/run-live-3.sh`, syntax-checked. It snapshots the evidence to the private root before and after the run. Waiting for the human's approval.
+- **Sufficiency assessment for the human: INCOMPLETE.** A8 (the LLM-adjudicated per-path metrics, README :1232) is not met by one live call. It is closed either by (a) the remaining targeted L1 run plus EvaluateRun `--base-run`, or by (b) a recorded deviation decision. Phase 6 is separately blocked on DP-4. Waiting on the human's choice.
+
+### 2026-11-20: H31, the paced final run and ER-K1
+
+- **H31:** the human approves one final run of at most 9 attempts, with pacing for the 10 requests-per-minute quota, and the threat-text correction (ER-K1). On failure: no more AWS troubleshooting; document the limits and prepare the commit.
+- **Pacing design, no code change.** The runner has no pacing setting, and once its budget is spent it stops replaying cached items too (`AdjudicationRun.attempt`: `billable && exhausted`). So the run is split into two sub-runs on the same cache and provenance:
+  - sub-run 3a: `adjudication-3a.conf` (max-calls 4), output `live/output`, run ID …e5;
+  - a 75 s pause;
+  - sub-run 3b: `adjudication-3b.conf` (max-calls 5), output `live/output-b`, run ID …e8. It is skipped if 3a's `adjudication.summary` shows `budgetExhausted` 0, and not started if 3a fails.
+  - At most 5 sends in any minute; at most 4 + 5 = 9 in all; per-directory cap check 15 + 4 and then at most 19 + 5, both ≤ 40.
+- Script: `<scratchpad>/p5-final/run-live-3-paced.sh`, syntax-checked. It refuses unless the two settings files say 4 and 5, the journal has exactly 15 lines, and no output or snapshot directory exists. It snapshots `p5-final` to the private root before and after. The earlier unpaced script is renamed `run-live-3-unpaced-SUPERSEDED.sh` and was never run.
+- **ER-K1** dispatched to entity-resolution-engineer (the only editing agent).
+- **ER-K1 accepted.** The agent's `testOnly AnalysesSuite` run: 11 passed. Review R-ER-K1: APPROVE (F2 nit: "ran live once" compresses several invocations into one campaign; left for the human). Orchestrator §8.2 `sbt -batch check`: exit 0. Passed 257 + 646 + 384 + 34, 0 failed. markTestRun inputs-sha256 `63bf1f9b29b33de21622bc5e8896c450ea2f32038c62e43156695ba62c62f248` over 397 files.
+- **Handed to the human:** `run-live-3-paced.sh`, to run from the authenticated terminal.
+
+### 2026-11-20: H31 outcome and Phase 5 closing (H32)
+
+- **Sub-run 3a** (the human's terminal, 04:43:19Z-04:44:13Z): exit 1, `com.anthropic.errors.PermissionDeniedException`. 1 journaled send (md1:16f3…, 04:44:11Z); no output; sub-run 3b not started. Per H31, no AWS troubleshooting: the cause was not investigated, and CloudWatch was not checked.
+- **Project count: 27 of 40 journaled.** No further calls are authorized in Phase 5 (H32).
+- **Evidence integrity, read-only:**
+  - The cache entries file `22ae8913…` matches its name and the manifest: 13 entries, 11 VALID and 2 INVALID.
+  - The cache is identical before and after 3a (`diff -r` against the before snapshot). The after snapshot equals the live directory.
+  - The journal went from 15 to 16 lines, and only the 3a line is new.
+- **Final offline evaluation:** EvaluateRun FULL `--base-run` on replay run e7 (the same cache, entries `22ae8913…`), with the code after ER-K1. Exit 0; compat v3 passed.
+  - `evaluation.json` `c07e1720…bcded6`, `evaluation.md` `4b69015e…e34b7` (scratchpad, outside Git). These differ from the preview only in the corrected threat text.
+  - Pooled weighted P 1.000 [0.892-1.000], R 0.725 [0.585-0.832], F1 0.841.
+  - LLM-adjudicated row: n = 4, P 1.000 [0.433-1.000], R 0.793 [0.327-0.968].
+  - Coverage limits are in `phase-05-live-verification-record.md`.
+- **Docs updated:**
+  - decision register: the H30 and H31 outcomes, and H32;
+  - the live-verification record, rewritten as PARTIAL;
+  - checklist A8 (partially met, a documented deviation) and A12;
+  - a gate record addendum for the human to sign, which does not change the signed decision.
+- **Guard over-block:** a Bash command carrying Markdown text was blocked as a possible marker write (B10 class). It was not retried; the same edit was made with the Edit tool, the documented workaround.
+- **Final orchestrator `sbt -batch check`:** exit 0. Passed 384 + 34 + 257 + 646, 0 failed. markTestRun inputs-sha256 `63bf1f9b29b33de21622bc5e8896c450ea2f32038c62e43156695ba62c62f248` over 397 files.
+- **Git review:** 14 modified and 7 new files, all in Phase 5 scope (ER-J1, ER-J2, ER-K1, docs). Nothing staged. A scan for AWS key patterns, private keys, bearer tokens, home or scratchpad paths, the private root and email found nothing. No evidence, cache, label or temporary files are in the working tree.
+- **Phase 5 status:** the offline deliverable is ACCEPTED (H27, commit `1d1db94`). The live LLM evaluation is PARTIAL (11 of 17, H32), and A8 is not fully met. Phase 6 has not begun (DP-4).

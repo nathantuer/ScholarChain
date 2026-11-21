@@ -310,9 +310,10 @@ object Analyses {
       "are very wide and indicative only"),
     "unverifiedTitleSearch" -> ("the 12 OpenAlex title-search works for DBLP records without a " +
       "DOI are unverified first hits (DS1); pairs involving them may be wrong at the source"),
-    "llmPathNotExercised" -> ("the LLM adjudication path is built and tested offline (Bedrock " +
-      "adjudicator, targeted mode, er-eval-compat-v3); the bounded live run is pending a separate " +
-      "human authorization (H27 Option B), so its rows, if any, are not yet evidence of its quality"),
+    "llmPathNotExercised" -> ("the LLM adjudication path ran live once, bounded and targeted " +
+      "(H30, H31): only the 17-item LLM band of the t360 base run, one model and prompt version " +
+      "(er-adjudication-prompt-v1, er-eval-compat-v3); its per-path rows rest on very few labeled " +
+      "test items, so they are indicative only and not evidence of its quality in general"),
     "estimatorAssumptions" -> ("the weighted estimator rests on PROPOSED assumptions: " +
       "sampling-hash order stands in for random selection, labels and test membership are " +
       "missing at random within each cell, Kish n_eff with Wilson is approximate, and uncovered " +

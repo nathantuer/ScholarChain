@@ -384,10 +384,12 @@ class AnalysesSuite extends munit.FunSuite {
       assert(th("labelerBlinding").str.contains("describe the strata"))
       assert(th("workCellSize").str.contains("A11"))
       assert(th("workCellSize").str.contains("1 to 5 items"))
-      // ER-I1 item 1: the LLM threat reflects H27 Option B, not DP-3.
-      assert(th("llmPathNotExercised").str.contains("built and tested offline"))
+      // ER-K1 item 2: the LLM threat reflects the bounded live run (H30, H31), not DP-3.
+      assert(th("llmPathNotExercised").str.contains("ran live once"))
+      assert(th("llmPathNotExercised").str.contains("H31"))
+      assert(th("llmPathNotExercised").str.contains("indicative only"))
       assert(th("llmPathNotExercised").str.contains("er-eval-compat-v3"))
-      assert(th("llmPathNotExercised").str.contains("H27 Option B"))
+      assert(!th("llmPathNotExercised").str.contains("pending"))
       assert(!th("llmPathNotExercised").str.contains("DP-3"))
       val md = Evaluation.markdown(rep)
       Vector(

@@ -969,6 +969,7 @@ object AdjudicationRunner {
               Right(true)
             }
           recorded.flatMap { _ =>
+            // H28: the shared validator accepts the one exact ```json fence on the raw text.
             AdjudicationResponse.validate(raw, req) match {
               case Right(resp) => finish(it, req, resp)
               case Left(es) if !adjudicator.billable =>

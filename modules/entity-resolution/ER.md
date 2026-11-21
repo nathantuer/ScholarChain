@@ -1552,7 +1552,13 @@ a coauthor (the full values are decoded and compared), and with each character c
 ### 14.3 Response schema `er-adjudication-response-v1`
 
 The answer must be exactly one JSON object (only JSON whitespace, that is space, tab, LF and CR,
-around it; a BOM or other Unicode space is invalid; no prose, no Markdown fences; at most 16384
+around it; a BOM or other Unicode space is invalid; no prose; no Markdown fence except one
+optional exact fence (H28): after the JSON whitespace is trimmed, text of exactly the form
+"```json", LF or CRLF, body, LF or CRLF, "```" is validated as the body (JSON whitespace
+trimmed) under every rule here; a body containing "```", a bare or other info string ("```",
+"```JSON"), no newline after the info string, an unclosed fence, a second fence, prose inside or
+outside the fence and tilde fences are invalid; the raw text, including the fence, is what is
+stored and hashed; at most 16384
 UTF-16 code units, checked first, before the whitespace is trimmed (NIT-D); no unpaired
 surrogate) with exactly these keys and no others.
 
@@ -2001,10 +2007,23 @@ the cache-before-use, budget guard, strict validator, one retry and provenance u
   `BedrockAdjudicator.live(settings)`, which refuses every mode except `live` before it builds
   anything, and which only `ResolveRun` calls.
 - **Client.** `AnthropicOkHttpClient.builder().backend(backend).maxRetries(0).build()`, where
-  the backend is `BedrockMantleBackend.builder().awsCredentialsProvider(
-  DefaultCredentialsProvider.builder().build()).region(Region.of(<settings region>)).build()`.
+  the backend is `BedrockBackend.builder().awsCredentialsProvider(
+  DefaultCredentialsProvider.builder().build()).region(Region.of(<settings region>)).build()`
+  (`com.anthropic.bedrock.backends.BedrockBackend`, the Bedrock InvokeModel backend).
+  Using `BedrockBackend` instead of DP3-B's `BedrockMantleBackend` is a deviation from DP3-B,
+  ratified by the human in H29.
   The AWS SDK resolves the standard credential chain at run time; no credential is read in code,
-  logged or cached, and `fromEnv` is never called. `maxRetries(0)`: the SDK never retries; a
+  logged or cached, and `fromEnv` is never called. **Bearer token (ER-J2, H29).** In mode `live`,
+  `BedrockAdjudicator.live` refuses to build the client when `AWS_BEARER_TOKEN_BEDROCK` is set
+  and non-empty, telling the operator to unset it. The check (`bearerTokenRefusal`) is pure over
+  an injected environment map, tests only the variable's presence and never puts its value in
+  a message, and runs after the mode check and before any client is built, so before any
+  attempt-journal write or send. Unset or empty passes. In the 2.75.0 jar (`javap -c -p`),
+  `BedrockBackend$Builder` reads that variable only in `fromEnv(AwsCredentialsProvider)` and only
+  when the provider argument is null. `build()` refuses a builder that holds both a provider and
+  an API key. At request time `authorizeRequest` signs with the provider when one is set, and uses
+  `Bearer <apiKey>` only when no provider is set. So on this code path the variable is ignored;
+  the refusal is defence in depth. `maxRetries(0)`: the SDK never retries; a
   test builds the client on an inert stub backend and pins `options().maxRetries() == 0` (ER-G2
   NIT-3). Transport level: in the 2.75.0 jar, the constructor of
   `com.anthropic.client.okhttp.OkHttpClient` builds its `okhttp3.OkHttpClient.Builder` with
@@ -2264,6 +2283,10 @@ repository and replace every placeholder:
 - `cache-dir` and `provenance-dir`: fresh absolute directories (the cumulative cap counts what
   they already hold; record them in the gate record).
 
+In the shell that runs the command, unset AWS_BEARER_TOKEN_BEDROCK (`unset
+AWS_BEARER_TOKEN_BEDROCK`). A live run refuses to build the client while it is set and non-empty
+(ER-J2, H29).
+
 Then:
 
 ```text
@@ -2289,6 +2312,8 @@ on this machine, not what AWS billed. The authority on usage and cost is AWS, re
 
 1. Run window: the start and end times (UTC) of the `ResolveRun` command, the model ID and the
    Region from the filled settings file, and the fresh `cache-dir` and `provenance-dir`.
+   Confirm that you unset AWS_BEARER_TOKEN_BEDROCK in the shell that ran the command (ER-J2,
+   H29). Record only that it was unset, never a value.
 2. CloudWatch, namespace `AWS/Bedrock`, dimension `ModelId` = the model ID (or the
    inference-profile ID), in that Region, over the run window, statistic Sum, period covering the
    window: `Invocations`, `InputTokenCount`, `OutputTokenCount`. For example (read-only; run by
@@ -2836,9 +2861,8 @@ refine groups are a further, unmeasured loss (HP5).
    intervals are very wide and indicative only.
 6. **Unverified title-search hits:** the 12 OpenAlex title-search works are unverified first hits
    (DS1).
-7. **LLM path not exercised live (key `llmPathNotExercised`):** built and tested offline (Bedrock
-   adjudicator, targeted mode, `er-eval-compat-v3`); the bounded live run is pending a separate human
-   authorization (H27 Option B).
+7. **LLM path (key `llmPathNotExercised`):** ran live once, bounded and targeted (H30, H31), only the
+   17-item LLM band of the t360 base run, one model and prompt version; its rows are indicative only.
 8. **PROPOSED estimator assumptions** (§16.4).
 9. **Gold-set size:** 200 evaluated test rows are required (README.md:464, :1230); the 168-pair
    exception is unverified (H19, H20) and not applied.

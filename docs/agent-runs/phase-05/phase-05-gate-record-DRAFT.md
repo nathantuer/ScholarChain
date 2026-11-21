@@ -1,4 +1,4 @@
-# Phase 5 gate record 
+# Phase 5 gate record
 
 ## Decision
 
@@ -35,6 +35,18 @@
 
 - **DP-4:** the entity-resolution output layout and contracts that Phase 6 reads (domain-engineer; human sign-off).
 - **DP-1:** the ER configuration contract. It is needed only if later stages read the thresholds.
+
+## Addendum (2026-11-20): live LLM evaluation, partial (H30-H32)
+
+Prepared by the orchestrator. It does not change the signed decision above, which covers the offline deliverable.
+
+- **Status of the live part: PARTIAL, a documented deviation on A8 (H32).** 11 of the 17 targeted LLM-band items have VALID live decisions. 6 do not.
+- **Why it stopped:** a 10 requests-per-minute quota throttle (H30 run 2), then `PermissionDeniedException` (H31). Its cause was not investigated: the human stopped AWS troubleshooting.
+- **Calls:** 27 of the 40-call cap journaled; CloudWatch matches the journal for run 2.
+- **Offline result from cached decisions** (replay run e7, EvaluateRun FULL `--base-run`, compat v3 passed): pooled weighted P 1.000, R 0.725, F1 0.841. LLM-adjudicated row: n = 4, P 1.000, R 0.793. Indicative only (`phase-05-live-verification-record.md`).
+- **Threat text corrected** (ER-K1, review R-ER-K1 APPROVE).
+- **Final check:** see `progress-ledger.md`, 2026-11-20 closing entry.
+- **Human sign-off of this addendum:** [human]. **Date:** [human]
 
 ## Commit
 

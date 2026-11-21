@@ -6,7 +6,7 @@ import scala.util.control.NonFatal
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.bedrock.backends.BedrockMantleBackend
+import com.anthropic.bedrock.backends.BedrockBackend
 import com.anthropic.models.messages.{Message, MessageCreateParams}
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider
 import software.amazon.awssdk.regions.Region
@@ -164,13 +164,23 @@ object BedrockAdjudicator {
   /** The stop reason of a refusal (`StopReason.REFUSAL` in the SDK). */
   val RefusalStopReason: String = "refusal"
 
+  /** The environment variable that must be unset or empty for a live run (ER-J2, H29). */
+  val BearerTokenVar: String = "AWS_BEARER_TOKEN_BEDROCK"
+
   /**
-   * The production adjudicator of settings `mode = live`. Builds the SDK client on the Bedrock
-   * Mantle backend from the settings region and the standard AWS credential chain
-   * (`DefaultCredentialsProvider`), resolved by the AWS SDK at run time; no credential is read,
-   * logged or cached here, and `fromEnv` is never called. `maxRetries(0)`: no SDK retry. Only
-   * `ResolveRun` calls this, only in `live` mode; no test calls it.
+   * ER-J2 (H29): the pure live-mode refusal over an injected environment. A non-empty
+   * `AWS_BEARER_TOKEN_BEDROCK` is refused (fail closed), so the live client can only authenticate
+   * through the explicit AWS credential provider. Only the presence of the variable is tested; its
+   * value is never read into the message.
    */
+  def bearerTokenRefusal(env: Map[String, String]): Option[String] =
+    if (env.get(BearerTokenVar).exists(_.nonEmpty))
+      Some(
+        s"bedrock: $BearerTokenVar is set; unset it before a live run " +
+          "(the live client authenticates only through the AWS credential provider; fail closed)"
+      )
+    else None
+
   /**
    * The SDK client on a given backend, with `maxRetries(0)` (no SDK retry). ER-G2 NIT-3: a test
    * builds it on an inert stub backend (no request is made) and reads `options().maxRetries()`. The
@@ -182,17 +192,39 @@ object BedrockAdjudicator {
   ): com.anthropic.client.AnthropicClient =
     AnthropicOkHttpClient.builder().backend(backend).maxRetries(0).build()
 
+  /**
+   * The production adjudicator of settings `mode = live`. Builds the SDK client on `BedrockBackend`
+   * (the Bedrock InvokeModel backend; ratified by H29 as a deviation from DP3-B, which named
+   * `BedrockMantleBackend`) from the settings region and the standard AWS credential chain
+   * (`DefaultCredentialsProvider`), resolved by the AWS SDK at run time; no credential is read,
+   * logged or cached here, and `fromEnv` is never called. A set `AWS_BEARER_TOKEN_BEDROCK` is
+   * refused before anything is built ([[bearerTokenRefusal]]). `maxRetries(0)`: no SDK retry. Only
+   * `ResolveRun` calls this, only in `live` mode; no test builds a client with it.
+   */
   def live(s: AdjudicationSettings): Either[String, BedrockAdjudicator] =
+    liveWith(s, Option(System.getenv(BearerTokenVar)).map(BearerTokenVar -> _).toMap)
+
+  /** [[live]] over an injected environment (ER-J2): the refusals run before any client is built. */
+  private[er] def liveWith(
+      s: AdjudicationSettings,
+      env: Map[String, String]
+  ): Either[String, BedrockAdjudicator] =
     if (s.mode != AdjudicationMode.Live) Left("bedrock: only settings mode live builds a client")
     else
-      try {
-        val backend = BedrockMantleBackend
-          .builder()
-          .awsCredentialsProvider(DefaultCredentialsProvider.builder().build())
-          .region(Region.of(s.region))
-          .build()
-        Right(BedrockAdjudicator(s.modelId, SdkMessagesTransport(client(backend))))
-      } catch {
-        case NonFatal(e) => Left(s"bedrock: cannot build the client: ${e.getClass.getName}")
+      bearerTokenRefusal(env) match {
+        case Some(refusal) => Left(refusal)
+        case None => build(s)
       }
+
+  private def build(s: AdjudicationSettings): Either[String, BedrockAdjudicator] =
+    try {
+      val backend = BedrockBackend
+        .builder()
+        .awsCredentialsProvider(DefaultCredentialsProvider.builder().build())
+        .region(Region.of(s.region))
+        .build()
+      Right(BedrockAdjudicator(s.modelId, SdkMessagesTransport(client(backend))))
+    } catch {
+      case NonFatal(e) => Left(s"bedrock: cannot build the client: ${e.getClass.getName}")
+    }
 }

@@ -431,6 +431,101 @@ class AdjudicatorSuite extends munit.FunSuite {
     }
   }
 
+  // --- ER-J1 (H28): one exact ```json fence, the same validator on every path -----------------
+
+  private def fenced(s: String): String = "```json\n" + s + "\n```"
+
+  test("H28: record of a fenced valid response is VALID, raw text and its sha256 kept") {
+    withTmp { d =>
+      val cache = AdjudicationCache(d)
+      val r = req(item(1))
+      val raw = fenced(answer(r))
+      assertEquals(CacheSeed.record(cache, r, Model, raw, AdjudicatorKind.Live), Right(true))
+      val es = Fixtures.right(cache.entries)
+      assertEquals(es.map(_("status").str), Vector("VALID"))
+      assertEquals(es.head("rawResponse").str, raw)
+      assertEquals(es.head("responseSha256").str, Adjudication.sha256Hex(raw))
+      assertEquals(cache.lookupValid(r, Model), Right(Some(raw)))
+    }
+  }
+
+  test("H28: a fenced malformed response is recorded INVALID and never returned") {
+    withTmp { d =>
+      val cache = AdjudicationCache(d)
+      val r = req(item(1))
+      val raw = "```json\n{\"decision\":\"ACCEPT\",\n```"
+      Fixtures.right(CacheSeed.record(cache, r, Model, raw, AdjudicatorKind.Live))
+      val es = Fixtures.right(cache.entries)
+      assertEquals(es.map(_("status").str), Vector("INVALID"))
+      assertEquals(es.head("rawResponse").str, raw)
+      assertEquals(cache.lookupValid(r, Model), Right(None))
+    }
+  }
+
+  test("H28: a live run on a fenced response and its replay give the same decision") {
+    withTmp { d =>
+      val cache = AdjudicationCache(d)
+      val (rl, sl) = ok(Vector(item(1)), live((r, _) => fenced(answer(r))), cache = Some(cache))
+      assertEquals((sl.calls, sl.invalidResponses, sl.retries), (1, 0, 0))
+      val es = Fixtures.right(cache.entries)
+      assertEquals(es.map(_("status").str), Vector("VALID"))
+      assertEquals(es.head("rawResponse").str, fenced(answer(req(item(1)))))
+      val (rr, sr) = ok(Vector(item(1)), ReplayAdjudicator(Model, cache))
+      assertEquals((sr.replayed, sr.cacheMiss, sr.invalidResponses), (1, 0, 0))
+      val a = adjudicated(rl.head).decision
+      val b = adjudicated(rr.head).decision
+      assertEquals(a.decision, MatchOutcome.Accepted)
+      assertEquals(b, a)
+      // ER-J2 m2: the provenance hash is the hash of the raw fenced text and of the cache entry.
+      val fencedSha = Adjudication.sha256Hex(fenced(answer(req(item(1)))))
+      assertEquals(adjudicated(rl.head).provenance.responseSha256, fencedSha)
+      assertEquals(adjudicated(rl.head).provenance.responseSha256, es.head("responseSha256").str)
+      assertEquals(adjudicated(rr.head).provenance.responseSha256, fencedSha)
+    }
+  }
+
+  test("ER-J2 m1: an INVALID entry, then a VALID one with the same key and sha256, is replayable") {
+    withTmp { d =>
+      val cache = AdjudicationCache(d)
+      val r = req(item(1))
+      val raw = fenced(answer(r))
+      // A pre-H28 record of the same fenced text, seeded at store level as INVALID.
+      val old = ujson.Obj(
+        "adjudicatorKind" -> AdjudicationCache.Live,
+        "cacheKey" -> AdjudicationCache.keyOf(r, Model),
+        "errors" -> ujson.Arr(ujson.Str("not a single JSON object (pre-H28)")),
+        "modelId" -> Model,
+        "policyVersion" -> r.policyVersion,
+        "promptVersion" -> r.promptVersion,
+        "rawResponse" -> raw,
+        "requestSha256" -> r.sha256,
+        "responseSha256" -> Adjudication.sha256Hex(raw),
+        "status" -> AdjudicationCache.Invalid
+      )
+      assertEquals(CacheSeed.seedStoreEntry(d, old), Right(()))
+      assertEquals(cache.lookupValid(r, Model), Right(None))
+      assertEquals(CacheSeed.record(cache, r, Model, raw, AdjudicatorKind.Live), Right(true))
+      val es = Fixtures.right(cache.entries)
+      assertEquals(es.size, 2)
+      assertEquals(es.map(_("status").str).sorted, Vector("INVALID", "VALID"))
+      assertEquals(es.map(_("cacheKey").str).distinct, Vector(AdjudicationCache.keyOf(r, Model)))
+      assertEquals(es.map(_("responseSha256").str).distinct, Vector(Adjudication.sha256Hex(raw)))
+      assertEquals(cache.lookupValid(r, Model), Right(Some(raw)))
+    }
+  }
+
+  test("H28: a fenced invalid response in a live run is retried, then LLM_INVALID_OUTPUT") {
+    withTmp { d =>
+      val cache = AdjudicationCache(d)
+      val bad = live((r, _) => "```JSON\n" + answer(r) + "\n```")
+      val (rs, s) = ok(Vector(item(1)), bad, cache = Some(cache))
+      val st = Fixtures.right(cache.entries).map(_("status").str)
+      assert(st.nonEmpty && st.forall(_ == "INVALID"), st.toString)
+      assertEquals((s.calls, s.invalidResponses, s.retries), (2, 2, 1))
+      assertEquals(kept(rs.head)._2, "LLM_INVALID_OUTPUT")
+    }
+  }
+
   test("cache: a second, different VALID response for one key is refused") {
     withTmp { d =>
       val cache = AdjudicationCache(d)

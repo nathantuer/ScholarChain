@@ -269,7 +269,38 @@ object AdjudicationResponse {
   ): Either[Vector[String], AdjudicationResponse] = {
     // NIT-D: the length check runs before any other work on the raw text, including jsonTrim.
     if (raw.length > MaxLength) Left(Vector(s"response longer than $MaxLength characters"))
-    else validateBounded(raw, jsonTrim(raw), request)
+    else
+      unfence(jsonTrim(raw)) match {
+        case Left(e) => Left(Vector(e))
+        case Right(json) => validateBounded(raw, json, request)
+      }
+  }
+
+  private val FenceOpen = "```json"
+  private val FenceClose = "```"
+
+  /**
+   * H28 (ER.md section 14.3): one optional fence around the answer. When the trimmed text is
+   * exactly "```json" + (LF or CRLF) + body + (LF or CRLF) + "```", the result is jsonTrim(body); a
+   * body that itself contains "```" is an error. Any other text is returned unchanged, so every
+   * other fence form (bare, other info string, no newline, unclosed, prose around it, tildes) fails
+   * the single-object check that follows. The raw text is never altered.
+   */
+  private def unfence(trimmed: String): Either[String, String] = {
+    val openLen =
+      if (trimmed.startsWith(FenceOpen + "\r\n")) FenceOpen.length + 2
+      else if (trimmed.startsWith(FenceOpen + "\n")) FenceOpen.length + 1
+      else -1
+    val closeLen =
+      if (trimmed.endsWith("\r\n" + FenceClose)) FenceClose.length + 2
+      else if (trimmed.endsWith("\n" + FenceClose)) FenceClose.length + 1
+      else -1
+    if (openLen < 0 || closeLen < 0 || trimmed.length < openLen + closeLen) Right(trimmed)
+    else {
+      val body = trimmed.substring(openLen, trimmed.length - closeLen)
+      if (body.contains(FenceClose)) Left("response has more than one Markdown fence")
+      else Right(jsonTrim(body))
+    }
   }
 
   private def validateBounded(
@@ -281,7 +312,9 @@ object AdjudicationResponse {
     if (!Adjudication.isWellFormedUtf16(raw))
       Left(Vector("response contains an unpaired surrogate"))
     else if (!trimmed.startsWith("{") || !trimmed.endsWith("}"))
-      Left(Vector("response is not a single JSON object (no prose or fences allowed)"))
+      Left(
+        Vector("response is not a single JSON object (no prose; only one exact ```json fence)")
+      )
     else
       Try(ujson.read(trimmed)).toOption match {
         case Some(obj: ujson.Obj) =>

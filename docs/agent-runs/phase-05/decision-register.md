@@ -137,6 +137,49 @@ These are the human's own words, summarized with section references.
   - **Option B:** finish the offline Phase 5 work and commit first. The live Bedrock run follows separately, as a follow-up evidence commit. Until then the LLM path is recorded as "built and tested offline; live run pending".
   - **Proceed:** offline tasks 2–5 (cleanup order, full check, final leakage review, path redaction, gate preparation). Avoid cosmetic changes and extra review loops.
   - **Not authorized:** AWS, live calls, commits and pushes. The human commits and pushes, with no Claude attribution (H26).
+- **H28 (2026-11-20): optional ```json fence in live responses.**
+  - The human reports that Bedrock and Claude Haiku 4.5 work. Six live responses were received, and all were marked INVALID only because valid JSON was wrapped in a ```json fence. The runner strips the fence, but `AdjudicationCache.record` validates the original text.
+  - **Approved:** the smallest consistent fix. One exact optional ```json fence is accepted around otherwise strictly valid JSON, in the shared validator, so the live path, the cache record, the cache lookup and replay all agree.
+  - **Preserve:** the raw response text, its sha256, provenance, and strict validation of the JSON contents. The ER.md §14.3 "no Markdown fences" rule is amended only to this extent.
+  - **Not authorized:** changes to existing cache records, unrelated code changes, AWS or live calls, commits and pushes.
+  - **Orchestrator note:** the run happened outside this session. `AdjudicationRun.scala` (2026-11-20 15:21 CST) and `BedrockAdjudicator.scala` (11:57 CST) were changed after the final check and review R-FINAL-05, by no recorded work order. These changes go to review with this fix.
+
+- **H29 (2026-11-20): `BedrockBackend` ratified; R-ER-J1 repair approved.**
+  - **Keep `BedrockBackend`** as a deliberate deviation from DP3-B (Mantle). Reason: it connected to Bedrock and returned real Claude Haiku 4.5 responses.
+  - **Approved work order (ER-J2):**
+    1. Remove the DEBUG stderr line (M1).
+    2. Update the docs and comments to `BedrockBackend` (M2).
+    3. Verify, or handle safely, the `AWS_BEARER_TOKEN_BEDROCK` credential precedence.
+    4. Add the two regression tests (m1, m2).
+    5. Full check and a focused re-review.
+  - **Not authorized:** AWS calls, changes to existing cache records, commits, pushes, and changes beyond these issues.
+
+- **H30 (2026-11-20): final live adjudication run approved (Option A, L1).**
+  - The human approves the prepared live run with **max-calls 28**, run ID `…0000000000e5`, on the 17-item t360 LLM-band list.
+  - The cache and provenance are a verified copy of the verification run's, so the accepted item replays without billing.
+  - Project budget: 12 sends journaled (CloudWatch shows 8 invocations), so 12 + 28 ≤ 40. A fresh cache does not reset the project budget.
+  - The human delegates execution of the live command to the orchestrator; ER.md §14.8 otherwise says the human runs it.
+  - **Then:** the offline EvaluateRun FULL with `--base-run`, documentation, final checks, and preparation of the manual commit.
+  - **Not authorized:** more than 28 attempts, commits, pushes, Phase 6.
+  - **Outcome:** run 1 (orchestrator shell) failed on Java SDK credentials after 1 journaled send that never reached Bedrock; run 2 (human terminal) failed closed on `RateLimitException` after 13 sends (account quota: 10 requests per minute). 26 sends journaled in the project, 14 remain.
+
+- **H31 (2026-11-20): one final recovery run approved, at most 9 more attempts.**
+  - The human approves one final run of **at most 9** Bedrock attempts, within the 40-call project budget (26 + 9 = 35).
+  - It must respect the 10 requests-per-minute quota with pacing and preserve all cached decisions and evidence.
+  - **Pacing (orchestrator design, no code change):** two sub-runs on the same cache and provenance, `max-calls 4` then `max-calls 5`, at least 70 s apart; the second is skipped if the first leaves nothing unadjudicated. At most 5 sends in any minute.
+  - The human approves the one-line correction of the stale `llmPathNotExercised` threat text, with tests and review (work order ER-K1).
+  - The human runs the script from their authenticated terminal.
+  - **If this attempt fails:** no further AWS troubleshooting. Document the limits honestly and prepare Phase 5 for commit anyway.
+  - **Not authorized:** switching API providers, commits, pushes, Phase 6.
+  - **Outcome:** sub-run 3a failed closed on `com.anthropic.errors.PermissionDeniedException` after 1 journaled send (04:44:11Z, item md1:16f3…). Sub-run 3b was not started. No output was written and the cache is unchanged. 27 sends are journaled in the project (counted conservatively), so 13 remain unused.
+
+- **H32 (2026-11-20): Phase 5 closes with a documented deviation on A8.**
+  - The human stops all AWS troubleshooting and authorizes no further Bedrock calls in Phase 5.
+  - 6 of the 17 targeted LLM-band items stay unadjudicated live: 4 never sent, 1 throttled (H30 run 2), and 1 with an INVALID output twice that was re-sent once and denied (H31).
+  - The 11 VALID cached decisions are kept. The LLM-path metrics are reported from an offline cache replay (run …e7), labeled with their coverage limits.
+  - **A8 is not fully met.** Phase 5 is not claimed as fully accepted: the offline deliverable stays ACCEPTED (H27), and the live LLM evaluation is partial.
+  - The cause of the permission denial was not investigated (H31: no further troubleshooting).
+  - **Authorized:** documentation, final checks, and preparing the commands for the human's commit and push. **Not authorized:** commits or pushes by agents, Phase 6, provider switches.
 
 ## Orchestrator interpretations (routine; the human may override)
 

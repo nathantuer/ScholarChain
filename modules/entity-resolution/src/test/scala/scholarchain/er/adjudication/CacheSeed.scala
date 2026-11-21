@@ -15,6 +15,15 @@ object CacheSeed {
   ): Either[String, Boolean] = cache.record(request, modelId, raw, kind)
 
   /**
+   * ER-J2 m1: appends `entry` to the cache store in `dir` at store level, without the validator, to
+   * simulate an entry recorded under an older rule (for example a pre-H28 INVALID record of fenced
+   * text). Test use only, temp directories only.
+   */
+  def seedStoreEntry(dir: java.nio.file.Path, entry: ujson.Obj): Either[String, Unit] =
+    SealedJsonlStore(dir, "cache", AdjudicationCache.Format, AdjudicationCache.EntryKeys)
+      .update(_ => Right(Vector(entry)))
+
+  /**
    * R-ER-D2b NIT-8: a store update during which another writer's token replaces this writer's lock
    * token. Returns the update result and the lock path.
    */

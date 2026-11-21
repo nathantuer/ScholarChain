@@ -257,12 +257,61 @@ class AdjudicationSuite extends munit.FunSuite {
     invalid(answer(ids = Seq(cand.rightId, cand.candidateId)))
   }
 
-  test("schema: prose or Markdown fences around the JSON are invalid") {
-    invalid("Here is my answer: " + answer())
-    invalid("```json\n" + answer() + "\n```")
-    invalid(answer() + " I am sure.")
+  test("schema: prose, and every Markdown fence form except the one exact json fence, is invalid") {
+    val a = answer()
+    invalid("Here is my answer: " + a)
+    invalid(a + " I am sure.")
     invalid("not json")
-    invalid("[" + answer() + "]")
+    invalid("[" + a + "]")
+    invalid("```\n" + a + "\n```") // bare fence
+    invalid("```JSON\n" + a + "\n```")
+    invalid("```javascript\n" + a + "\n```")
+    invalid("```json " + a + "\n```") // no newline after the info string
+    invalid("```json" + a + "\n```")
+    invalid("```json\n" + a + "```") // no newline before the closing fence
+    invalid("```json\n" + a) // unclosed
+    invalid("```json\n" + a + "\n") // unclosed
+    invalid("```json\n" + a + "\n```\n```json\n" + a + "\n```") // two fences
+    invalid("```json\n```json\n" + a + "\n```\n```") // fence inside the body
+    invalid("Here it is:\n```json\n" + a + "\n```") // prose before
+    invalid("```json\n" + a + "\n```\nI am sure.") // prose after
+    invalid("```json\nAnswer: " + a + "\n```") // prose inside
+    invalid("```json\n" + a + "\nDone.\n```") // prose inside
+    invalid("~~~json\n" + a + "\n~~~") // tilde fence
+    invalid("```json\n```")
+    invalid("```json\n\n```")
+    invalid("﻿```json\n" + a + "\n```") // BOM outside the fence
+  }
+
+  test("H28: one exact ```json fence around a valid answer is accepted, LF and CRLF") {
+    val a = answer()
+    def ok(raw: String) = Fixtures.right(valid(raw).left.map(_.mkString("; ")))
+    val plain = ok(a)
+    for {
+      raw <- Seq(
+        "```json\n" + a + "\n```",
+        "```json\r\n" + a + "\r\n```",
+        "```json\r\n" + a + "\n```",
+        "  \n```json\n  " + a + "  \n```\n\t"
+      )
+    } {
+      val r = ok(raw)
+      assertEquals(r.decision, plain.decision)
+      assertEquals(r.candidateIds, plain.candidateIds)
+      assertEquals(r.confidence, plain.confidence)
+      // the hash is of the raw text, fence included
+      assertEquals(r.rawSha256, Adjudication.sha256Hex(raw))
+    }
+  }
+
+  test("H28: a fence does not relax the JSON rules (malformed, extra key, duplicate, ids)") {
+    invalid("```json\n{\"decision\":\"ACCEPT\",\n```") // malformed
+    invalid("```json\n" + answer().dropRight(1) + ",\"extra\":1}\n```") // additional property
+    invalid("```json\n" + answer().dropRight(1) + ",\"decision\":\"REJECT\"}\n```") // duplicate
+    invalid("```json\n" + answer(ids = Seq(cand.leftId)) + "\n```")
+    invalid("```json\n" + answer(decision = "MAYBE") + "\n```")
+    invalid("```json\r\n" + answer(confidence = "1.5") + "\r\n```")
+    invalid("```json\n[" + answer() + "]\n```")
   }
 
   test("schema: unknown or empty citedFields are invalid") {
