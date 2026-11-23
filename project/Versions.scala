@@ -57,6 +57,21 @@ object Versions {
   final val hadoop = "3.4.2"
   final val spark = "4.1.3"
 
+  // AWS SDK for Java 2.x (software.amazon.awssdk): one value for every SDK module the build names
+  // directly (storage: s3, dynamodb, s3vectors, neptunedata, apache-client). 2.46.8 is the SDK
+  // version already on the build through anthropic-java-bedrock (entityResolution), so the
+  // cross-module tests classpath sees one SDK version (Phase 7 decision O2, STORAGE.md section 8).
+  // dependency-updater may change the value (all SDK modules move together; a change must keep the
+  // anthropic-java-bedrock alignment or report the eviction); build-engineer owns the entry.
+  final val awsSdkV2 = "2.46.8"
+
+  // parquet-mr (org.apache.parquet:parquet-hadoop), storage's reader for the Phase 6 Parquet
+  // outputs, Optional scope (ruling O9). 1.16.0 is the parquet-mr version Spark 4.1.3 uses, so the
+  // reader matches the writer and the cross-module tests classpath sees one Parquet version
+  // (decision O2, STORAGE.md section 8). dependency-updater may change the value only together with
+  // a Spark move that keeps this alignment; build-engineer owns the entry.
+  final val parquet = "1.16.0"
+
   // scalafmt core. sbt-scalafmt and the scalafmt CLI read the version from .scalafmt.conf, which
   // must carry the same literal; verifyBuildPolicy (part of `sbt check`) fails when they differ.
   final val scalafmt = "3.11.5"

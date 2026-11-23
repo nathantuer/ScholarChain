@@ -1,5 +1,9 @@
 # ScholarChain infrastructure: bounded EMR run of the Spark graph stage (Phase 6)
 
+Sections 1-8 cover the Phase 6 roots `base` and `emr-run`. Sections 9 and 10 cover the Phase 7
+storage integration roots `storage-it` and `neptune-it` (work order I7): Terraform source only,
+formatted and validated, **never planned, applied or deployed by an agent**.
+
 Owner: infra-engineer. Authority: decision register, Phase 6 round 2 ("EMR preparation authorized
 (authoring only)", "EMR path"); background `docs/agent-runs/phase-06/report-I1-infra-engineer.md`.
 
@@ -453,8 +457,8 @@ source, the file count and the marker SHA-256.
 
 | Pin | Value | Where |
 |---|---|---|
-| Terraform CLI | `= 1.17.0` | `required_version` in `base/versions.tf` and `emr-run/versions.tf` |
-| AWS provider | `= 6.73.0` | `required_providers` in both `versions.tf`; hashes in each `.terraform.lock.hcl` |
+| Terraform CLI | `= 1.17.0` | `required_version` in the `versions.tf` of `base`, `emr-run`, `storage-it` and `neptune-it` |
+| AWS provider | `= 6.73.0` | `required_providers` in every `versions.tf`; hashes in each `.terraform.lock.hcl` (the two Phase 7 lock files are byte-identical copies of the `base` lock file) |
 | EMR release | `emr-spark-8.2.0` | `emr-run/main.tf` `local.release_label` |
 
 **Ledger question for the human:** CLAUDE.md says every pinned dependency version lives in the
@@ -560,3 +564,315 @@ them. Terminated instances disappear from listings about an hour after terminati
   the instance role could delete it. The `emr-run` precondition
   (`data.aws_s3_object.spark_events_marker`, section 1.4) catches a deleted marker at the next
   plan, and a reviewed plan of `base` re-creates it.
+
+## 9. Phase 7 root `storage-it` (bounded storage integration stack)
+
+Authority: work order I7, decisions B-25 and P7-0 (`docs/agent-runs/phase-07/decision-register.md`).
+Design source: `modules/storage/STORAGE.md` sections 3.8, 4, 5.2, 5.6, 9, 11. **Nothing in this
+section has been planned, applied or deployed.** P7-0 forbids every live AWS request in Phase 7,
+including `terraform plan`. Each step below is for the human, after a separate explicit approval
+that names the account, Region, resources, cost cap and the test window (B-25).
+
+### 9.1 What it creates
+
+| Resource | Count | Notes |
+|---|---|---|
+| `aws_dynamodb_table.store` | 6 | `<table_prefix>-run-ledger`, `-entity-link-cache`, `-query-session`, `-evidence-bundle`, `-artifact-registry`, `-researcher-metric-cache` (default prefix `scholarchain-it`). Keys `pk` (S, hash) and `sk` (S, range) on every table (STORAGE.md section 4). On demand. No GSI or LSI, no TTL (section 4: "TTL: none"; section 4.3: QuerySession has no TTL). PITR off and deletion protection off (disposable stack). Encryption at rest with the AWS owned key. |
+| `aws_s3vectors_vector_bucket.store` | 1 | Default name `scholarchain-it-vectors`, SSE-S3. ENHANCED by default for buckets created on or after 2026-09-30 [V9]; the design fits CLASSIC limits either way. |
+| `aws_s3vectors_index.it_test` | 1 | `scholarchain-it-test-v1`: dimension 8, cosine, float32, non-filterable `textHash`, `textS3Uri` (`S3VectorsIT.TestIndex`, section 9). |
+| `aws_s3vectors_index.production` | 0 or 5 | `researcher-profile-v1`, `collaboration-community-v1`, `paper-abstract-v1`, `collaboration-path-v1`, `topic-institution-summary-v1`; float32, metric `production_index_distance_metric` (default cosine), non-filterable keys of `IndexSchemas` (6 common keys, plus `venueEdgeId` for `paper-abstract-v1`). **Created only when `production_index_dimension` is set.** The dimension is immutable and fixed by the Phase 8 model, so the default `null` creates none. |
+| `aws_iam_role.loader` + inline policy | 1 + 1 | `scholarchain-it-storage-loader`, for the human-run `StorageLoadMain` and the `RequiresAws` ITs. |
+| `aws_iam_role.runtime` + inline policy | 1 + 1 | `scholarchain-it-storage-runtime-ro`, read-only. |
+
+There is no new S3 bucket. Objects go in the `base` bucket (STORAGE.md section 11 item 1:
+"Existing retained bucket, a test prefix"), which is read from `../base/terraform.tfstate`
+through `terraform_remote_state`. **`base` must therefore exist (applied) before `storage-it` can
+be planned.**
+
+IAM (no `*` action, no `*` resource on any data store; no delete, create or admin action):
+
+| Role | Statement | Actions | Resources |
+|---|---|---|---|
+| loader | ListBucketForNotFound | `s3:ListBucket` | base bucket ARN, no `s3:prefix` condition (review R-P7 m3; see below) |
+| loader | ReadGraphOutputs | `s3:GetObject` | `output/graph/*` |
+| loader | PutIfAbsentStoragePrefixes | `s3:GetObject`, `s3:PutObject` | `scholarchain/semantic-context/*`, `scholarchain/reports/*`, `scholarchain/logs/*` |
+| loader | IntegrationTestObjects | `s3:GetObject`, `s3:PutObject` | `it/*` |
+| loader | LoaderTables | `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `Query` | run-ledger, entity-link-cache, artifact-registry, researcher-metric-cache |
+| loader | WriteVectors | `s3vectors:PutVectors`, `GetVectors` | test index, plus the five indexes when they exist (explicit index ARNs) |
+| loader | DescribeAnyIndexInBucket | `s3vectors:GetIndex` | `<vector bucket ARN>/index/*` (review R-P7 m4; see below) |
+| loader | QueryTestIndex | `s3vectors:QueryVectors` | test index only |
+| runtime | ReadSummaryDocumentsAndEvidence | `s3:GetObject` | `scholarchain/semantic-context/*`, `scholarchain/reports/evidence-bundles/*` |
+| runtime | ReadTables | `dynamodb:GetItem`, `Query` | all six tables |
+| runtime | QueryProductionIndexes (only when the five exist) | `s3vectors:QueryVectors`, `GetVectors` | the five indexes |
+
+Prefixes are variables (`graph_root_prefix`, `store_root_prefix`, `it_object_prefix`). The
+Neptune data-plane statements of both roles come from `neptune-it` (section 10).
+`s3vectors:GetIndex` as the action behind `describeIndex` is an expectation (STORAGE.md section
+14 item 26 [U]); `S3VectorsIT` shows it.
+
+**Role trust (review R-P7 n5).** Both roles trust only the principals in
+`trusted_principal_arns`. The variable has no default and its validation requires at least one
+IAM role or user ARN (`arn:aws:iam::<12 digits>:role/...` or `:user/...`). The account root is
+not accepted and there is no fallback to it. **Before any plan, the human names their own role**,
+for example `-var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]'` or a
+`*.tfvars` file kept out of Git. A plan without it stops with a validation error.
+
+**Why `s3:ListBucket` has no prefix condition (review R-P7 m3).** S3 answers a `GetObject` or
+`HeadObject` of a missing key with 404 only when the caller has `s3:ListBucket` on the bucket;
+without it the answer is 403. Object requests carry no `s3:prefix` key, so the earlier
+prefix-conditioned grant would not have counted, and the absent-object contract (`FILE_MISSING`
+in the loaders, the absent-object case of `S3ObjectStoreIT`) would have become an authorization
+error. The cost is that the loader can list key names (not read contents) in the whole base
+bucket. Every object-level grant (`GetObject`, `PutObject`) stays prefix-scoped. That this grant
+makes S3 return 404 for this role is **[U] until the first approved `RequiresAws` window**.
+
+**Why `GetIndex` is on `index/*` (review R-P7 m4).** `describeIndex` of an index that does not
+exist must come back as not-found (`INDEX_NOT_FOUND`), not access denied, so `GetIndex` (read-only
+metadata) is granted on every index ARN of this vector bucket. `PutVectors`, `GetVectors` and
+`QueryVectors` stay on the explicit index ARNs. The not-found behaviour is **[U] until the first
+approved `RequiresAws` window** (`S3VectorsIT`).
+
+Open items, not granted here: writes to QuerySession and EvidenceBundle by the runtime services
+(Phase 10, STORAGE.md section 4.3 open item); the ECS task trust of the runtime role (Phase
+12/13).
+
+Tags (provider `default_tags`, on every taggable resource): `project=scholarchain`,
+`phase=phase-07`, `stack=storage-it`, `cost-guard=destroy-after-test`. Inline role policies
+cannot carry tags.
+
+### 9.2 Estimated cost (estimates from STORAGE.md section 11, N. Virginia prices [V10], not verified for us-east-2)
+
+| Item | Per hour while it exists, idle | One test window (the three ITs, minutes) |
+|---|---|---|
+| 6 on-demand tables | no hourly charge; storage of a few KB, negligible | under $0.01 (about 60 items and a few hundred reads, even at ten times the extracted prices [U]) |
+| Vector bucket + test index | no hourly charge; storage $0.06 per GB-month for 23 small vectors, negligible | under $0.001 (2-3 PUT calls billed at 128 KB each, a few queries) |
+| Test objects in the base bucket | negligible | under $0.01 |
+| IAM roles | free | free |
+| **Total** | **about $0 per hour** | **under $0.02** |
+
+The five production indexes add no charge while empty; they are not created by default.
+Population is Phase 8.
+
+### 9.3 Human-only steps (after a recorded approval; never by an agent)
+
+```bash
+cd infra/terraform/storage-it
+terraform init                                   # local backend; hashicorp/aws 6.73.0, verified against the lock file
+terraform plan -out=storage-it.tfplan \
+  -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]'   # required (n5); live read of AWS, the first billable-adjacent step
+terraform show -no-color storage-it.tfplan > storage-it.plan.txt
+shasum -a 256 storage-it.tfplan                  # record this checksum with the approval
+```
+
+Expected plan with the defaults: **`Plan: 12 to add, 0 to change, 0 to destroy.`** That is 6
+tables, 1 vector bucket, 1 index (`scholarchain-it-test-v1`), 2 roles and 2 role policies. With
+`production_index_dimension` set it is 17 to add (5 more indexes). Review: Region us-east-2;
+each table has `hash_key = "pk"`, `range_key = "sk"`, `billing_mode = "PAY_PER_REQUEST"`, no
+`global_secondary_index`, no `ttl`; the index has dimension 8, cosine, float32 and exactly
+`textHash`, `textS3Uri` as non-filterable keys; the role policies match the table in section 9.1;
+both trust policies name exactly the principals you passed, and no `:root` principal;
+no `"*"` action and no `"*"` resource; the four tags on every resource. Then, after recording the
+approval and the checksum under `docs/agent-runs/`:
+
+```bash
+shasum -a 256 storage-it.tfplan                  # must equal the recorded checksum
+terraform apply storage-it.tfplan
+terraform output                                 # values for the IT storage configuration file
+```
+
+The outputs map to the `StorageSettingsLoader` keys: `store_root` to `scholarchain.store.root`,
+`graph_root` to `graph-root`, `table_prefix` to `dynamodb.table-prefix`, `vector_bucket_name`
+to `vectors.bucket`. The IT profile (`SCHOLARCHAIN_STORAGE_IT_PROFILE`) assumes
+`loader_role_arn`.
+
+### 9.4 Teardown (human) and checks
+
+Order: destroy `neptune-it` first if it exists (section 10.4). Its data-plane policies are
+attached to this root's roles, and a role with an inline policy that this root does not manage
+cannot be deleted.
+
+1. Data deletion (human, record the approval): the IT objects under `it/` in the base bucket,
+   `aws s3 rm s3://<bucket_name>/it/ --recursive`, and anything a test wrote under
+   `scholarchain/` (Phase 7 writes none outside `it/`).
+2. Destroy:
+
+```bash
+cd infra/terraform/storage-it
+terraform plan -destroy -out=storage-it-destroy.tfplan \
+  -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]'   # same value as the apply; expect 12 to destroy (17 with the five indexes), nothing from base
+terraform apply storage-it-destroy.tfplan
+```
+
+   Destroying the tables and indexes deletes their items and vectors. That is the human's data
+   deletion, covered by the destroy approval.
+
+3. Read-only checks (agents may run them too):
+
+```bash
+aws dynamodb list-tables --region us-east-2 \
+  --query "TableNames[?starts_with(@, 'scholarchain-it-')]"                       # []
+aws s3vectors list-vector-buckets --region us-east-2 \
+  --query "vectorBuckets[?starts_with(vectorBucketName, 'scholarchain-it-')]"     # [] (field names [U])
+aws iam get-role --role-name scholarchain-it-storage-loader                         # NoSuchEntity
+aws iam get-role --role-name scholarchain-it-storage-runtime-ro                     # NoSuchEntity
+aws s3 ls s3://<bucket_name>/it/                                                     # empty
+```
+
+## 10. Phase 7 root `neptune-it` (Neptune, last and separately approved)
+
+Design source: STORAGE.md sections 3.8 and 11 item 4. Neptune is the only item with a running
+hourly charge, so it has its own root and its own approval. **Nothing in this section has been
+planned, applied or deployed.**
+
+### 10.1 What it creates
+
+Always (no hourly charge):
+
+| Resource | Notes |
+|---|---|
+| 2 x `aws_subnet.neptune_private` | `10.42.16.0/24` (us-east-2a) and `10.42.17.0/24` (us-east-2b) in the base VPC. No public IP. A Neptune subnet group needs two AZs; `base` has one public subnet. |
+| `aws_route_table.neptune_private` + 2 associations | Local route only: no internet gateway route, no NAT gateway. |
+| `aws_vpc_endpoint.s3_private` | S3 gateway endpoint on that route table (loader prerequisite [V1]; free). Policy: `s3:GetObject`, `s3:ListBucket`, `s3:GetBucketLocation` on the base bucket only. It is a second endpoint, not a change to the base endpoint. |
+| `aws_neptune_subnet_group.it` | The two private subnets. |
+| `aws_security_group.neptune` | Ingress TCP 8182 only from the client group; egress TCP 443 to the S3 endpoint prefix list. No CIDR ingress. |
+| `aws_security_group.neptune_client` | No ingress; egress TCP 8182 to the cluster group. For the client (section 10.3). |
+| `aws_iam_role.neptune_bulk_loader` + inline policy | Trust `rds.amazonaws.com` (the service principal Neptune uses for its roles, [U] against the archived pages) with `aws:SourceAccount`. `s3:ListBucket` (prefixes `output/graph/*`, `it/*`) and `s3:GetObject` on `output/graph/*` and `it/*`: "S3 Read and List only" [V1]. |
+
+Only with `neptune_enabled = true` (billable):
+
+| Resource | Notes |
+|---|---|
+| `aws_neptune_cluster.it[0]` | `scholarchain-neptune-it`, port 8182, `iam_database_authentication_enabled = true`, bulk-loader role attached, storage encrypted (AWS managed key), `deletion_protection = false`, `backup_retention_period = 1` (minimum), `skip_final_snapshot = true`, private subnets, no public endpoint. Preconditions require `stop_by_utc` and an exact `engine_version`. |
+| `aws_neptune_cluster_instance.it[0]` | One instance, `db.t4g.medium` (or `db.t3.medium`), `publicly_accessible = false`. |
+| 2 inline policies on the `storage-it` roles | loader: `neptune-db:StartLoaderJob`, `GetLoaderJobStatus`, `ListLoaderJobs`, and `ReadDataViaQuery` restricted to openCypher; runtime: `ReadDataViaQuery` (openCypher) and `GetQueryStatus`. Resource: `arn:aws:neptune-db:us-east-2:<account>:<cluster resource ID>/*`. |
+
+Never granted (STORAGE.md section 3.8): `WriteDataViaQuery`, `DeleteDataViaQuery`, `CancelQuery`,
+`ResetDatabase`, `CancelLoaderJob`. Unverified items: the `neptune-db:QueryLanguage` value
+strings (section 14 item 7), which is why the comparison is `StringEqualsIgnoreCase` on
+`opencypher`; whether `neptune-db:connect` is still required (item 6; not granted); whether
+`GetQueryStatus` carries the language key (`IfExists` is used). `NeptuneIT` shows all three. If
+the loader gets `LOAD_S3_ACCESS_DENIED_ERROR`, check the endpoint policy and the egress rule
+first.
+
+Tags: as in `storage-it`, with `stack=neptune-it`. The cluster and instance also carry
+`cost-guard-stop-by=<stop_by_utc>`. **Terraform does not stop anything at that time; the human
+destroys.**
+
+Inputs: the `base` state (subnet ID, from which the VPC is found, and the bucket) and the
+`storage-it` state (role names, prefixes). **Both roots must be applied before `neptune-it` can
+be planned**, which matches STORAGE.md section 11 ("every Neptune step last").
+
+Role trust (review R-P7 n5): this root creates no role that a person assumes. The bulk-loader role
+trusts only the Neptune service principal, and the data-plane policies attach to the two
+`storage-it` roles, whose trust is the required, non-empty `trusted_principal_arns` of
+`storage-it` (section 9.1; no account-root fallback). So **the human names their role in
+`storage-it` before any plan of either root**; `neptune-it` has no `trusted_principal_arns`
+variable, because it has no human trust policy to fill.
+
+### 10.2 Estimated cost (estimates from STORAGE.md section 11 [V10], not verified for us-east-2)
+
+| Configuration | Per hour | One test window (about 1 hour, `NeptuneIT`) |
+|---|---|---|
+| `neptune_enabled = false` (default) | $0: subnets, route table, gateway endpoint, security groups, subnet group, IAM | $0 |
+| Enabled, account in the Neptune free trial (750 h of db.t3/t4g.medium, 10 M I/O, 1 GB storage, 1 GB backup, 30 days) | about $0 | about $0 for the cluster; **whether this account qualifies is unknown**, check before approval |
+| Enabled, no free trial | under $0.35 for the instance (bounded by the db.r5.large example of $0.348 per hour; the t4g/t3.medium price was not visible [U]); storage $0.10 per GB-month and I/O $0.20 per million, negligible for 22 elements | **under $0.40** including a client estimated at about $0.01 per hour |
+| Client network items (public IPv4, NAT gateway, interface endpoints) | not looked up [U] | depends on section 10.3 |
+| **Forgotten cluster, no trial** | about $0.35 | **about $8 per day; reaches the $25 ceiling in about three days** |
+
+### 10.3 In-VPC client: TODO (human decision)
+
+The cluster is reachable only inside the VPC [V6]. STORAGE.md section 11 names "a small EC2
+instance or a Lambda function" and does not choose, and each choice has network charges that
+were not priced. So this root creates **no client**, only the client security group
+(`neptune_client_security_group_id` output). The options, for the human:
+
+- **A. EC2 in the base public subnet** (smallest Graviton or burstable instance), public IPv4,
+  no inbound rule, reached through SSM Session Manager over the internet gateway, instance
+  profile allowed to assume the loader role. Adds the instance (estimated about $0.01 per hour
+  [U]) and a public IPv4 address ($0.005 per hour, the Phase 6 Pricing API rate in section 2). It
+  needs a JDK, sbt and a checkout of the repository on the instance to run `NeptuneIT`, plus an
+  AMI choice. Recommended as the cheapest option without a NAT gateway or interface endpoints.
+- **B. EC2 in a private subnet** with SSM interface endpoints (`ssm`, `ssmmessages`,
+  `ec2messages`). These bill per endpoint per AZ per hour [U], which is likely more than A for
+  one hour. It also needs a way to fetch the JDK and the repository without internet access.
+- **C. Lambda in the private subnets.** No hourly charge, but `NeptuneIT` is an MUnit suite run
+  by sbt, so this would need a separate packaged test harness (build-engineer packaging plus new
+  code). Not a fit for Phase 7.
+
+After the human chooses, infra-engineer adds the client in a reviewed change: a `count` behind
+its own flag, the needed egress rules on the client group, and the instance profile.
+
+### 10.4 Human-only steps (after a separate recorded approval with the stop time; never by an agent)
+
+1. Read-only checks before the approval: whether the free trial applies, an engine version that
+   offers the class
+   (`aws neptune describe-orderable-db-instance-options --engine neptune --db-instance-class db.t4g.medium --region us-east-2`),
+   and that no Neptune cluster exists yet
+   (`aws neptune describe-db-clusters --region us-east-2 --query 'length(DBClusters)'`).
+2. Network only (optional, free), with the defaults:
+
+```bash
+cd infra/terraform/neptune-it
+terraform init
+terraform plan -out=neptune-it.tfplan
+terraform show -no-color neptune-it.tfplan > neptune-it.plan.txt
+shasum -a 256 neptune-it.tfplan
+```
+
+   Expected with the defaults: **`Plan: 14 to add, 0 to change, 0 to destroy.`** That is 2
+   subnets, 1 route table, 2 associations, 1 endpoint, 1 subnet group, 2 security groups,
+   1 ingress rule, 2 egress rules, 1 role and 1 role policy. No `aws_neptune_cluster` and no
+   instance.
+
+3. The test window (billing starts at the apply):
+
+```bash
+terraform plan -out=neptune-it.tfplan \
+  -var neptune_enabled=true \
+  -var stop_by_utc=<approved stop time, e.g. 2026-12-01T19:00:00Z> \
+  -var engine_version=<exact version from step 1>
+terraform show -no-color neptune-it.tfplan > neptune-it.plan.txt
+shasum -a 256 neptune-it.tfplan                  # record with the approval
+```
+
+   Expected: **18 to add** from empty (the 14 above plus the cluster, the instance and the two
+   data-plane policies), or **4 to add** after step 2. Review: `instance_class` is
+   `db.t4g.medium` or `db.t3.medium`; exactly one `aws_neptune_cluster_instance`;
+   `iam_database_authentication_enabled = true`; `publicly_accessible = false`;
+   `deletion_protection = false`; `backup_retention_period = 1`; `skip_final_snapshot = true`;
+   the ingress rule refers to the client group, with no CIDR; the data-plane policies contain
+   none of the never-granted actions. Then `shasum` again, compare, and run
+   `terraform apply neptune-it.tfplan`.
+
+### 10.5 Teardown (human, by the approved stop time) and checks
+
+```bash
+cd infra/terraform/neptune-it
+terraform plan -destroy -out=neptune-it-destroy.tfplan \
+  -var neptune_enabled=true -var stop_by_utc=<same> -var engine_version=<same>
+# expect 18 to destroy (14 if the cluster was never enabled); nothing from base or storage-it
+terraform apply neptune-it-destroy.tfplan
+```
+
+To end only the billable part and keep the free network: plan with `neptune_enabled=false`
+(expect 4 to destroy). Destroying the cluster deletes the graph (no final snapshot). That is the
+human's data deletion, covered by the approval; the graph is reloadable from the Phase 6 CSV.
+
+Read-only checks afterwards (agents may run them):
+
+```bash
+aws neptune describe-db-clusters --region us-east-2 \
+  --query "DBClusters[?starts_with(DBClusterIdentifier, 'scholarchain-neptune-it')]"     # []
+aws neptune describe-db-instances --region us-east-2 \
+  --query "DBInstances[?starts_with(DBInstanceIdentifier, 'scholarchain-neptune-it')]"   # []
+aws neptune describe-db-cluster-snapshots --region us-east-2 \
+  --query "DBClusterSnapshots[?starts_with(DBClusterIdentifier, 'scholarchain-neptune-it')]"  # []
+aws ec2 describe-instances --region us-east-2 \
+  --filters Name=tag:stack,Values=neptune-it Name=instance-state-name,Values=pending,running,stopping,stopped \
+  --query 'length(Reservations)'                                                          # 0
+aws ec2 describe-network-interfaces --region us-east-2 \
+  --filters Name=group-id,Values=<neptune security group id> --query 'length(NetworkInterfaces)'  # 0
+```
+
+Also check in the console that no Neptune cluster, instance or snapshot is left (STORAGE.md
+section 11), and look at Billing a day later (billing lag, B-25).

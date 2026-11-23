@@ -1,0 +1,2 @@
+No Phase 7 commit yet. The human stages, commits and pushes; record the accepted commit hash here
+afterwards. Base commit at the start of Phase 7: f4123d5 (Phase 6: human gate accepted).

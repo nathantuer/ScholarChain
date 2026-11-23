@@ -197,6 +197,16 @@ lazy val hadoopClientRuntime = "org.apache.hadoop" % "hadoop-client-runtime" % V
 // Spark publishes Scala 2.13 artifacts only; Scala 3 consumes them through the 2.13 binary.
 lazy val sparkSql =
   ("org.apache.spark" %% "spark-sql" % Versions.spark).cross(CrossVersion.for3Use2_13)
+// AWS SDK for Java 2.x synchronous service clients and the one synchronous HTTP client (storage).
+// Every module at Versions.awsSdkV2. Only synchronous clients are used, so the Netty async HTTP
+// client is excluded wherever a service module pulls it in.
+lazy val awsSdkStorage = Seq("s3", "dynamodb", "s3vectors", "neptunedata", "apache-client").map {
+  artifact =>
+    ("software.amazon.awssdk" % artifact % Versions.awsSdkV2)
+      .exclude("software.amazon.awssdk", "netty-nio-client")
+}
+// parquet-mr reader for Phase 6 Parquet outputs (storage, Optional scope; ruling O9).
+lazy val parquetHadoop = "org.apache.parquet" % "parquet-hadoop" % Versions.parquet
 
 // ---------------------------------------------------------------------------------------------
 // Packaging
@@ -290,7 +300,18 @@ lazy val storage = project
   .settings(
     commonSettings,
     name := "scholarchain-storage",
-    libraryDependencies += slf4jApi
+    // Compile: slf4j-api and the AWS SDK clients (STORAGE.md section 8). No sso, ssooidc, or sts
+    // until an approved profile type is known.
+    // Optional (ruling O9, finding m5): parquet-hadoop and the shaded Hadoop client pair. sbt puts
+    // the Optional configuration on storage's own compile, runtime, and test classpaths
+    // (CompileInternal, RuntimeInternal, TestInternal), but dependsOn(storage) maps compile->compile
+    // only, so rag, services, and their assemblies never receive these jars. Only
+    // scholarchain.storage.parquet may reference their classes (STORAGE.md section 1).
+    libraryDependencies ++= Seq(slf4jApi) ++ awsSdkStorage ++ Seq(
+      parquetHadoop % Optional,
+      hadoopClientApi % Optional,
+      hadoopClientRuntime % Optional
+    )
   )
 
 lazy val rag = project
