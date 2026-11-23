@@ -1,0 +1,33 @@
+{
+  "code": "DUPLICATE_SLOT_SPLIT_IDENTITY",
+  "detail": "slot (w1:doi:10.5555/12345678, position 2) is held by two researchers; source records sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241 (authorCount 2) and sw1:fb6813c73195bb1280b1d1b0841d455134eb8d7e266e0744daf39e7e995c2ed0 (authorCount 2)",
+  "entityIds": [
+    "am1:d67a08553481bee13f5b42d52524b0bf387b6e7a0ef0ca455eb38088b0202966",
+    "am1:e5dcb26d242721c643149e01a03e5d5180be327b291bdd96ce64e56513ea0889",
+    "r1:orcid:0000-0002-1825-0097",
+    "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+  ],
+  "policyVersion": "graph-policy-1",
+  "provenance": {
+    "policyVersion": "graph-policy-1",
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "au1:8cb3a41f7ed729eaf45274afccbb78a3bfff6e7ed4ee145c685d6115ea2fb863"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "windowLabel": "w2020-2025"
+}

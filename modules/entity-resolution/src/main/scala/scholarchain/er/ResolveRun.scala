@@ -13,7 +13,7 @@ import scala.util.{Try, Using}
 
 import scholarchain.core.ids.{IdEncoding, RunIds, StableIds}
 import scholarchain.core.json.Json
-import scholarchain.core.layout.{CuratedLayout, JsonLinesFiles}
+import scholarchain.core.layout.{CuratedLayout, JsonLinesFiles, ResolutionLayout, RunCompletion}
 import scholarchain.core.model.{
   AuthorshipRecord,
   CanonicalResearcher,
@@ -22,6 +22,7 @@ import scholarchain.core.model.{
   MatchOutcome,
   Provenance,
   RunInput,
+  RunCompleteFile,
   RunManifest,
   SnapshotRef,
   SourceType
@@ -111,7 +112,9 @@ import scholarchain.er.scoring.{PipelineRules, ScoringPolicy, Thresholds}
  *     `authorships/part-00000.jsonl.gz`, each with `_SUCCESS`;
  *   - `cluster-report.json`, `conflict-groups.json` (the K1 report), `coverage.json`,
  *     `summary.json` (canonical JSON);
- *   - `run-manifest.json` (a core `RunManifest`, one canonical line plus `\n`).
+ *   - `run-manifest.json` (a core `RunManifest`, one canonical line plus `\n`);
+ *   - `_RUN_COMPLETE.json` (core `RunComplete`, `run-complete-v1`, D4-4), written last: it lists
+ *     every other file of the run directory with size, SHA-256 and JSON Lines record count.
  *
  * On an unmergeable collision (DP-5 option b, H21; ER.md section 12.7) no run directory is written;
  * the diagnostic `_collisions-run=<label>.json` is written atomically beside it. A later successful
@@ -126,7 +129,7 @@ object ResolveRun {
    * Code version written into the run manifest. A hand-maintained literal (review R-ER-B2 NIT-7),
    * not the git commit or build version: that choice is open point P8 (ER.md section 11.4).
    */
-  val CodeVersion: String = "scholarchain-entity-resolution/er-d2"
+  val CodeVersion: String = "scholarchain-entity-resolution/er-e1"
 
   /** Directory of the derived outputs under the output root (decision O5, interim). */
   val DerivedDir: String = "derived/entity-resolution"
@@ -147,6 +150,15 @@ object ResolveRun {
   val ResolvedWorksFile: String = "resolved-works.jsonl.gz"
   val AuthorshipsDir: String = "authorships"
   val ClusterReportFile: String = "cluster-report.json"
+
+  /**
+   * The run completion marker (D4-4; CONTRACTS.md section 6.4), written last in the temporary run
+   * directory, before the rename. The name comes from core [[ResolutionLayout]] (`er-layout-v1`).
+   */
+  val RunCompleteName: String = ResolutionLayout.Files.RunComplete
+
+  /** Prefix of the temporary marker file inside the temporary run directory. */
+  val TmpRunCompletePrefix: String = "_tmp-run-complete-"
 
   /** Prefix of the DP-5 collision diagnostic written beside the (absent) run directory. */
   val CollisionsFilePrefix: String = "_collisions-run="
@@ -1291,6 +1303,94 @@ object ResolveRun {
     Files.createFile(dir.resolve(JsonLinesFiles.SuccessMarker))
   }
 
+  /** Lowercase hex SHA-256 of a file's bytes, streamed. */
+  private def sha256Hex(p: Path): String = {
+    val md = java.security.MessageDigest.getInstance("SHA-256")
+    Using.resource(Files.newInputStream(p)) { in =>
+      val buf = new Array[Byte](1 << 16)
+      var n = in.read(buf)
+      while (n >= 0) {
+        if (n > 0) md.update(buf, 0, n)
+        n = in.read(buf)
+      }
+    }
+    md.digest().map(b => f"${b & 0xff}%02x").mkString
+  }
+
+  /**
+   * Line count of a JSON Lines file (`.jsonl` or `.jsonl.gz`, decompressed): the number of `\n`,
+   * plus one for a final line without a line feed.
+   */
+  private[er] def lineCount(p: Path): Long = {
+    val raw = Files.newInputStream(p)
+    val in =
+      if (p.getFileName.toString.endsWith(".gz")) new java.util.zip.GZIPInputStream(raw) else raw
+    Using.resource(in) { s =>
+      val buf = new Array[Byte](1 << 16)
+      var lines = 0L
+      var last: Int = '\n'.toInt
+      var n = s.read(buf)
+      while (n >= 0) {
+        var i = 0
+        while (i < n) {
+          if (buf(i) == '\n'.toByte) lines += 1
+          i += 1
+        }
+        if (n > 0) last = buf(n - 1).toInt
+        n = s.read(buf)
+      }
+      if (last != '\n'.toInt) lines + 1 else lines
+    }
+  }
+
+  /**
+   * The listing of a run directory for the marker (D4-4): every regular file under `dir`, with its
+   * path relative to `dir` (`/` separators), size, SHA-256, and the line count of a JSON Lines
+   * file. The order is not significant; [[RunCompletion.build]] sorts.
+   */
+  def listing(dir: Path): Vector[RunCompleteFile] =
+    Using
+      .resource(Files.walk(dir))(_.iterator().asScala.filter(Files.isRegularFile(_)).toVector)
+      .map { f =>
+        val rel = dir.relativize(f).iterator().asScala.map(_.toString).mkString("/")
+        RunCompleteFile(
+          path = rel,
+          bytes = Files.size(f),
+          sha256 = sha256Hex(f),
+          records = Option.when(RunCompletion.isJsonLines(rel))(lineCount(f))
+        )
+      }
+
+  /**
+   * Builds and writes `_RUN_COMPLETE.json` in `dir` (E1 item 1; CONTRACTS.md section 6.4): the
+   * listing of every file already in `dir` except the marker, stage `entity-resolution`, the
+   * manifest's parent run IDs, policy versions and code version; canonical JSON line plus `\n`,
+   * written to a temporary file in `dir` and moved into place. Throws when the marker does not
+   * build or cannot be written; the caller fails the run and publishes nothing.
+   */
+  private[er] def writeRunComplete(dir: Path, m: RunManifest): Path = {
+    val marker = RunCompletion
+      .build(
+        runId = m.runId,
+        stage = Stage,
+        parentRunIds = m.parentRunIds,
+        policyVersions = m.policyVersions,
+        codeVersion = m.codeVersion,
+        listing = listing(dir),
+        markerPath = RunCompleteName
+      )
+      .fold(es => throw new IllegalStateException(s"run marker: ${es.mkString("; ")}"), identity)
+    val path = dir.resolve(RunCompleteName)
+    val tmp = Files.createTempFile(dir, TmpRunCompletePrefix, ".json")
+    try {
+      writeText(tmp, RunCompletion.render(marker))
+      // createTempFile makes the file 600; the marker is 644 like the other files.
+      Files.setPosixFilePermissions(tmp, DiagnosticPermissions)
+      Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE)
+    } finally Files.deleteIfExists(tmp): Unit
+    path
+  }
+
   private def deleteTree(p: Path): Unit =
     if (Files.exists(p))
       Using.resource(Files.walk(p))(_.iterator().asScala.toVector).reverse.foreach(Files.delete)
@@ -1330,6 +1430,19 @@ object ResolveRun {
       clock: Clock,
       beforeMove: Path => Unit,
       setMode: Path => Unit
+  ): Either[Failure, (Path, Resolution)] =
+    run(a, clock, beforeMove, setMode, (dir, m) => writeRunComplete(dir, m): Unit)
+
+  /**
+   * [[run]] with a further test hook (work order E1): `markerWriter` writes the run completion
+   * marker into the temporary directory, so a test can force a marker failure. `private[er]`.
+   */
+  private[er] def run(
+      a: Args,
+      clock: Clock,
+      beforeMove: Path => Unit,
+      setMode: Path => Unit,
+      markerWriter: (Path, RunManifest) => Unit
   ): Either[Failure, (Path, Resolution)] = {
     def fail(m: String) = Left(Failure(1, m))
     val startedAt = Instant.now(clock).toString
@@ -1395,7 +1508,7 @@ object ResolveRun {
           // NIT-1 (R-ER-D2b): the final check before the writer: every `path:llm-adjudicated`
           // decision in match-decisions is exactly a permitted decision (H16 Q3).
           _ <- permitCheck(res.decisions, res.adjudication).left.map(Failure(1, _))
-          dir <- write(a, target, full, m, beforeMove, setMode)
+          dir <- write(a, target, full, m, beforeMove, setMode, markerWriter)
         } yield (dir, full)
     try body
     catch { case NonFatal(e) => fail(s"I/O or input failure: $e") }
@@ -1472,7 +1585,8 @@ object ResolveRun {
       res: Resolution,
       m: RunManifest,
       beforeMove: Path => Unit,
-      setMode: Path => Unit
+      setMode: Path => Unit,
+      markerWriter: (Path, RunManifest) => Unit
   ): Either[Failure, Path] = {
     val parent = target.getParent
     Try {
@@ -1510,6 +1624,10 @@ object ResolveRun {
           Json.canonical(summaryJson(res, Some(a.curatedRoot)))
         )
         writeText(tmp.resolve(ManifestFile), Json.canonicalLine(m) + "\n")
+        // E1 item 1 (D4-4): the run completion marker, last, after every file and `_SUCCESS`,
+        // inside this Try, so a failure to build or write it deletes the temporary directory and
+        // publishes nothing (exit 1).
+        markerWriter(tmp, m)
         // MINOR-4 (O10 P6) as repaired by review R-ER-B2-2 MINOR-N1: createTempDirectory makes
         // the directory 700; it is set to 755 here, before the rename and inside this Try, so a
         // failure to set the mode deletes the temporary directory and publishes nothing, and the

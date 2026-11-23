@@ -15,6 +15,7 @@ import scholarchain.core.json.Json
 import scholarchain.core.model.*
 import scholarchain.core.validation.{Validation, Validator}
 import scholarchain.core.validation.Validators.given
+import scholarchain.core.validation.GraphValidators.given
 import scholarchain.er.PipelineFixtures.*
 import scholarchain.er.decision.DecisionContext
 import scholarchain.er.exact.{ConflictGroups, ExactPolicy}
@@ -241,6 +242,7 @@ class ResolveRunSuite extends munit.FunSuite {
 
     val dirA = runDir(outA)
     val expected = Vector(
+      "_RUN_COMPLETE.json",
       "authorships/_SUCCESS",
       "authorships/part-00000.jsonl.gz",
       "canonical-researchers/_SUCCESS",
@@ -368,7 +370,8 @@ class ResolveRunSuite extends munit.FunSuite {
     // Determinism: byte-identical except the root-dependent manifest.
     val dirB = runDir(outB)
     assertEquals(files(dirB), expected)
-    expected.filterNot(_ == "run-manifest.json").foreach { f =>
+    // E1: the marker lists the manifest's hash, so it differs with the manifest.
+    expected.filterNot(Set("run-manifest.json", "_RUN_COMPLETE.json")).foreach { f =>
       assert(
         java.util.Arrays
           .equals(Files.readAllBytes(dirA.resolve(f)), Files.readAllBytes(dirB.resolve(f))),
@@ -1062,7 +1065,7 @@ class ResolveRunSuite extends munit.FunSuite {
     assertEquals(exec(argv(curated, outB))._1, 0)
     val (dirA, dirB) = (runDir(outA), runDir(outB))
     assertEquals(files(dirA), files(dirB))
-    files(dirA).filterNot(_ == "run-manifest.json").foreach { f =>
+    files(dirA).filterNot(Set("run-manifest.json", "_RUN_COMPLETE.json")).foreach { f =>
       assert(
         java.util.Arrays
           .equals(Files.readAllBytes(dirA.resolve(f)), Files.readAllBytes(dirB.resolve(f))),
@@ -1088,5 +1091,248 @@ class ResolveRunSuite extends munit.FunSuite {
       Using.resource(Files.walk(root))(
         _.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
       )
+  }
+
+  // --- work order E1: run completion marker (D4-4) and core ResolvedWork (D4-6) ---------------
+
+  private def marker(dir: Path): RunComplete =
+    scholarchain.core.layout.RunCompletion
+      .parse(Files.readString(dir.resolve("_RUN_COMPLETE.json")))
+      .fold(e => fail(e.mkString("; ")), identity)
+
+  private def manifestOf(dir: Path): RunManifest =
+    Json
+      .parseValidated[RunManifest](
+        Files.readString(dir.resolve("run-manifest.json")).stripSuffix("\n")
+      )
+      .fold(e => fail(e.mkString), identity)
+
+  tmp.test("E1: a successful run has _RUN_COMPLETE.json and it verifies against the folder") {
+    root =>
+      val curated = tree(root)
+      val out = root.resolve("out")
+      val (code, _, err) = exec(argv(curated, out))
+      assertEquals(code, 0, err)
+      val dir = runDir(out)
+      val text = Files.readString(dir.resolve("_RUN_COMPLETE.json"))
+      assert(text.endsWith("\n") && text.count(_ == '\n') == 1, text)
+      val mk = marker(dir)
+      assertEquals(text, scholarchain.core.layout.RunCompletion.render(mk))
+      assertEquals(
+        scholarchain.core.layout.RunCompletion.verify(mk, ResolveRun.listing(dir)),
+        Vector.empty
+      )
+      assertEquals(
+        Validation.validate(mk).isRight,
+        true
+      )
+      val m = manifestOf(dir)
+      assertEquals(mk.format, "run-complete-v1")
+      assertEquals(mk.runId, ErRun)
+      assertEquals(mk.stage, "entity-resolution")
+      assertEquals(mk.parentRunIds, Vector(Fixtures.HadoopRun))
+      assertEquals(mk.policyVersions, m.policyVersions)
+      assertEquals(mk.codeVersion, m.codeVersion)
+      assertEquals(mk.codeVersion, "scholarchain-entity-resolution/er-e1")
+      assertEquals(
+        ResolveRun.RunCompleteName,
+        scholarchain.core.layout.ResolutionLayout.Files.RunComplete
+      )
+      assertEquals(
+        ResolveRun.DerivedDir,
+        s"${scholarchain.core.layout.ResolutionLayout.Zone}/${scholarchain.core.layout.ResolutionLayout.Stage}"
+      )
+      // The core layout renders the published directory.
+      assertEquals(
+        scholarchain.core.layout.ResolutionLayout.runDir("file://" + out.toString, ErRun),
+        Right("file://" + dir.toString + "/")
+      )
+      // Mode 644 like the other files, and no temporary marker left.
+      assertEquals(
+        PosixFilePermissions.toString(
+          Files.getPosixFilePermissions(dir.resolve("_RUN_COMPLETE.json"))
+        ),
+        "rw-r--r--"
+      )
+      assert(!files(dir).exists(_.contains(ResolveRun.TmpRunCompletePrefix)), files(dir).toString)
+  }
+
+  tmp.test("E1: the marker lists every file of the run and not itself; counts equal line counts") {
+    root =>
+      val curated = tree(root)
+      val out = root.resolve("out")
+      assertEquals(exec(argv(curated, out))._1, 0)
+      val dir = runDir(out)
+      val mk = marker(dir)
+      assertEquals(mk.files.map(_.path).sorted, files(dir).filterNot(_ == "_RUN_COMPLETE.json"))
+      assert(!mk.files.exists(_.path.endsWith("_RUN_COMPLETE.json")))
+      assertEquals(mk.files.count(_.path.endsWith("/_SUCCESS")), 5)
+      mk.files.foreach { f =>
+        val p = dir.resolve(f.path)
+        assertEquals(f.bytes, Files.size(p), f.path)
+        if (f.path.endsWith(".jsonl.gz"))
+          assertEquals(f.records, Some(gzLines(p).size.toLong), f.path)
+        else assertEquals(f.records, None, f.path)
+      }
+      val ws = mk.files.find(_.path == "resolved-works/resolved-works.jsonl.gz").get
+      assertEquals(ws.records, Some(papers.size.toLong))
+      assertEquals(
+        mk.files.find(_.path == "match-decisions/part-00000.jsonl.gz").flatMap(_.records),
+        Some(candidates.size.toLong)
+      )
+  }
+
+  test("E1: lineCount counts a final line without a line feed and an empty gzip stream") {
+    val d = Files.createTempDirectory("er-e1-lines-")
+    try {
+      def gz(name: String, s: String): Path = {
+        val p = d.resolve(name)
+        Using.resource(new GZIPOutputStream(Files.newOutputStream(p)))(
+          _.write(s.getBytes(StandardCharsets.UTF_8))
+        )
+        p
+      }
+      assertEquals(ResolveRun.lineCount(gz("a.jsonl.gz", "")), 0L)
+      assertEquals(ResolveRun.lineCount(gz("b.jsonl.gz", "{}\n{}\n")), 2L)
+      assertEquals(ResolveRun.lineCount(gz("c.jsonl.gz", "{}\n{}")), 2L)
+    } finally
+      Using.resource(Files.walk(d))(
+        _.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
+      )
+  }
+
+  tmp.test("E1: two runs into different roots give equal markers except run-manifest.json") {
+    root =>
+      val curated = tree(root)
+      val (outA, outB) = (root.resolve("m-a"), root.resolve("m-b"))
+      assertEquals(exec(argv(curated, outA))._1, 0)
+      assertEquals(exec(argv(curated, outB))._1, 0)
+      val (ma, mb) = (marker(runDir(outA)), marker(runDir(outB)))
+      val noManifest =
+        (m: RunComplete) => m.copy(files = m.files.filterNot(_.path == "run-manifest.json"))
+      assertEquals(noManifest(ma), noManifest(mb))
+      assertNotEquals(
+        ma.files.find(_.path == "run-manifest.json"),
+        mb.files.find(_.path == "run-manifest.json"),
+        "the manifest records the output root"
+      )
+  }
+
+  tmp.test(
+    "E1: the marker is written before the rename; a failure before the move publishes nothing"
+  ) { root =>
+    val curated = tree(root)
+    val out = root.resolve("out")
+    val a = Fixtures.right(ResolveRun.parseArgs(argv(curated, out)))
+    var seen = Vector.empty[String]
+    var tmpDir: Option[Path] = None
+    val r = ResolveRun.run(
+      a,
+      FixedClock,
+      d => {
+        seen = entries(d)
+        tmpDir = Some(d)
+        throw new java.io.IOException("injected failure after the marker")
+      }
+    )
+    assert(seen.contains("_RUN_COMPLETE.json"), seen.toString)
+    assertEquals(r.left.toOption.map(_.exitCode), Some(1))
+    assert(!Files.exists(runDir(out)), "nothing is published")
+    assert(!tmpDir.exists(Files.exists(_)), "the temporary directory is deleted")
+    assertEquals(entries(derived(out)), Vector.empty[String])
+  }
+
+  tmp.test(
+    "E1: a marker that fails to build or to write fails the run (exit 1), publishes nothing"
+  ) { root =>
+    val curated = tree(root)
+    val a = Fixtures.right(ResolveRun.parseArgs(argv(curated, root.resolve("out-1"))))
+    // Build failure: an invalid run ID makes RunCompletion.build return Left.
+    val r1 = ResolveRun.run(
+      a,
+      FixedClock,
+      _ => (),
+      d => Files.setPosixFilePermissions(d, ResolveRun.RunDirPermissions): Unit,
+      (d, m) => ResolveRun.writeRunComplete(d, m.copy(runId = "not-a-run")): Unit
+    )
+    assertEquals(r1.left.toOption.map(_.exitCode), Some(1))
+    assert(r1.left.toOption.exists(_.message.contains("run marker")), r1.toString)
+    assert(!Files.exists(runDir(root.resolve("out-1"))))
+    assertEquals(entries(derived(root.resolve("out-1"))), Vector.empty[String])
+    // Write failure.
+    val b = Fixtures.right(ResolveRun.parseArgs(argv(curated, root.resolve("out-2"))))
+    val r2 = ResolveRun.run(
+      b,
+      FixedClock,
+      _ => (),
+      d => Files.setPosixFilePermissions(d, ResolveRun.RunDirPermissions): Unit,
+      (_, _) => throw new java.io.IOException("simulated: cannot write the marker")
+    )
+    assertEquals(r2.left.toOption.map(_.exitCode), Some(1))
+    assert(r2.left.toOption.exists(_.message.contains("cannot write the marker")), r2.toString)
+    assert(!Files.exists(runDir(root.resolve("out-2"))))
+    assertEquals(entries(derived(root.resolve("out-2"))), Vector.empty[String])
+  }
+
+  /** The entity-resolution record as it was before D4-6, to pin the wire bytes. */
+  private final case class LegacyResolvedWork(
+      sourceWorkId: String,
+      schemaVersion: Int,
+      recordWorkId: String,
+      resolvedWorkId: String,
+      clusterSourceWorkIds: Vector[String],
+      matchDecisionIds: Vector[String],
+      policyVersion: String,
+      runId: String
+  ) derives ReadWriter
+
+  tmp.test("E1 (D4-6): resolved-works bytes are unchanged and pass the core codec and validator") {
+    root =>
+      val curated = tree(root)
+      val out = root.resolve("out")
+      assertEquals(exec(argv(curated, out))._1, 0)
+      val lines = gzLines(runDir(out).resolve("resolved-works/resolved-works.jsonl.gz"))
+      assertEquals(lines.size, papers.size)
+      lines.foreach { l =>
+        val core = Json.parse[scholarchain.core.model.ResolvedWork](l).fold(e => fail(e), identity)
+        assertEquals(Json.canonicalLine(core), l)
+        val legacy = upickle.default.read[LegacyResolvedWork](l)
+        assertEquals(Json.canonicalLine(legacy), l, "same bytes as the pre-D4-6 ER record")
+        assertEquals(
+          Validation.validate(core).isRight,
+          true
+        )
+        assertEquals(ResolvedWorks.coreErrors(core), Vector.empty)
+        assertEquals(
+          ujson.read(l).obj.keys.toVector.sorted,
+          Vector(
+            "clusterSourceWorkIds",
+            "matchDecisionIds",
+            "policyVersion",
+            "recordWorkId",
+            "resolvedWorkId",
+            "runId",
+            "schemaVersion",
+            "sourceWorkId"
+          )
+        )
+      }
+      assertEquals(ResolvedWorks.Version, scholarchain.core.model.ResolvedWork.PolicyVersion)
+  }
+
+  test("E1 (D4-6): ResolvedWorks.errors and the core validator both reject a broken record") {
+    val w = ResolvedWork(
+      sourceWorkId = "sw1:" + "a" * 64,
+      schemaVersion = 1,
+      recordWorkId = "w1:doi:10.1000/x",
+      resolvedWorkId = "w1:doi:10.1000/x",
+      clusterSourceWorkIds = Vector("sw1:" + "a" * 64),
+      matchDecisionIds = Vector.empty,
+      policyVersion = ResolvedWorks.Version,
+      runId = ErRun
+    )
+    val bad = w.copy(policyVersion = "other", clusterSourceWorkIds = Vector.empty)
+    assert(ResolvedWorks.errors(bad).nonEmpty)
+    assert(ResolvedWorks.coreErrors(bad).nonEmpty)
   }
 }

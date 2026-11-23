@@ -1,0 +1,451 @@
+# Phase 6 progress ledger
+
+## 2026-11-21
+
+- 07:10Z. Start of Phase 6 under G6-0. HEAD `ec0466d`, clean tree.
+- **Backups (O2):** Hadoop run A (12 MB) and entity-resolution run h1 (32 MB), plus the slot-analysis script, copied to `<private-backup>/p6-inputs-backup/`. `diff -rq` against the originals reports no difference.
+- **P6-0** dispatched to hadoop-engineer (run only, no repository writes).
+- **EMR release metadata check (read-only, G6-0), 07:15Z.** The AWS CLI (2.38.4) is authenticated as the account's full-access role.
+  - `aws emr list-release-labels` in us-east-1, us-east-2 and us-west-2, `aws emr describe-release-label --release-label emr-7.9.0` in us-east-1, and `aws emr-serverless list-applications` in us-east-1 are all refused with `AccessDeniedException ... with an explicit deny in a service control policy` (two different organization SCPs; account and policy IDs redacted).
+  - **Consequence (recorded before P6-0 returned):** EMR and EMR Serverless are blocked for this account by its AWS Organization. No IAM change by the account can override an SCP deny. The README's bounded EMR Spark run cannot be done in this account as configured; the compatible-release question cannot be answered here. It needs the organization administrator (likely the course staff) or another account. Recorded as an outstanding requirement and a blocker for the human. No further AWS calls.
+- **P6-0 complete (hadoop-engineer, about 3 min; report verified by the orchestrator).**
+  - The documented HP5 command was rerun into `<scratchpad>/p6/hadoop-run-r` with the recreated configuration (`hp5-run-r.conf`, only `output-root` changed), the same run ID and start time. Exit 0; 0 rejects in every job.
+  - `mention-pair-candidates`: `_SUCCESS`, `part-r-00000` (7,907 lines, `693e4efb…66b2`) and `part-r-00001` (8,022 lines, `f4bb9844…dde2`), **15,929 in total**, equal to `MENTION_PAIR_CANDIDATES` and `EMITTED_PAIRS`.
+  - Topics: OpenAlex 415 records. Crossref: `_SUCCESS` only (the Crossref mapping emits no topics, consistent with the counter `TOPICS` 415).
+  - **Byte comparison with run A:** all 36 part files present in both trees are byte-identical. `counters.json` is identical after replacing the output root. Run A holds only 37 files: no `_SUCCESS`, `.crc` or run manifest survive there, so those, and the pair, topic, venue, work-topic and unsupported-identifier folders, have no run A counterpart to compare against.
+  - **Orchestrator checks:** both `match-candidates` sha256 values equal the recorded `2ba52a59…c0bf` and `f781b67a…593e`. The 15,929 regenerated pairs equal, as a set, the pairs rebuilt independently from `mention-authorships` (all position pairs within each source work).
+  - Backed up to `<private-backup>/p6-inputs-backup/hadoop-run-r` (`diff -rq` clean).
+- **C1C2** dispatched to domain-engineer.
+- **C1C2 returned COMPLETE** (editing 07:15Z-07:40Z). `core/test` passed 463, failed 0; downstream compile passed.
+  - New core contracts: ResolutionLayout, the reading rule, RunComplete, ResolvedWork v1, the discovery rule, TimeWindow, ResearcherMetrics v2 with the reader dispatching on version, the 11 graph records, 6 enums, `pe1:` and `ss1:` (proposed), GraphLayout, the Parquet mapping, Neptune CSV.
+  - Existing field sets, frozen examples and vectors unchanged (agent's claim, to be checked by review).
+  - **Agent deviations:** two sbt commands not in the work order (`core/compile`, and a temporary generator for the frozen examples, since deleted); one guard over-block (B10), not retried, worked around with the Write tool.
+  - **Flagged risk:** `CrossCommunityEdge` uses `ce1:` built from community labels, which can collide with a `CoauthorEdge` ID. This came from the orchestrator's work-order wording. Sent to review.
+  - Orchestrator `sbt -batch check` and review R-C1C2 started.
+- **Orchestrator `sbt -batch check` after C1C2:** exit 0. Passed 34 + 463 + 257 + 646 = 1,400, 0 failed. markTestRun inputs-sha256 `7469f3fdc08778f6c064ebbe53330094e9aa449e07066f525c4fdf5b41f3049e` over 426 files.
+- **Review R-C1C2: REQUEST-CHANGES** (`review-R-C1C2.md`): 4 MAJOR (the `CrossCommunityEdge` `ce1:` collision, `maxHops` missing from `pe1:`, `ss1:` text/textRef, no resolved-work year rule), 5 MINOR, 4 NIT. Orchestrator rulings O3 recorded there; the approved D6-3 definition is kept unchanged, with its limit documented (F8, reported to the human).
+- **C1C2R** dispatched to domain-engineer.
+- **C1C2R returned COMPLETE.** F1 to F13 repaired per O3:
+  - `CrossCommunityEdge` has no edge ID;
+  - `pe1:` now includes `maxHops`; `ss1:` includes the full-text hash and the sorted evidence IDs (vectors regenerated, plus an NFD text-hash vector);
+  - core `ResolvedWorkYear` and the code `RESOLVED_WORK_YEAR_DISAGREEMENT`;
+  - `M_r <= T_r` restored;
+  - `PathEvidence.edgeIds` accepts `ge1:` only;
+  - Neptune vertex columns use `(single)`;
+  - the D6-3 text is unchanged, with its limits documented.
+  - `core/test` passed 470, failed 0; downstream compile passed; the Python vector script exited 0.
+  - One guard over-block (B10), not retried; the Edit tool was used instead.
+  - While the agent edited, the Stop hook refused completion several times on scalafmt for files still being edited (the §8.3 concurrency case). Those refusals were not defects in finished work.
+- Orchestrator `sbt -batch check` and re-review R-C1C2-2 started.
+- **Re-review R-C1C2-2:** `pe1:` APPROVE, `ss1:` APPROVE (the G6-0 independent stable-ID review), contracts APPROVE on condition of the check (`review-R-C1C2-2.md`). Minor findings 2 to 5 deferred to C1C2R2 (O4).
+- **Orchestrator `sbt -batch check` after C1C2R:** exit 0. Passed 257 + 470 + 34 + 646 = 1,407, 0 failed. markTestRun inputs-sha256 `bbfad180f0ea97faa1e948fc38714da5d8f4bf8000fdcdc18bdc3b6e31d4405e` over 427 files. **C1C2 and C1C2R accepted.**
+- (The "agent stalled" notifications for C1C2, C1C2R and the two reviews arrived after each had already delivered its full report; no work was lost.)
+- **E1** dispatched to entity-resolution-engineer.
+- **E1 returned COMPLETE.**
+  - `ResolveRun` writes `_RUN_COMPLETE.json` (core `RunCompletion`) last inside the temporary run directory, before the rename. `codeVersion` is now `er-e1`. `resolved-works` is written through the core `ResolvedWork`.
+  - `entityResolution/test` passed 654 (the first attempt failed 4 tests, fixed in the tests).
+  - One guard over-block (B10), not retried; the Edit tool was used.
+- **Run h3** (the regenerated Hadoop tree, h1's arguments and run ID `…0000000000e1`, adjudication disabled as in h1): exit 0, 58,578 decisions.
+  - **Orchestrator check:** all 14 files of h1 other than `run-manifest.json` are byte-identical in h3 (`cmp`), including every part file (`resolved-decisions` `f41af6f3…d092`), `resolved-works`, the `_SUCCESS` files, summary, coverage, conflict-groups and cluster-report.
+  - h3 adds only `_RUN_COMPLETE.json`. Per the agent's comparison, `run-manifest.json` differs only in `codeVersion`, `startedAt`, the curated root, and input URI prefixes.
+  - The marker verifies: 15 files, 0 mismatches.
+  - h1 is unchanged. h3 is backed up to `<private-backup>/p6-inputs-backup/er-run-h3`.
+  - (In the review request the orchestrator wrote "15 of 15"; the correct count is 14 of 14 non-manifest files.)
+- Orchestrator `sbt -batch check` and review R-E1 started.
+- **Review R-E1: APPROVE** (`review-R-E1.md`). The orchestrator closed finding 1: the manifest diff shows only `codeVersion`, `startedAt`, curated-root, output-root and input URI prefixes.
+- **Orchestrator `sbt -batch check` after E1:** exit 0. Passed 654 + 470 + 257 + 34 = 1,415, 0 failed. markTestRun inputs-sha256 `fca4e5445f87c6df01f07b84d2ff75368fe196db899539b7725b762af412d899` over 427 files. **E1 accepted; h3 verified (D4-4).**
+- **S0** dispatched to spark-engineer.
+- **S0 returned COMPLETE (agent's report).**
+  - `SparkSessions` factory and `SparkSmokeSuite`: 8 passed, 1 ignored.
+  - Passed: explicit `StructType` schema from Rows; shuffle with groupBy and a left join; a Scala 3 lambda in `rdd.mapPartitions` calling core `Pairs.canonical`; a Java-API UDF; `df.checkpoint()`; partitioned Parquet write and read; 3 rounds of smallest-label propagation with checkpoints.
+  - Ignored: `local-cluster[2,1,1024]`. Executors cannot start without a Spark distribution (`IllegalStateException: Cannot find any build directories` in `AbstractCommandBuilder.getScalaVersion`). This is an environment limit, not a Scala 3 one.
+  - Assembly jar (4.6 MiB): Scala 3 library classes only under `scala/`; no scala-library 2.13; no `org/` entries, so no Spark and no Hadoop. No build change.
+  - **Consequence:** the local integration evidence uses `local[N]`, which the README allows ("a local or small-cluster Spark integration test"). Multi-process execution is unverified locally. Installing a Spark 4.2.1 distribution (about 400 MB) would enable it; that is a human decision, not taken.
+  - **Algorithm choice:** DataFrame-native is confirmed (G6-0); no compelling need for anything else.
+  - S0 is reviewed together with S1 (it is a small test-only change), and accepted with the next orchestrator check.
+- **C1C2R2** dispatched to domain-engineer (minor contract follow-ups, O4).
+- **C1C2R2 returned COMPLETE.** Changes:
+  - Neptune reload-limit text;
+  - the duplicated-slot `detail` must name a `sw1:` ID and `authorCount` (validator plus test);
+  - `pe1:` and `ss1:` scaladocs corrected;
+  - `ResolvedYear.invalidYearIgnored`: years outside 1000..9999 are ignored and flagged;
+  - core `RunCompletion.countLines` and the §6.4 line-count rule.
+  - `core/test` passed 473. No ID formula, frozen example, field set or vector changed.
+  - The agent reports that its downstream compile overlapped a Stop-hook `sbt check` (a chained command). It did not wait as the rule requires; no harm is visible, and my check below is clean.
+  - C1C2R2 is reviewed together with S1.
+- Stage 1 gate check started.
+- **Stage 1 gate: PASSED (09:40Z).** Orchestrator `sbt -batch check`: exit 0. Passed spark 8 (1 ignored) + hadoop 257 + core 473 + entity-resolution 654 + tests 34 = 1,426, 0 failed. markTestRun inputs-sha256 `789bfde6661ee6a039defcb14fca3fdfe12e356181a8f5cb0b48605415e12ca9` over 429 files.
+  - Inputs regenerated and verified (P6-0).
+  - Contracts reviewed and approved (R-C1C2, R-C1C2-2; `pe1:`/`ss1:` independently approved).
+  - h3 byte-identical to h1 on substantive files (E1, R-E1).
+  - Spark smoke test passed (S0).
+  - S0 and C1C2R2 are accepted by this check; their code review goes with R-S1.
+- **Stage 2: S1** dispatched to spark-engineer.
+- **S1 returned COMPLETE** (the report arrived in the completion notification).
+  - `GraphRun` entry point, D4-5 input discovery (all checks before any SparkSession), readers for 10 Hadoop and 4 entity-resolution types with core codecs and validators in executors, run manifest, counters, stage listener, plans, staged publication with `_RUN_COMPLETE.json` written last, job 1, and SPARK.md §1 to §9.
+  - `sparkAnalytics/test`: 25 passed, 1 ignored (the S0 `local-cluster` case).
+  - **Sample run on the real inputs** (Hadoop run r, entity-resolution h3, graph run `…0000000000f1`, `<scratchpad>/p6/s1-graph`): exit 0, 127 data files, marker verified.
+    - Nodes: researcher 2,105 (CLUSTERED 1,730, SINGLETON 264, SINGLETON_UNDECIDED 111), work 542, topic 415, venue 77, institution 411, author-mention 6,178.
+    - Edges: AUTHORED 6,178, RESOLVES_TO 6,178, HAS_TOPIC 1,314, PUBLISHED_IN 147, AFFILIATED_WITH 1,708.
+    - Violations: `EDGE_ENDPOINT_MISSING` 0, `MENTION_WITHOUT_WORK` 0, `RESOLVED_WORK_YEAR_DISAGREEMENT` 68. Invalid input lines 0.
+    - Windows `w1985-2015`, `w2016-2020`, `w2021-2026`, headline `w1985-2026`, query `w2015-2026`.
+    - Counts equal an independent Python count of the h3 inputs.
+  - **Agent deviations:** extra compile commands and the real-data `runMain`; one guard over-block on a grep pattern (not retried).
+  - **Open point:** the unresolved-mentions table is written as a Spark-owned report, not a core record. D4-7 is also carried by `identityStatus` on the researcher and author-mention nodes. Sent to review.
+- Orchestrator `sbt -batch check` and review R-S1 (covering S0 and C1C2R2) started.
+- **Orchestrator `sbt -batch check` after S1: FAILED, exit 1** (inputs-sha256 `e3ef3cfd…45c4`).
+  - Every other suite passed: 34 + 473 + 257 + 654.
+  - spark: 24 passed, 1 failed, 1 ignored. `GraphRunSuite` "end to end" timed out at MUnit's 30 s default (35.5 s).
+  - A Stop-hook check running at the same time failed the same way.
+- **Review R-S1: REQUEST-CHANGES** (`review-R-S1.md`): 1 MAJOR (behaviours not exercised by tests), 5 MINOR, 7 NIT. S0 and C1C2R2 pass.
+- **S1R** dispatched to spark-engineer (the timeout plus findings, O5).
+- **S1R returned BLOCKED-ON (only for the sample run).**
+  - Code repairs done: the timeout (`munitTimeout` 5 min; end-to-end now 26.2 s), F1(a)-(e) tests, F2 streaming line count matched against core, F3, F5 (canonical `.jsonl.gz` report with counts), F6 failure cleanup, F7 (`stages.json` after `SparkContext.stop`), F8, F9 (`TEAM_SIZE_SOURCE_DISAGREEMENT`, max `MentionAuthorship.authorCount`), F11, F12, F13.
+  - `sparkAnalytics/test`: 47 passed, 0 failed, 1 ignored.
+  - **Agent rule breaches:** two sbt commands overlapped a Stop-hook check (it did not wait on `ps`).
+  - **Guard block:** the real-data sample-run command (with `--master local[4]` and an output redirect) was refused as a possible marker write. The agent did not retry it.
+- **Orchestrator ruling (O6):** the orchestrator does not rerun the blocked text. It runs the sample run in a form without glob characters or redirects: the code's default master, with the tool capturing the output. This follows the documented over-block workaround pattern (`docs/agents.md` §8, B3 and B10: keep glob words out of Bash text). The block is reported here and to the human.
+- Orchestrator `sbt -batch check` and re-review R-S1-2 started; the sample run follows the check.
+- **Orchestrator `sbt -batch check` after S1R:** exit 0. Passed spark 47 (1 ignored) + 654 + 34 + 257 + 473 = 1,465, 0 failed. markTestRun inputs-sha256 `ae8be2ec2f6c41548ef81cbffec94a5d984e4c1fe3f4c8433ef0a4c0f015166a` over 442 files.
+- **S1R real-data rerun (R2-3, orchestrator, O6 form):** `sparkAnalytics/Test/runMain scholarchain.spark.GraphRun` with the default master, graph run `…0000000000f2`, root `<scratchpad>/p6/s1r-graph`. Exit 0; "complete: 127 files"; marker written.
+  - `counters.json` compared with the S1 run (`…f1`): **all 73 shared counters equal.** The only differences are the run ID and the new `TEAM_SIZE_SOURCE_DISAGREEMENT` = 0.
+  - Nodes: researcher 2,105, work 542, topic 415, venue 77, institution 411, author-mention 6,178. Edges: AUTHORED 6,178, RESOLVES_TO 6,178, HAS_TOPIC 1,314, PUBLISHED_IN 147, AFFILIATED_WITH 1,708. Violations: all 0 except `RESOLVED_WORK_YEAR_DISAGREEMENT` 68.
+- **Review R-S1-2: REQUEST-CHANGES, minor only** (`review-R-S1-2.md`). All S1R repairs are resolved. R2-1, R2-2, R2-4 and R2-5 become Part 0 of S2 (O7); R2-3 is closed by the rerun above.
+- **S1 and S1R accepted** (job 1 complete). **S2** dispatched to spark-engineer.
+- **S2 returned COMPLETE.** Jobs 2 and 3 (CoauthorshipJob, CollaborationMetricsJob, CollaborationStage), plus Part 0 (R2-1, R2-2, R2-4, R2-5). `sparkAnalytics/test`: 60 passed, 1 ignored.
+  - Three guard over-blocks, none retried: two read-only greps with glob patterns, and a Python heredoc edit (redone with the Edit tool).
+  - **Real-data run** (graph run `…0000000000f3`, `<scratchpad>/p6/s2-graph`, 351 files):
+    - 15,929 pair candidates, all mapped; 0 self-pairs, 0 unmapped, 0 work mismatches.
+    - `DUPLICATE_SLOT_SPLIT_IDENTITY` **108**; headline `ambiguousCoauthorLinks` **412 over 265 researchers**; headline edges **6,224**. All three equal the orchestrator's independent offline analysis (`slot_analysis.py`: 108 slots, 412 links, 265 researchers, 6,224 researcher edges).
+    - Edges per window: `w1985-2015` 2,443; `w2016-2020` 696; `w2021-2026` 3,123; headline 6,224; query `w2015-2026` 3,917.
+    - Researchers with metrics: 973, 301, 881, 2,105, 1,223.
+    - `WEIGHTED_DEGREE_EXCEEDS_POSITIONAL` 0; invalid records 0.
+- Orchestrator `sbt -batch check` and review R-S2 started.
+- **Orchestrator `sbt -batch check` after S2:** exit 0. Passed 257 + 473 + 654 + 34 + spark 60 (1 ignored) = 1,478, 0 failed. markTestRun inputs-sha256 `8ef5058369718e3bceb463c8c409b78f347edd760101fb7a548a3c5cf9cf0e33` over 446 files.
+- **Review R-S2: REQUEST-CHANGES, minor only** (`review-R-S2.md`). Jobs 2 and 3 verified, and every known-graph value was recomputed by hand. 2 MINOR and 5 NIT go into S3 Part 0 (O9); the max-team table is permanent (O8).
+- **S2 accepted (jobs 2 and 3).** **S3** dispatched to spark-engineer.
+- **S3 returned COMPLETE.** Part 0 (R-S2 F1 to F7), job 4 (ComponentsJob: smallest-label propagation) and job 5 (PathsJob: component pre-check, bounded multi-source BFS, path rebuild, `pe1:`, sampled estimate). `sparkAnalytics/test`: 85 passed, 1 ignored.
+  - **Development finding:** an OutOfMemoryError from exponential plan growth in the iterative loops. Fixed by rebuilding each iteration's frame from its RDD, persisting it, and checkpointing every k iterations.
+  - One guard block on the agent's own grep pattern, not retried.
+  - **Real-data run** (graph run `…0000000000f4`, `<scratchpad>/p6/s3-graph`, 531 files): components converged in 5 iterations; component researchers equal job 3's in every window.
+    - Headline window: 383 components, largest 54, 26 singletons.
+    - Default benchmark, 15 pairs: 10 FOUND, 3 NO_PATH_DIFFERENT_COMPONENT, 1 SAME_RESEARCHER, 1 UNKNOWN_RESEARCHER.
+    - Symmetry checked on 12 pairs: 0 asymmetric. 0 hops without an edge.
+    - All 144 counters shared with S2 unchanged.
+  - **Limitation:** the default benchmark's top researchers have only pre-2016 works, so the benchmark is all UNKNOWN_RESEARCHER in three windows.
+  - pyarrow could not read Spark's Parquet locally (a repetition-level histogram error), so the independent Parquet readback was not possible. Validation rests on the in-executor core validators and the counters.
+- Orchestrator `sbt -batch check` and review R-S3 started.
+- **Orchestrator `sbt -batch check` after S3:** exit 0. Passed 473 + 34 + 257 + spark 85 (1 ignored) + 654 = 1,503, 0 failed. markTestRun inputs-sha256 `3ae89a7666e9f16ed4869111c90ff3c6789b36371441fd6acc22032d5606cf0c` over 451 files.
+- **Review R-S3: REQUEST-CHANGES** (`review-R-S3.md`).
+  - Jobs 4 and 5 correct; driver audit PASS; R-S2 items resolved.
+  - 1 MAJOR: an uncached-frame leak in the BFS (memory at scale, not correctness). 4 MINOR, 3 NIT.
+  - O10: per-window default benchmark. O11: all findings become S4 Part 0, and R-S4 must confirm the MAJOR before S5.
+- **S3 accepted on correctness (jobs 4 and 5)**, with the cache-leak repair pending in S4 Part 0. **S4** dispatched to spark-engineer.
+- **S4 returned COMPLETE.**
+  - Part 0: F1 cache-leak fix (test: at most 4 persisted RDDs above the start after a 10-hop search), F2 to F8, and the O10 per-window benchmark.
+  - Job 6 (weighted synchronous label propagation), job 7 (three bridge measures), job 8 (h-index coreness), and the final `ResearcherMetrics` v2.
+  - `sparkAnalytics/test`: 106 passed, 1 ignored (twice).
+  - **Real-data run** (graph run `…0000000000f5`, `<scratchpad>/p6/s4-graph`, 778 files, 137 s):
+    - per window: communities 253 / 87 / 154 / 469 / 243; cross-community edges 47 / 17 / 17 / 87 / 36; maximum coreness 21 / 13 / 28 / 28 / 28; k-core 3 iterations;
+    - benchmark in every window: 10 FOUND, 3 different components, 1 same, 1 unknown; symmetry 30 checked, 0 asymmetric;
+    - metrics rows equal job 3's researchers in every window; every invalid and rejected counter is 0.
+  - **Issue:** label propagation converged in **no** window (oscillating 20 of 20 iterations), so the communities depend on the parity of the iteration cap.
+- Orchestrator `sbt -batch check` and review R-S4 started.
+- **Orchestrator `sbt -batch check` after S4:** exit 0. Passed spark 106 (1 ignored) + 473 + 34 + 654 + 257 = 1,524, 0 failed. markTestRun inputs-sha256 `290fe5aace3149d1319f0487572d43886f8023cc6b87260c97b08c55d2aec710` over 457 files.
+- **Review R-S4: REQUEST-CHANGES** (`review-R-S4.md`).
+  - The R-S3 MAJOR is resolved; jobs 7 and 8 and the v2 assembly are correct.
+  - **MAJOR:** non-convergent label propagation gives disconnected, artificial communities.
+  - Rulings: O12 (self-vote label propagation plus connected splitting, `lpa-weighted-sync-selfvote-v1`, reported to the human); O13 (core text items in C1C2R3); O14 (S4R must reach APPROVE before S5).
+- **Jobs 7 and 8 and the v2 assembly accepted; job 6 pending S4R.** **S4R** dispatched to spark-engineer.
+- **S4R returned COMPLETE.**
+  - Job 6 is now `lpa-weighted-sync-selfvote-v1` plus a connected split; F3 to F8 done.
+  - `sparkAnalytics/test`: 115 passed, 1 ignored (twice). No guard blocks.
+  - **Real-data run** (graph run `…0000000000f6`, `<scratchpad>/p6/s4r-graph`, 766 files): **label propagation converged in all 5 windows** (iterations 6 / 2 / 3 / 6 / 2).
+
+    | Window | Communities | Split label groups | Cross-community edges |
+    |---|---|---|---|
+    | w1985-2015 | 224 | 2 | 18 |
+    | w2016-2020 | 72 | 0 | 2 |
+    | w2021-2026 | 142 | 0 | 5 |
+    | headline | 419 | 3 | 37 |
+    | w2015-2026 | 220 | 1 | 14 |
+
+    - Communities ≥ components in every window.
+    - Compared with S4, only job 6 counters changed (21 of 267); jobs 1 to 5, 7, 8 and the final metrics are unchanged.
+  - **Finding:** 6 label groups were disconnected even after convergence, so the split is needed at a fixed point too.
+- Orchestrator `sbt -batch check` and re-review R-S4-2 started.
+- **Re-review R-S4-2:** F1 (MAJOR) RESOLVED, every fixture hand-checked; F3 to F8 resolved. 2 MINOR and 3 NIT, all test or documentation only, go to S5 Part 0 (O15).
+- **Orchestrator `sbt -batch check` after S4R:** exit 0. Passed 34 + 257 + 654 + spark 115 (1 ignored) + 473 = 1,533, 0 failed. markTestRun inputs-sha256 `e2a36b790cf442731fad01023332d2102fe61f7abf364496611109757ee90809` over 457 files.
+- **S4R accepted. Jobs 1 to 8 are implemented and accepted.** **C1C2R3** dispatched to domain-engineer.
+- **C1C2R3** (the agent stalled before handing back a report; its work was verified from the files and logs):
+  - `communityId` is now defined as the smallest member of the connected community, and the validator requires `communityId <= researcherId`;
+  - the Parquet nullability text;
+  - `pe1:` and `ss1:` marked "approved by independent review R-C1C2-2; human stable-ID sign-off still to be recorded at the Phase 6 gate";
+  - `validateRoot` rejects `%`.
+  - Agent logs: `core/test` passed 474; downstream compile passed. Its own full check ended abruptly mid-Spark-test when the agent stopped.
+- **Orchestrator `sbt -batch check` after C1C2R3:** exit 0. Passed 474 + 654 + spark 115 (1 ignored) + 34 + 257 = 1,534, 0 failed. markTestRun inputs-sha256 `6bf77bfb98ebf452bf7853c4a2761b4b99eb7df0b81c8858a430d8bd881180ad` over 457 files. **C1C2R3 accepted**; its code review goes with the final review.
+- **Systemic finding (for the human; factory-engineer area):** `sbt check` took 1,160 s here, running alongside a Stop-hook check. The Stop hook's budget is 840 s, so the hook now times out regularly; it refused completion several times without a test failure. Either the hook budget or the Spark test duration needs attention. No change made.
+- **S5** dispatched to spark-engineer.
+- **S5 hand-back: STATUS BLOCKED-ON domain-engineer** (about 60 of 150 minutes; the "Agent stalled" notification came after the report and does no harm).
+  - Done and tested:
+    - Part 0: F1 to F5, plus a fix for a label-table leak on the ComponentsJob failure path.
+    - Job 10: summaries, with `ss1:` IDs and textRef copies.
+    - Job 11: Parquet, Neptune CSV, and the 4 load manifests.
+    - Job 9 in part: the CollaborationMetric measures only.
+    - The README :1336 report in SPARK.md section 9.
+  - Agent's `sparkAnalytics/test`: 131 passed, 1 ignored, run twice.
+  - Real-data runs: graph-run-1 (f7) and graph-run-2 (f8) both exited 0 with 960 files each.
+    - Content comparison: 122 of 125 folders identical.
+    - stages.json and the plans differ only in timings and expression IDs.
+    - unresolved-mentions differs only in gzip bytes; it is identical after decompression and masking.
+  - Integrity: DUPLICATE_SLOT_SPLIT_IDENTITY 108, RESOLVED_WORK_YEAR_DISAGREEMENT 68, every other code 0.
+  - **Blocker:** README :1316 asks for changes in component membership and community membership. Core `TemporalChange` (CONTRACTS.md section 5.15, human-approved under G6-0 DP-4/DP-6) holds only a `CollaborationMetric`. That enum is a committed Phase 3 contract with no component-size, community-size, Jaccard or communities-connected value, and the validator rejects COMPONENT_ID and COMMUNITY_ID.
+- **Orchestrator ruling O16:** this needs a change to a human-approved contract. Under G6-0 ("Change approved contracts without documenting the issue and stopping for human approval"), the orchestrator does NOT route the change to domain-engineer.
+  - The issue and the options are recorded in `decision-request-DR6-1-temporal-membership.md`.
+  - Job 9 stays PARTIAL until the human decides.
+  - The work that does not depend on the decision (the check, review R-S5, the final review) continues.
+- **Orchestrator `sbt -batch check` after S5:** exit 0. Passed 474 + 654 + spark 131 (1 ignored) + 34 + 257 = 1,550, 0 failed. markTestRun inputs-sha256 `e5620adcd3d32fb620c5197ba0d83f3e328c4d8918f339756e4e51a728299597` over 466 files. Log: `<scratchpad>/p6/check-s5.log`.
+  - Before this run finished, the Stop hook's own check of the same inputs timed out at its 840 s budget and cached a "failure". That is the systemic finding again, not a test failure.
+- **S5 accepted as PARTIAL** (job 9 waits for DR6-1). Read-only reviews **R-S5** and **R-FINAL-06** dispatched in parallel; the marker is current and no editing agent is running (section 8.3 rule 2).
+- **Review R-S5: REQUEST-CHANGES** (0 BLOCKER, 0 MAJOR, 5 MINOR, 4 NIT); see `review-R-S5.md`. Release order, driver audit, manifests, `ss1:`, and the SPARK.md section 9 numbers all verified.
+- **Ruling O17, and a correction to the C1C2R3 entry above:** `validateRoot` does NOT reject every `%`. It rejects encoded dot segments and `%2F`/`%5C`, as documented in CONTRACTS.md sections 6.2 and 11.12. Accepted as a documented deviation. Findings 1 to 4, 6, 7 and 9 go to S5R once R-FINAL-06 returns. The core NIT 8 is deferred to the next domain-engineer work order.
+- **Final review R-FINAL-06: BLOCKED-ON the human, DR6-1.** Every other gate item passes. With DR6-1 resolved (option A or B) and its re-review, the verdict would be APPROVE. 13 findings; see `review-R-FINAL-06.md`.
+- **Guard over-block (B10):** the orchestrator's heredoc append of the entry above was blocked because of Markdown bold after a closing parenthesis. It was not retried; the Edit tool was used instead.
+- **Ruling O18:** the non-DR6-1 repairs from both reviews go to **S5R** (`work-order-S5R-spark-engineer.md`, 90 minutes). S5R dispatched to spark-engineer; it is the only editing agent running.
+- **S5R hand-back: COMPLETE.** All 13 repairs are in. The agent's `sparkAnalytics/test` passed 135, with 1 ignored, twice.
+  - graph-run-3 (`f9`) and graph-run-4 (`fa`) both exited 0 with 962 files each.
+  - CompareRuns, run 3 against run 4: 122 of 125 folders identical; the same 3 report folders differ, as in S5. All 317 counters are equal.
+  - Run 3 against run 1: 314 of 317 counters equal. The differences are the expected manifest file counts and the new `context.cache.leftoverAfterRelease` = 0.
+  - The `ss1:` IDs changed because of the grammar fix, as expected.
+  - Guard blocks were recorded and not retried, including a secret-path block on the placeholder test key name; the Edit tool was used instead.
+- **Orchestrator `sbt -batch check` after S5R:** exit 0. Passed 474 + 654 + spark 135 (1 ignored) + 34 + 257 = 1,554, 0 failed. markTestRun inputs-sha256 `87827ad2fc297550146f559fb37bb8b779cd1672032f7f14e401f61a873b6bee` over 466 files. Log: `<scratchpad>/p6/check-s5r.log`.
+  - The Stop hook again ran out of its budget while waiting for the lock. That is the systemic finding, not a failure.
+  - An "Agent stalled" notification arrived after the S5R report; it does no harm.
+- **S5R accepted.** Re-review **R-S5R** dispatched (read only).
+- **Re-review R-S5R: APPROVE** (7 NITs); see `review-R-S5R.md`.
+- **Round 2 (human request, 2026-11-21): finish Phase 6.**
+  - Human decisions are recorded in `decision-register.md` "round 2": DR6-1 option A, the `pe1:`/`ss1:` sign-off, D6-4 accepted, the Neptune scope deferred to Phase 7, O17 accepted, and EMR artifact authoring authorized (no execution).
+  - The EMR account state was rechecked read-only: the SCP deny is lifted for reads; emr-7.14.0 ships Spark 3.5.8 and Hadoop 3.4.2; the EMR default roles are missing; the vCPU quota is 16; a default VPC exists.
+  - **I1** (infra-engineer, read-only, writes nothing in the repository) dispatched: the Spark 4.2.1 / EMR compatibility investigation.
+  - **C1C2R4** (domain-engineer, DR6-1 option A) dispatched as the only editing agent.
+  - **Interpretation O19:** §8.3 rule 1 counts I1 as non-editing (its work order says it writes nothing). Rule 2 limits read-only agents running in parallel *with each other*. I1 runs no sbt and reads nothing that C1C2R4 edits, so the two run together.
+- **I1 COMPLETE** (`report-I1-infra-engineer.md`):
+  - EMR `emr-spark-8.2.0` provides Spark 4.1.3 on Scala 2.13 in us-east-2.
+  - F1: SparkSessions forces a loopback driver.
+  - The simulator shows every needed action allowed by Organizations in us-east-2.
+  - Cost $0.2554 per node-hour.
+  - The default CLI profile is full-access, not read-only.
+- **Human decisions:** re-pin to 4.1.3 / 3.4.2, fix F1 with 1+1 nodes, two Terraform roots, a $3 cap, a 45-minute step and a 15-minute idle timeout. All recorded in the decision register.
+- **I2** (infra-engineer: Terraform and scripts, authoring only) dispatched in parallel. `infra/terraform/**` and `scripts/**` are not relevant files under §8.1, so they do not affect the test gate.
+- **Queued in order:** C1C2R4 (running), then D1 (dependency-updater re-pin), then S6 (job 9, the R-S5R NITs, F1, and any API fixes). Each is followed by the orchestrator's check, then the reviews.
+- **The C1C2R4 and I2 agents both reported "stalled"** (watchdog). I2 delivered its report afterwards. C1C2R4 left no report; it was resumed and asked for one. No sbt was running.
+- **I2 COMPLETE** (infra-engineer). Files:
+  - `infra/terraform/README.md`;
+  - the `base` root (S3, IAM, network, outputs);
+  - the `emr-run` root (one self-terminating cluster, emr-spark-8.2.0, 1+1 m5.xlarge, idle 900 s, `timeout 2700`, TERMINATE_CLUSTER);
+  - 4 `scripts/emr-*.sh`.
+
+  Checks:
+  - `terraform fmt -check` and `validate` passed in both roots;
+  - `bash -n` passed for each script;
+  - the preflight passed on the backup inputs with `--skip-aws`;
+  - the upload script refuses without its flag;
+  - no plan, apply or AWS call.
+
+  The provider download is about 185 MB per root (808 MB unpacked each, gitignored).
+
+  **Guard block:** a curl or ls command naming the Terraform rc and plugin-cache paths was blocked ("mutates Terraform state", P7). It was not retried.
+
+  **Open items:**
+  - the Terraform pins sit outside the `project/*` ledger (a human question);
+  - the guard does not name `emr-upload-inputs.sh` (it is protected only by its flag);
+  - the read-only AWS profile for agents;
+  - `graphrun_master` waits for S6/F1;
+  - the jar must be rebuilt after D1 and S6.
+- Review **R-I2** (code-reviewer, read only, infrastructure files only) dispatched under O19.
+- I2's code finding (the `--config` read uses a plain Hadoop `Configuration`) is added to S6 Part C.
+- **C1C2R4 COMPLETE** (domain-engineer; delivered after a resume). All 9 items are done; the agent's `core/test` passed 486.
+  - The record is stricter than the work order asked: it also rejects both values null, non-whole sizes and impossible overlap bounds. Documented in §5.15.
+- **Orchestrator `sbt -batch check` after C1C2R4:** exit 0. Passed 486 + 654 + 34 + 257 + spark 135 (1 ignored) = 1,566, 0 failed. markTestRun inputs-sha256 `966c64ec52b1e0cf19fc8e7e7d883b43a9b793ecae21795b2122a3c6966ac8b8` over 467 files. 1,626 s; the scalafmt check passed. Log: `check-c1c2r4.log`.
+  - The Stop hook had earlier cached its own timeout as a "failure" for these same inputs. That is the systemic budget issue.
+- **C1C2R4 accepted, pending review R-C1C2R4.**
+- **Review R-I2: REQUEST-CHANGES** (3 MAJOR); see `review-R-I2.md` and ruling O20.
+- **I2R: all repairs made** (the agent reported BLOCKED-ON only for the orchestrator's sbt check and for the scanners not being installed).
+  - Checks: fmt, validate in both roots, `bash -n`, and 33 of 33 local script tests pass.
+  - The lock files now pin `6.73.0`, with darwin and linux hashes.
+  - Guard blocks, not retried: Python heredocs containing the words "apply"/"destroy"; `terraform console` in the scratchpad, flagged as a Terraform-state reference.
+  - `providers lock` downloaded about 370 MB from the Terraform Registry.
+  - Its files are not relevant under §8.1, so the check above covers the gate.
+- **Next:** D1 (dependency-updater) dispatched as the only editing agent. The read-only reviews R-C1C2R4 and R-I2R run in parallel (O19).
+- **Review R-C1C2R4: APPROVE** (4 NITs; `review-R-C1C2R4.md`). The NITs go to **C1C2R5** under ruling O21.
+- **Review R-I2R: REQUEST-CHANGES** (N1 MAJOR: an IAM HEAD on the bare `spark-events` key; `review-R-I2R.md`). Repaired in **I2R2**.
+  - I2R2 checks: fmt, validate and `bash -n` pass; the harness passes 72 of 72, with a persistent log.
+  - The re-review **R-I2R2** is dispatched.
+- **D1 done** (dependency-updater): Spark 4.1.3 and Hadoop 3.4.2 in `project/Versions.scala`.
+  - The Spark 4.1.3 POM confirms hadoop.version 3.4.2 and scala 2.13.17.
+  - Agent checks: `update`, `Test/compile` (no Spark 4.2-only API in use), `sparkAnalytics/test` (135 passed, 1 ignored), and verifyBuildPolicy.
+  - No known CVEs added (OSV.dev and the Apache CVE pages).
+  - BLOCKED-ON build-engineer for stale comments only (Versions.scala :18-19, :36, :52-53).
+  - **Risk:** scala-library 2.13.18 at compile time against EMR's 2.13.17 at run time. Not testable locally; to be covered by the EMR run.
+  - The agent also reports that one read-only sbt query overlapped a Stop-hook sbt run.
+- **Sequence:** C1C2R5 (running), then **B1** (build-engineer: the Versions.scala comments and the `.gitignore` `run.auto.tfvars` line from R-I2 F9), then one orchestrator check covering D1, C1C2R5 and B1, then S6.
+- **Re-review R-I2R2: APPROVE.** N1-N4 and both NITs resolved; no regressions; the IAM scope grows only by three exact keys.
+  - 3 new NITs: preflight `--bucket` with `--skip-aws` skips silently; README §3.1 lacks `--bucket`; header line width.
+  - **Ruling O23:** these go to a final infra pass, **I3**, together with setting `graphrun_master` once S6 documents the cluster usage. They are not silently accepted.
+- **C1C2R5 COMPLETE** (domain-engineer). All 5 NITs fixed:
+  - `jaccard(researcherId, a, b)` now checks that the researcher is in both sets;
+  - the bounds-check guard;
+  - the literal assertions;
+  - the C2-12 note;
+  - the StableIds comment.
+
+  Agent's `core/test`: 486 passed.
+- **B1** (build-engineer): the Versions.scala comments now describe Spark 4.1.3, Hadoop 3.4.2 and the scala-library 2.13.17 run-time risk, and `.gitignore` gained `infra/terraform/**/run.auto.tfvars`. The agent could not run verifyBuildPolicy, because the orchestrator's own Stop-hook sbt check held the JVM.
+- **Orchestrator `sbt -batch check` after D1, C1C2R5 and B1:** exit 0.
+  - verifyBuildPolicy OK.
+  - Passed 486 + 135 (1 ignored) + 654 + 257 + 34 = 1,566, 0 failed.
+  - markTestRun inputs-sha256 `38caffe43aee58dbf15392264b492f31278a42b00614fe943bbc2a81dcab108d` over 467 files. 1,282 s. Log: `check-d1.log`.
+  - **D1, C1C2R5 and B1 accepted.** Their code review, **R-DCB**, is dispatched (read only), and **S6** goes to spark-engineer.
+- **Systemic note:** the orchestrator's own Stop hook keeps starting `sbt check` runs that compete with agents for the sbt JVM (B1 lost its whole budget to one). This needs human or factory-engineer attention, as already recorded.
+- **Review R-DCB: APPROVE** for D1, C1C2R5 and B1 (`review-R-DCB.md`, ruling O24).
+- **S6:** the agent stalled twice, each time while waiting on the orchestrator's own Stop-hook sbt runs. Remedy: the orchestrator held its turn open with a foreground wait, and S6 signalled through `s6-done.txt`.
+- **S6 COMPLETE** (spark-engineer).
+  - **Part A:** `TemporalMembershipChange` rows for 4 measures. The Jaccard is computed distributed; the hand-computed test (0.5 and 0.4) is checked against core `jaccard`; provenance carries the community and component IDs.
+  - **Part B:** all 7 R-S5R NITs fixed.
+  - **Part C:** `SparkSessions.plan`. On a cluster the master and driver address come from spark-submit; `--master` is optional; `launchConfiguration` covers the I2 config finding; `ClusterSessionSuite` added. Documented in SPARK.md §1.0.
+  - **Part D:** no API fix needed on Spark 4.1.3.
+  - **Real-data runs:** graph-run-5 (`fb`) and graph-run-6 (`fc`) exited 0 with 982 files each.
+    - CompareRuns: 124 of 127 folders identical; the same 3 report folders differ as before.
+    - Membership rows: 9,660 (1,245 and 1,170 per measure). Jaccard over 41 values: min 0.0476, median 0.2222, p90 0.3158, max 0.3333. Invalid 0. `leftoverAfterRelease` 0.
+  - **Process exception:** one compile ran alongside a Stop-hook check (the agent reported it).
+  - **Guard blocks:** a Markdown heredoc and a dot-star grep pattern. Neither was retried.
+- **Orchestrator `sbt -batch check` after S6:** exit 0. Passed 147 (1 ignored) + 654 + 257 + 486 + 34 = 1,578, 0 failed. markTestRun inputs-sha256 `6e2e99220e2795922bef5bef392b7822cc4e089c4ca1f522ab6b8dc422526013` over 469 files. 1,388 s. Log: `check-s6.log`. **S6 accepted.**
+- **Next:** a cleanup pass in parallel, where only C1C2R6 edits relevant files:
+  - **C1C2R6** (domain-engineer: R-DCB NITs 2 and 3);
+  - **B2** (build-engineer: `.gitignore` style, which is not a relevant file);
+  - **I3** (infra-engineer: the R-I2R2 NITs, with `graphrun_master` confirmed empty per SPARK.md §1.0).
+
+  Then one check, then **R-FINAL-06-2**.
+- **Cleanup:**
+  - **C1C2R6 COMPLETE:** NITs 2 and 3, with the literal vectors including two cross-check errors. The agent's `core/test` passed 486. It reports two runs that overlapped another sbt.
+  - **B2 COMPLETE:** `.gitignore` anchored as `/infra/...`, confirmed with check-ignore.
+  - **I3:**
+    - all three NITs done;
+    - `graphrun_master` must be `""` or `"yarn"`;
+    - the step arguments match SPARK.md §1.0;
+    - fmt, validate, `bash -n` and the harness (75 of 75) pass.
+
+    The agent reported BLOCKED-ON only because shellcheck is not installed. That goes to the human as an optional install.
+- **Orchestrator final `sbt -batch check`:** exit 0. Passed 654 + 34 + 486 + 257 + 147 (1 ignored) = 1,578, 0 failed. markTestRun inputs-sha256 `1d88e7e90bc15cebec3cec07c5a01b85aeef1493bd6bbc80bcb796cad42ac8fd` over 469 files. 1,400 s. Log: `check-final.log`.
+- **R-FINAL-06-2** dispatched (read only).
+- **Final review R-FINAL-06-2: APPROVE** (0 BLOCKER, 0 MAJOR, 1 MINOR, 4 NIT; all documentation; `review-R-FINAL-06-2.md`). Job 9 now meets README :1315-1318, and all 12 topics pass. APPROVE does not cover the bounded EMR run (prepared, not executed).
+  - **Ruling O25:** the documentation findings go to **S7** (SPARK.md) and **I4** (a Terraform comment). Neither file is relevant under §8.1, so the marker `1d88e7e9…` stays current. The orchestrator fixes finding 5 itself: this entry, and a supersession note in `morning-report.md`.
+- **S7 and I4 COMPLETE.** SPARK.md: "Not done", the §8k input tables and the Neptune scope wording. The `emr-run` comment: fmt and validate exit 0. The orchestrator spot-checked both.
+- **Round 2 stopped**, ready for the human: `readiness-report.md` written. No commit, no push, no AWS mutation, no spend.
+- **Round 3 (2026-11-22):** the human approved the Phase 6 implementation and authorized a read-only plan of `base` (decision register, round 3). Work order P1 was dispatched to infra-engineer.
+  - **P1: BLOCKED-ON the human.** `aws sts get-caller-identity` said "Your session has expired". The agent stopped at step 1, as the work order requires: no plan, nothing in the repository changed, no AWS call succeeded.
+  - **Note for the rerun:** the default profile's Region is us-east-1. The provider hard-codes us-east-2, so the read-only checks must pass `--region us-east-2`.
+  - **P1 rerun after the human logged in again:** COMPLETE.
+    - `fmt -check`, `validate` and the plan all exit 0. The plan: **26 to add, 0 to change, 0 to destroy**, us-east-2, SHA-256 `a5944e2c…22907`.
+    - The read-only checks found:
+      - no AWSServiceRoleForEMRCleanup;
+      - 0 active clusters;
+      - no name collisions.
+    - The guard blocked one combined state-path check. It was not retried; `ls` and `git status` covered it.
+    - The orchestrator verified the checksum, the counts and the redaction, and that `infra/` is unchanged.
+  - **R-P1: REQUEST-CHANGES**, with 1 MAJOR finding: the lifecycle size filter of 0 is ambiguous. No security defect (`review-R-P1.md`). **Stopped for the human's decision.**
+  - **The human chose option A.**
+  - **I5 (infra-engineer):** the fixes are F1 (the `expire-spark-events` rule is removed) and F2 (the `spark-events_$folder$` key is added); F3 to F7 are documented.
+    - fmt, validate and `bash -n` passed, and the harness passed 95 of 95.
+    - New plan: 26/0/0, SHA-256 `9cb89828006ef5284a43cf33d70f40c18007dc4ce40b58506f25f2764d9894a5`, verified by the orchestrator.
+    - The agent reported BLOCKED-ON only for the shellcheck install (a known optional human item) and for three guard over-blocks on read-only inspection commands, none retried. The orchestrator accepts the substance of the work.
+    - **Overrun:** about 90 minutes against the 45-minute budget (§8.3). Recorded here.
+  - **R-P1-2: APPROVE** (2 NITs, not blocking and not affecting the plan; `review-R-P1-2.md`). **Stopped for the human's apply decision on `base`.**
+- **Round 4 (2026-11-22), the final completion workflow.**
+  - **Base deployment (human):**
+    - The reviewed plan `9cb89828…94a5` was applied: 26 added, 0 changed, 0 destroyed, in us-east-2. The account ID is redacted.
+    - Bucket `scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19`.
+    - Post-apply lifecycle check: PASS, exactly `expire-emr-logs` and `abort-incomplete-multipart-uploads`.
+    - IAM check: PASS, 4 HeadBareDirectoryKeys resources including `spark-events_$folder$`.
+    - No cluster.
+    - The human reported these results in the session; the orchestrator did not observe the AWS output.
+  - **The Git policy and the `emr-run` plan authorization** are recorded in the decision register, round 4.
+  - **Jar rebuilt by the orchestrator:** `sbt -batch sparkAnalytics/assembly`, exit 0 (`assembly-final.log`).
+    - Jar: `modules/spark/target/scala-3.3.9/scholarchain-spark-0.1.0-SNAPSHOT.jar`, 5,963,463 bytes, SHA-256 `6b04ed1c09319e3cbea5a8d51a60f5b515f7a2569b2297376c4e021b7d728cd0`.
+    - Contents:
+      - 19 GraphRun, ClusterConf and SessionPlan entries, and the job 9 `TemporalMembership*` classes;
+      - 0 Spark or scala-library classes (Spark is provided by the cluster, and scala-library is excluded);
+      - `Main-Class: scholarchain.spark.GraphRun`.
+    - The full `sbt check` was not rerun: no relevant file changed since `1d88e7e9…`.
+  - **F-GIT-1 (factory-engineer, `CLAUDE.md` Git policy)** and **I6 (infra-engineer: preflight, run variables, `emr-run` plan)** were dispatched. Neither touches a file relevant under §8.1.
+  - **F-GIT-1 COMPLETE (pending ratification):**
+    - `CLAUDE.md` gets a new rule 10 (Git and authorship), and `docs/agents.md` §5 gets one escalation row. Diff verified by the orchestrator: +6 lines, no other change.
+    - `validate-agent-files.sh`: 0 failures.
+    - The proposal for structural guard and settings enforcement (deny rules for commit, tag, rewrite and author configuration, with over-block risks) is recorded for a separate constitutional work order, if the human wants it. The guard's push message, which says "commit locally if your role allows it", is now stale.
+  - **I6 COMPLETE:**
+    - Preflight PASSED (`emr-run-e301/preflight-e301.log`).
+    - `run.auto.tfvars` written.
+    - `emr-run` plan: 1 to add, SHA-256 `72d88fe244b3e66caeaf4458211102e17d3051128be953a070c013ae5cfce487`, verified by the orchestrator.
+    - The config (`8b1c325e…cc6b`), the run variables and the redacted plan are archived in `emr-run-e301/`; the account ID is absent (checked).
+  - **R-I6: APPROVE** (2 MINOR, 2 NIT; `review-R-I6.md`).
+    - F1 was resolved by the orchestrator: the config hash is identical.
+    - F2 and F3 are manual checks in the human block. F4 is accepted.
+  - **Stopped at the first human-only AWS action:** the upload, then the `emr-run` apply. The execution block was given to the human.
+  - The orchestrator's attempt to save the Git policy to its own persistent memory, outside the repository, was blocked by the guard ("Write outside the repository"). It was not retried.
+- **Round 5 (2026-11-22 local, 2026-11-23 UTC): the EMR run and the evidence.**
+  - **Human (reported in session):**
+    - the upload and the `emr-run` apply were done;
+    - cluster `j-011248517OLQC0EIEAW0` ended `TERMINATED` / `ALL_STEPS_COMPLETED`;
+    - step `s-05806261J3BB0A4B9UNV` ended `COMPLETED`;
+    - the fetch to `<private-backup>/p6-emr-e301` returned 983 graph-root files, marker `b53e254c…52ef`.
+  - **The human's new instruction:**
+    - the human authorized the reviewed teardown of `emr-run` "after verifying the destroy plan scope";
+    - no new paid work.
+  - **Orchestrator, read-only AWS checks:**
+    - `describe-cluster` and `list-steps` confirmed the run: step exit 0 after 536 s; cluster lifetime 00:17:44Z-00:32:14Z, so the estimated cost is about $0.12;
+    - 0 active clusters and 0 pending, running, stopping or stopped instances in us-east-2;
+    - the security groups have no CIDR ingress (8443 is open only to the EMR prefix list);
+    - event logs copied from `spark-events/` (S3 read).
+  - **Validation:**
+    - CompareRuns of local run 5 against e301: 118 of 127 identical. All 9 differences were checked field by field and are environment artifacts.
+    - 330 of 330 counters are equal.
+    - Unresolved mentions are equal after decompression.
+    - The marker lists 982 files, all re-verified, 0 mismatches.
+    - **No genuine discrepancy.**
+    - pyarrow 19 could not read Spark 4.1 Parquet ("Repetition level histogram size mismatch"). A scratchpad venv with pyarrow 21.0.0 was used for the field-level checks only.
+  - **Evidence:**
+    - `emr-run-report-e301.md`;
+    - in `emr-run-e301/`: the stats, the event-log summary, the distributions, the compare summary and `tools/`;
+    - local paths in `emr-run-e301/preflight-e301.log` were redacted;
+    - trailing whitespace was stripped from 7 evidence files.
+  - **Agents:**
+    - **S8** (spark-engineer, SPARK.md §9a) and **I7** (infra-engineer, README record of what e301 verified) are both COMPLETE and spot-checked.
+    - Neither touched a file relevant under §8.1. A newer-than-marker scan found no relevant file, so the marker `1d88e7e9…` is current and the full `sbt check` was not rerun.
+    - **R-EMR** (code-reviewer) dispatched.
+  - **The `emr-run` teardown is not executed by the orchestrator.**
+    - `CLAUDE.md` (security invariants) and `docs/agents.md` §5 make `terraform apply` and `destroy` human-only (D2), and the guard blocks the literal text, including `plan -destroy`.
+    - Reading the state to preview the destroy is denied under floor 4.
+    - Static scope from `emr-run/main.tf`: exactly one managed resource, `aws_emr_cluster.graph_run`; the other two blocks are data sources.
+    - The destroy commands and stop conditions were given to the human.
+  - One `grep -r` over `infra/` listed, by name, the two `terraform.tfstate` files as matching the account ID (no content printed). Recorded for transparency; both files are gitignored (`git check-ignore`).
+- *Historical note, kept for the record:* the overnight round 1 ended here at PARTIAL, waiting for the human on DR6-1, the EMR route and the stable-ID sign-off. The round 2 entries above resolve that. The round 2 status is in `readiness-report.md`.
+  - **Review cycle:**
+    - **R-EMR: REQUEST-CHANGES** (1 MAJOR: tool outputs not archived).
+      - Fixed with `tools/run-evidence.sh` and `evidence-e301.txt`.
+      - The documentation fixes went to S8R (spark-engineer) and I7R (infra-engineer).
+      - The phase-06 docs were redacted (local paths).
+      - A supersession note was added to the readiness report.
+    - **R-EMR-2: REQUEST-CHANGES** (1 MINOR, 2 NIT).
+      - The extended evidence **corrected one claim**: 5 of the 728 Parquet entries have byte deltas other than −26; their causes are not established, and their row content is identical.
+      - S8R2 fixed the SPARK.md wording.
+      - Redaction is now done inside the script.
+    - **R-EMR-3: APPROVE** (0 findings).
+  - `phase-6-acceptance.md` written.
+    - Recommended **PASS**, subject to the human's gate decision.
+    - §8.2: `sbt -batch check` was not rerun this round, because no relevant file changed since `1d88e7e9…` and the human asked to avoid full reruns. Recorded as a deliberate reliance.
+  - **Stopped before any Git staging, commit or push.** Pending human actions:
+    - the `emr-run` teardown;
+    - the bucket and `base` cleanup;
+    - ratification of rule 10;
+    - the gate decision;
+    - the commit.

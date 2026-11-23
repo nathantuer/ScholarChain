@@ -3,7 +3,7 @@ package scholarchain.core
 import java.nio.charset.StandardCharsets
 
 import scholarchain.core.model.*
-import scholarchain.core.validation.{Validator, Validators}
+import scholarchain.core.validation.{GraphValidators, Validator, Validators}
 import upickle.default.ReadWriter
 
 /** One frozen wire example: its resource file and the sample value it must equal. */
@@ -14,6 +14,7 @@ final case class Contract[A](file: String, sample: A)(using
 
 object Contracts {
   import Validators.given
+  import GraphValidators.given
 
   val Dir = "/contracts/v1/"
 
@@ -60,7 +61,39 @@ object Contracts {
     Contract("source-mention-attributes.json", Phase4Samples.sourceMentionAttributes)
   )
 
-  val all: Vector[Contract[?]] = accepted ++ phase4
+  /**
+   * Phase 6 record types, schema version 1 (CONTRACTS.md sections 5.12 and 5.15; approved
+   * 2026-11-21 (G6-0, DP-4/DP-6)).
+   */
+  val phase6: Vector[Contract[?]] = Vector(
+    Contract("resolved-work.json", Phase6Samples.resolvedWork),
+    Contract("component-membership.json", Phase6Samples.componentMembership),
+    Contract("component-summary.json", Phase6Samples.componentSummary),
+    Contract("community-membership.json", Phase6Samples.communityMembership),
+    Contract("cross-community-edge.json", Phase6Samples.crossCommunityEdge),
+    Contract("bridge-metric.json", Phase6Samples.bridgeMetric),
+    Contract("coreness.json", Phase6Samples.coreness),
+    Contract("path-evidence.json", Phase6Samples.pathEvidence),
+    Contract("path-length-estimate.json", Phase6Samples.pathLengthEstimate),
+    Contract("temporal-change.json", Phase6Samples.temporalChange),
+    // DR6-1 option A (approved by the human 2026-11-21).
+    Contract("temporal-membership-change.json", Phase6Samples.temporalMembershipChange),
+    Contract("semantic-summary.json", Phase6Samples.semanticSummary),
+    Contract("integrity-violation.json", Phase6Samples.integrityViolation),
+    Contract("load-manifest.json", Phase6Samples.loadManifest)
+  )
+
+  val all: Vector[Contract[?]] = accepted ++ phase4 ++ phase6
+
+  /** Schema version 2 examples, in their own directory (section 9.1). */
+  val DirV2 = "/contracts/v2/"
+
+  val v2: Vector[Contract[?]] = Vector(
+    Contract("researcher-metrics.json", Phase6Samples.metricsV2)
+  )
+
+  /** The run completion marker example (section 6.4): one canonical line plus a line feed. */
+  val RunCompleteFile = "/contracts/markers/run-complete.json"
 
   /** Reads a test resource as UTF-8 text, exactly as stored. */
   def resource(path: String): String = {

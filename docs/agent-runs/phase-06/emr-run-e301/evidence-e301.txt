@@ -1,0 +1,200 @@
+
+### 1. work summaries, field-level (work_diff.py)
+rows 4 4 columns 12
+w1:doi:10.1007/978-3-319-68705-6_5 FIELD provenance
+  local: {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-0000000000fb", "sourceRecordIds": ["au1:0b849ecbfd888853121ff6790247e3bb98d09fe23a27fb5393b3c9fc9f42b384", "au1:0d6d094d7a89cb75eb65cfdc1607d060d1e07ef8babd0b11d7537cc890981c23", "au1:15408046ba583bb7eefde0346096c922eae4e8d4d2d0
+  emr  : {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-00000000e301", "sourceRecordIds": ["au1:0b849ecbfd888853121ff6790247e3bb98d09fe23a27fb5393b3c9fc9f42b384", "au1:0d6d094d7a89cb75eb65cfdc1607d060d1e07ef8babd0b11d7537cc890981c23", "au1:15408046ba583bb7eefde0346096c922eae4e8d4d2d0
+w1:doi:10.1145/2228360.2228499 FIELD provenance
+  local: {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-0000000000fb", "sourceRecordIds": ["au1:0347b1314a81a5797e17baad6a48ff0a851a0dc4783843ac19195df3304ad08d", "au1:096a7dbf10c6ec915ec9ce1e1b5da93390e89946a330567e4af796eb0aeecd14", "au1:100d2d1036c9e48c30aa952dc32692b63cbf44f4c3ec
+  emr  : {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-00000000e301", "sourceRecordIds": ["au1:0347b1314a81a5797e17baad6a48ff0a851a0dc4783843ac19195df3304ad08d", "au1:096a7dbf10c6ec915ec9ce1e1b5da93390e89946a330567e4af796eb0aeecd14", "au1:100d2d1036c9e48c30aa952dc32692b63cbf44f4c3ec
+w1:doi:10.1145/277044.277247 FIELD provenance
+  local: {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-0000000000fb", "sourceRecordIds": ["au1:0b033f9210ce5615bc363b47723844d54ba82d0149c3e215015b448e7988f806", "au1:0dfd9f130fcff3af911e6d5cb6a79fafe029bc1a9c981560b457244701ebc921", "au1:0efbeef29707fd09e84350009b65ecb958efb0d34d66
+  emr  : {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-00000000e301", "sourceRecordIds": ["au1:0b033f9210ce5615bc363b47723844d54ba82d0149c3e215015b448e7988f806", "au1:0dfd9f130fcff3af911e6d5cb6a79fafe029bc1a9c981560b457244701ebc921", "au1:0efbeef29707fd09e84350009b65ecb958efb0d34d66
+w1:doi:10.1145/277044.277247 FIELD textRef
+  local: "file://<scratchpad>/p6/graph-run-5/graph/semantic-summaries/type=summary-text/window=w1985-2026/run=run-5a1e3c00-0000-4000-8000-0000000000fb/c1596ec27046201e1bc1a96882281b6ddb4917e933412badb11d1fcfcee66f0f.txt"
+  emr  : "s3a://<bucket>/output/graph/graph/semantic-summaries/type=summary-text/window=w1985-2026/run=run-5a1e3c00-0000-4000-8000-00000000e301/c1596ec27046201e1bc1a96882281b6ddb4917e933412badb11d1fcfcee66f0f.txt"
+w1:doi:10.1145/3746237.3746287 FIELD provenance
+  local: {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-0000000000fb", "sourceRecordIds": ["au1:146732788df62347cadef3517ed4c8d4e23823a8f7b4a5a43a9aa98b6ff3e503", "au1:1dc9bcc6a6391cc42f51cb4f24413babe6b133a6ad837b48d4f2f947da6f7851", "au1:1ea89b0b20bbe58886e707070c3e5afe8d788272896f
+  emr  : {"sourceType": "SCHOLARCHAIN", "snapshot": "run-5a1e3c00-0000-4000-8000-00000000e301", "sourceRecordIds": ["au1:146732788df62347cadef3517ed4c8d4e23823a8f7b4a5a43a9aa98b6ff3e503", "au1:1dc9bcc6a6391cc42f51cb4f24413babe6b133a6ad837b48d4f2f947da6f7851", "au1:1ea89b0b20bbe58886e707070c3e5afe8d788272896f
+exit=0
+
+### 2. load and run manifests after root/run normalization (json_diff.py)
+== load-manifests type=dynamodb differing leaves: 120
+   .files[].bytes n= 40 e.g. (63307, 63281)
+     all byte deltas (emr - local) -> files: {-26: 40}
+   .files[].path n= 40 e.g. ('<root>/graph/metrics/type=researcher-collaboration/window=w1985-2015/run=<label>/part-00000-fd1992c3-897f-48ed-a156-8597100147fc-c000.snappy.parquet', '<root>/graph/metrics/type=researcher-collaboration/window=w1985-2015/run=<label>/part-
+   .files[].sha256 n= 40 e.g. ('c7717a59138077b05a688e5772f0628dc9f5027b03389f8a5a59872e4d235546', '4bfe0af1094ed88e31403f0b15a07f1ab5f678863210ee1e20a1d01484a3aa63')
+   file count local/emr: 40 40
+== load-manifests type=neptune differing leaves: 80
+   .files[].sha256 n= 80 e.g. ('1363df34454eced4a3c2d4a86e096dbffe204a5911c9e0a457296ff8d815a5f2', '5d35bf04ae9931000ffc146ac058d64d8a8670d7d0c46a30a579121c14944d51')
+   file count local/emr: 80 80
+== load-manifests type=s3-vectors differing leaves: 180
+   .files[].bytes n= 60 e.g. (38061, 38035)
+     all byte deltas (emr - local) -> files: {-26: 59, -309: 1}
+   .files[].path n= 60 e.g. ('<root>/graph/semantic-summaries/type=community/window=w1985-2026/run=<label>/part-00000-3d08127b-e9f5-43f5-96e0-0df4d5ae5ebd-c000.snappy.parquet', '<root>/graph/semantic-summaries/type=community/window=w1985-2026/run=<label>/part-00000-8c
+   .files[].sha256 n= 60 e.g. ('bf128a316c6ee6a829675a42e81dd586e4766619386325f6da5f31f271381a50', 'ae56ceecf2fd9bd525cfb2bc176020af1f707b0af539cc514d6928c2ae74716f')
+   file count local/emr: 61 61
+== load-manifests type=s3 differing leaves: 1884
+   .files[].bytes n= 628 e.g. (64990, 64964)
+     all byte deltas (emr - local) -> files: {-26: 624, 321: 1, -24: 1, -25: 1, -309: 1}
+   .files[].path n= 628 e.g. ('<root>/graph/edges/type=affiliated-with/window=all/run=<label>/part-00000-b239760c-9277-4b84-821e-5796a4daf38d-c000.snappy.parquet', '<root>/graph/edges/type=affiliated-with/window=all/run=<label>/part-00000-174adad5-b439-4498-a291-424a2b
+   .files[].sha256 n= 628 e.g. ('02f85a596c66f4ab438f8da7486f38911d95ceed025a41408b74fcee144f5456', '812e5e6ae4c4f2daf2e1cb4ecee4abd7489c58e02aed856ac43fa73d70f5ebe8')
+   file count local/emr: 628 628
+== run={l} run-manifest.json differing leaves: 29
+   .inputs[].uri n= 24 e.g. ('<in>/hadoop-run-r/curated/author-mentions/source=crossref/snapshot=api-2026-11-16/run=run-5a1e3c00-0000-4000-8000-000000000005/', '<in>/hadoop/curated/author-mentions/source=crossref/snapshot=api-2026-11-16/run=run-5a1e3c00-0000-4000-8000
+   .parameters.arg.curated-root n= 1 e.g. ('<in>/hadoop-run-r', '<in>/hadoop')
+   .parameters.arg.er-root n= 1 e.g. ('<in>/er-run-h3', '<in>/er')
+   .parameters.spark.master n= 1 e.g. ('local[*]', 'yarn')
+   .parameters.spark.master.source n= 1 e.g. ('default', 'spark-conf')
+   .startedAt n= 1 e.g. ('2026-11-21T18:00:00Z', '2026-11-22T18:00:00Z')
+   file count local/emr: 0 0
+exit=0
+
+### 3. unresolved mentions decompressed and counters (unresolved_cmp.py)
+unresolved rows 111 111 equal True
+counters 330 330 differing 0
+exit=0
+
+### 4. marker re-verification (marker_check.py)
+marker files 982 verified bad 0 records(sum) 111
+on-disk not in marker: 1 ['run=run-5a1e3c00-0000-4000-8000-00000000e301/_RUN_COMPLETE.json']
+parents ['run1:5a1e3c00-0000-4000-8000-000000000005', 'run1:5a1e3c00-0000-4000-8000-0000000000e1']
+policies {'er.authorship': 'er-authorship-v1', 'er.cluster': 'er-cluster-v1', 'er.resolved-works': 'er-resolved-works-v1', 'graph': 'spark-graph-v1', 'graph-layout': 'graph-layout-v1', 'run-complete': 'run-complete-v1'}
+exit=0
+
+### 5. event log (eventlog.py)
+0 appstatus_application_1795393248988_0001
+12182017 events_1_application_1795393248988_0001.zstd
+9811039 events_2_application_1795393248988_0001.zstd
+events {'SparkListenerTaskStart': 11009, 'SparkListenerTaskEnd': 11009, 'org.apache.spark.sql.execution.ui.SparkListenerDriverAccumUpdates': 1527, 'SparkListenerStageSubmitted': 1288, 'SparkListenerStageCompleted': 1288, 'SparkListenerJobStart': 1120, 'SparkListenerJobEnd': 1120, 'org.apache.spark.sql.execution.ui.SparkListenerSQLAdaptiveExecutionUpdate': 983, 'org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionStart': 437, 'org.apache.spark.sql.execution.ui.SparkListenerQueryExecutionMetrics': 437, 'org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionObfuscatedInfo': 437, 'org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionEnd': 437}
+app scholarchain-graph-run-5a1e3c00-0000-4000-8000-00000000e301 duration_s 418.757
+executors 1 {'1': ('ip-10-…', 3)}
+jobs 1120 stages completed 1288 stage failures 0 tasks 11009 failed tasks 0
+tasks-per-stage histogram [(1, 432), (2, 46), (3, 18), (4, 105), (5, 7), (8, 587), (16, 35), (40, 20), (48, 1), (59, 8), (72, 2), (80, 13), (120, 1), (128, 4), (176, 9)]
+props {"driver.host.redacted": "ip-10-\u2026", "spark.master": "yarn", "spark.submit.deployMode": "client", "spark.executor.instances": "1", "spark.executor.cores": "3", "spark.executor.memory": "8g", "spark.driver.memory": "4g", "spark.sql.shuffle.partitions": "8", "spark.dynamicAllocation.enabled": "false", "spark.eventLog.dir": "s3://<bucket>/spark-events/", "spark.app.name": "scholarchain-graph-run-5a1e3c00-0000-4000-8000-00000000e301"}
+executor hosts differ from spark.driver.host: {'1': True}
+exit=0
+
+### 6. step logs
+INFO waitProcessCompletion ended with exit code 0 : hadoop jar /var/lib/aws/emr/step-runner/hadoop-...
+2026-11-23T00:30:56.547486046Z INFO Step succeeded with exitCode 0 and took 536 seconds
+stderr ERROR lines: 0
+stderr lost-executor/FetchFailed/OutOfMemory lines: 0
+max 'Broadcasting large task binary' size: 1728.0 KiB
+stderr WARN tally:
+   4 CacheManager: Asked to cache already cached data.
+   1 Client: Neither spark.yarn.jars nor spark.yarn.archive is set, falling back to uploading l
+  17 DAGScheduler: Broadcasting large task binary with size <n> KiB
+   1 SparkStringUtils: Truncated the string representation of a plan since it was too large. Th
+graph run run1:5a1e3c00-0000-4000-8000-00000000e301 complete: 982 files, marker s3a://<bucket>/output/graph/graph/run=run-5a1e3c00-0000-4000-8000-00000000e301/_RUN_COMPLETE.json
+
+### 7. cluster and step (read-only AWS)
+{
+    "Name": "scholarchain-graph-run-5a1e3c00-0000-4000-8000-00000000e301",
+    "State": "TERMINATED",
+    "Reason": "ALL_STEPS_COMPLETED",
+    "Created": "2026-11-22T18:17:44.350000-06:00",
+    "Ready": "2026-11-22T18:21:59.154000-06:00",
+    "Ended": "2026-11-22T18:32:14.505000-06:00",
+    "Release": "emr-spark-8.2.0"
+}
+[
+    {
+        "Id": "s-05806261J3BB0A4B9UNV",
+        "State": "COMPLETED",
+        "Start": "2026-11-22T18:22:00.178000-06:00",
+        "End": "2026-11-22T18:30:56.549000-06:00"
+    }
+]
+
+### 8. security groups after the run (read-only AWS)
+[
+    {
+        "G": "sg-0fa3a62e8634e1664",
+        "In": [
+            {
+                "P": "tcp",
+                "F": 0,
+                "T": 65535,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [],
+                "GroupPairs": 2
+            },
+            {
+                "P": "tcp",
+                "F": 8443,
+                "T": 8443,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [
+                    "pl-eca74285"
+                ],
+                "GroupPairs": 0
+            },
+            {
+                "P": "udp",
+                "F": 0,
+                "T": 65535,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [],
+                "GroupPairs": 2
+            },
+            {
+                "P": "icmp",
+                "F": -1,
+                "T": -1,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [],
+                "GroupPairs": 2
+            }
+        ]
+    },
+    {
+        "G": "sg-0bd7769550843bc7d",
+        "In": [
+            {
+                "P": "tcp",
+                "F": 0,
+                "T": 65535,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [],
+                "GroupPairs": 2
+            },
+            {
+                "P": "udp",
+                "F": 0,
+                "T": 65535,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [],
+                "GroupPairs": 2
+            },
+            {
+                "P": "icmp",
+                "F": -1,
+                "T": -1,
+                "Cidr": [],
+                "Cidr6": [],
+                "PrefixLists": [],
+                "GroupPairs": 2
+            }
+        ]
+    }
+]
+
+### 9. compute state (read-only AWS)
+active EMR clusters: 0
+pending/running/stopping/stopped EC2 reservations: 0
+
+### 10. fetch record (FETCH.txt written by scripts/emr-fetch-results.sh) and fetched marker hash
+source=s3://<bucket>/output/graph/
+graph-run=run1:5a1e3c00-0000-4000-8000-00000000e301
+fetched-at=2026-11-23T02:50:13Z
+graph-root-files=983
+run-complete-sha256=b53e254c239e27c101c4e94764cdeee1e8884a94e30264b2be726a9f459c52ef
+emr-logs=s3://<bucket>/emr-logs/j-011248517OLQC0EIEAW0/
+b53e254c239e27c101c4e94764cdeee1e8884a94e30264b2be726a9f459c52ef _RUN_COMPLETE.json

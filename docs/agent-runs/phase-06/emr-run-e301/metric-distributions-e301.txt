@@ -1,0 +1,48 @@
+columns ['researcherId', 'schemaVersion', 'publicationCount', 'distinctCoauthorCount', 'totalCoauthorOccurrences', 'averageCoauthorsPerPaper', 'maximumCoauthorsOnOnePaper', 'weightedDegree', 'componentId', 'communityId', 'bridgeScore', 'coreness', 'windowStartYear', 'windowEndYear', 'policyVersion',
+== w1985-2015
+   publicationCount n=973 min=1 p50=1 p90=1 p99=6 max=11 mean=1.182
+   distinctCoauthorCount n=973 min=0 p50=4 p90=12 p99=21 max=42 mean=5.022
+   totalCoauthorOccurrences n=973 min=0 p50=4 p90=12 p99=21 max=48 mean=5.144
+   averageCoauthorsPerPaper n=973 min=0.0 p50=3.0 p90=8.0 p99=21.0 max=21.0 mean=4.607
+   maximumCoauthorsOnOnePaper n=973 min=0 p50=3 p90=8 p99=21 max=21 mean=4.693
+   weightedDegree n=973 min=0.0 p50=4.0 p90=12.0 p99=21.0 max=50.0 mean=5.268
+   coreness n=973 min=0 p50=3 p90=8 p99=21 max=21 mean=4.674
+   bridgeScore n=973 min=0.0 p50=0.0 p90=0.0 p99=0.5 max=0.6534859521331946 mean=0.035
+== w2016-2020
+   publicationCount n=301 min=1 p50=1 p90=1 p99=5 max=8 mean=1.186
+   distinctCoauthorCount n=301 min=0 p50=4 p90=8 p99=18 max=18 mean=4.625
+   totalCoauthorOccurrences n=301 min=0 p50=4 p90=8 p99=28 max=31 mean=5.047
+   averageCoauthorsPerPaper n=301 min=0.0 p50=4.0 p90=8.0 p99=13.0 max=13.0 mean=4.154
+   maximumCoauthorsOnOnePaper n=301 min=0 p50=4 p90=8 p99=13 max=13 mean=4.306
+   weightedDegree n=301 min=0.0 p50=4.0 p90=8.0 p99=28.0 max=31.0 mean=5.09
+   coreness n=301 min=0 p50=4 p90=8 p99=13 max=13 mean=4.306
+   bridgeScore n=301 min=0.0 p50=0.0 p90=0.0 p99=0.4444444444444444 max=0.5 mean=0.012
+== w2021-2026
+   publicationCount n=881 min=1 p50=1 p90=1 p99=3 max=6 mean=1.042
+   distinctCoauthorCount n=881 min=0 p50=6 p90=13 p99=32 max=32 mean=7.09
+   totalCoauthorOccurrences n=881 min=0 p50=6 p90=13 p99=28 max=28 mean=6.876
+   averageCoauthorsPerPaper n=881 min=0.0 p50=6.0 p90=13.0 p99=28.0 max=28.0 mean=6.69
+   maximumCoauthorsOnOnePaper n=881 min=0 p50=6 p90=13 p99=28 max=28 mean=6.708
+   weightedDegree n=881 min=0.0 p50=6.0 p90=13.0 p99=32.0 max=32.0 mean=7.171
+   coreness n=881 min=0 p50=6 p90=13 p99=28 max=28 mean=6.708
+   bridgeScore n=881 min=0.0 p50=0.0 p90=0.0 p99=0.4444444444444444 max=0.5 mean=0.012
+== w1985-2026
+   publicationCount n=2105 min=1 p50=1 p90=1 p99=6 max=12 mean=1.152
+   distinctCoauthorCount n=2105 min=0 p50=4 p90=12 p99=32 max=42 mean=5.914
+   totalCoauthorOccurrences n=2105 min=0 p50=4 p90=12 p99=28 max=48 mean=5.977
+   averageCoauthorsPerPaper n=2105 min=0.0 p50=4.0 p90=10.0 p99=28.0 max=28.0 mean=5.419
+   maximumCoauthorsOnOnePaper n=2105 min=0 p50=4 p90=10 p99=28 max=28 mean=5.51
+   weightedDegree n=2105 min=0.0 p50=5.0 p90=12.0 p99=32.0 max=50.0 mean=6.164
+   coreness n=2105 min=0 p50=4 p90=10 p99=28 max=28 mean=5.502
+   bridgeScore n=2105 min=0.0 p50=0.0 p90=0.0 p99=0.5 max=0.7366863905325444 mean=0.036
+== w2015-2026
+   publicationCount n=1223 min=1 p50=1 p90=1 p99=4 max=8 mean=1.105
+   distinctCoauthorCount n=1223 min=0 p50=5 p90=11 p99=32 max=32 mean=6.406
+   totalCoauthorOccurrences n=1223 min=0 p50=5 p90=13 p99=28 max=36 mean=6.403
+   averageCoauthorsPerPaper n=1223 min=0.0 p50=5.0 p90=10.0 p99=28.0 max=28.0 mean=5.928
+   maximumCoauthorsOnOnePaper n=1223 min=0 p50=5 p90=10 p99=28 max=28 mean=6.002
+   weightedDegree n=1223 min=0.0 p50=5.0 p90=13.0 p99=32.0 max=36.0 mean=6.626
+   coreness n=1223 min=0 p50=5 p90=10 p99=28 max=28 mean=6.002
+   bridgeScore n=1223 min=0.0 p50=0.0 p90=0.0 p99=0.4970414201183432 max=0.6844444444444444 mean=0.022
+path-length columns ['windowLabel', 'schemaVersion', 'componentId', 'componentSize', 'sampledSources', 'seed', 'maxHops', 'averagePathLength', 'effectiveDiameter90', 'hopHistogram', 'truncated', 'policyVersion', 'provenance', 'type', 'window', 'run']
+[{'windowLabel': 'w1985-2026', 'schemaVersion': 1, 'componentId': 'r1:orcid:0000-0001-5009-3514', 'componentSize': 14, 'sampledSources': 14, 'seed': 20261121, 'maxHops': 50, 'averagePathLength': 1.0, 'effectiveDiameter90': 1.0, 'hopHistogram': [{'hops': 1, 'pairs': 182}], 'truncated': False, 'policy

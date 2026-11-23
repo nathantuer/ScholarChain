@@ -75,3 +75,5 @@ hs_err_pid*.log
 *.tfplan
 /infra/**/crash.log
 /infra/**/crash.*.log
+# Per-run Terraform inputs (review R-I2 finding F9): generated for each run, no secrets.
+/infra/terraform/**/run.auto.tfvars

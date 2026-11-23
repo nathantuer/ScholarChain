@@ -1,0 +1,29 @@
+== ScholarChain EMR preflight (read-only; creates nothing) ==
+OK    --hadoop-run run1:5a1e3c00-0000-4000-8000-000000000005
+OK    --er-run run1:5a1e3c00-0000-4000-8000-0000000000e1
+OK    jar ~/ScholarChain/modules/spark/target/scala-3.3.9/scholarchain-spark-0.1.0-SNAPSHOT.jar (5963463 bytes)
+INFO  jar sha256 6b04ed1c09319e3cbea5a8d51a60f5b515f7a2569b2297376c4e021b7d728cd0  (use as jar_sha256 in emr-run)
+OK    config <scratchpad>/p6/s4r-graph.conf (368 bytes, sha256 8b1c325e8c185306157f5fe2ec8fb1c74843343181bed3de04c25d4cde89cc6b)
+OK    Hadoop run manifest present
+OK    Hadoop curated folders of run-5a1e3c00-0000-4000-8000-000000000005: 29, all with _SUCCESS
+INFO  Hadoop upload set: 78 files, 15624902 bytes (hidden .crc files excluded)
+OK    ER _RUN_COMPLETE.json present
+OK    ER run-manifest.json present
+OK    ER canonical-researchers/_SUCCESS
+OK    ER authorships/_SUCCESS
+OK    ER resolved-works/_SUCCESS
+OK    ER resolved-decisions/_SUCCESS
+INFO  ER upload set: 16 files, 33379236 bytes
+OK    caller arn:aws:sts::<account-redacted>:assumed-role/AccountFullAccessRole/34c84478-d091-70e6-85f1-46b3d271c0ca
+OK    active EMR clusters in us-east-2: 0
+INFO  pending or running EC2 instances in us-east-2: 0 (the run adds 2 x m5.xlarge = 8 vCPU; quota 16)
+OK    lifecycle: no rule expires spark-events/ (no Expiration on the whole bucket or that prefix)
+== Planned bounds (decision register, round 2; rates from report I1, us-east-2) ==
+  cluster         1 primary + 1 core m5.xlarge, on-demand, emr-spark-8.2.0
+  per node-hour   $0.2554 (EC2 $0.192 + EMR $0.048 + public IPv4 $0.005 + EBS ~$0.0104)
+  one 1 h run     ~$0.76 including ~$0.25 S3
+  step bound      timeout --kill-after=120 2700: SIGTERM at 45 min, SIGKILL
+                  by 2820 s (47 min) worst case; ActionOnFailure TERMINATE_CLUSTER
+  idle bound      15 min auto-termination; no keep-alive
+  COST CAP        $3.00 for the bounded run including retries
+PREFLIGHT PASSED

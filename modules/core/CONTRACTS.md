@@ -17,6 +17,15 @@ added after G2 and was **approved 2026-11-08 (P4-l)** by the human's P4-l sign-o
 **approved 2026-11-12 (D1)** (same register, "D1 decisions"; §10.2 D1). All are additive: no
 accepted v1 record, field, meaning, validation rule or ID changed (§11.5-§11.8, §11.10).
 
+**Phase 6 (work order C1C2).** The DP-4 input contracts (§5.12, §6.3-§6.5) and the DP-6 output
+contracts (§5.13-§5.16, §6.6-§6.8, `ResearcherMetrics` schema version 2) are **approved
+2026-11-21 (G6-0, DP-4/DP-6)** (`docs/agent-runs/phase-06/decision-register.md`), except the two
+new ID formulas `pe1:` and `ss1:` (§3.5), which are **approved by independent review R-C1C2-2
+(2026-11-21) under G6-0 and signed off by the human on 2026-11-21 (Phase 6 decision register,
+round 2)** (§10.3). The `TemporalMembershipChange` record and its `TemporalMembershipMeasure` enum
+(§5.15) were added under the human's decision **DR6-1 option A (approved 2026-11-21**, same
+register, round 2). All additive: no existing formula, record or field set changed (§11.12).
+
 Owner: domain-engineer (`modules/core/**`). Shared interface: `docs/agent-runs/phase-03/shared-contract.md`
 (S1-S5, with amendments A1 in S3a and A2 in S4), which this file follows and does not change.
 Changes made in repair 01 (after code review 01) and repair 02 (after code review 02) are listed
@@ -50,6 +59,10 @@ Sources (package `scholarchain.core`):
 | Person records (Phase 4, D1 (b), ORCID only; approved 2026-11-12 (D1)) | `src/main/scala/scholarchain/core/model/PersonRecord.scala` |
 | Work-topic links (Phase 4, D1 (c); approved 2026-11-12 (D1)) | `src/main/scala/scholarchain/core/model/SourceWorkTopic.scala` |
 | Source mention attributes (Phase 4, D1 (g); approved 2026-11-12 (D1)) | `src/main/scala/scholarchain/core/model/SourceMentionAttributes.scala` |
+| Phase 6 records (approved 2026-11-21 (G6-0, DP-4/DP-6)) | `src/main/scala/scholarchain/core/model/GraphRecords.scala`, `GraphEnums.scala`, `TimeWindow.scala`, `GraphContracts.scala` |
+| Phase 6 validation | `src/main/scala/scholarchain/core/validation/GraphValidators.scala` |
+| Phase 6 layouts and run completion marker | `src/main/scala/scholarchain/core/layout/Phase6Layouts.scala`, `RunCompletion.scala` |
+| `ResearcherMetrics` reader (v1 and v2) | `src/main/scala/scholarchain/core/json/ResearcherMetricsReader.scala` |
 
 ## 1. Enums and wire values
 
@@ -70,6 +83,12 @@ All enums are written as fixed, case-sensitive strings. Any other string is reje
 | `MatchCandidateKind` (Phase 4, approved 2026-11-08, G2-2) | `MENTION_MENTION` (two `am1:` mentions; symmetric), `WORK_WORK` (two `sw1:` source works; symmetric), `MENTION_PERSON_RECORD` (an `am1:` mention, left, and a DBLP person record `src1:dblp:homepages/<pid>`, right; directed) |
 | `UnsupportedIdentifierReason` (Phase 4, approved 2026-11-08, G2-10; §5.6) | `UNSUPPORTED_NAMESPACE`, `INVALID_FOR_NAMESPACE` |
 | `IdentifierRelation` (Phase 4, approved 2026-11-12, D1 (a); §5.8) | `RECORD_ID` (the record's own ID), `WORK_ID` (another ID of the carrying work), `RELATED_WORK_ID` (the ID of a different, related work), `AUTHOR_ID` (an author ID at one author position), `CLAIMED_WORK_ID` (a work ID a person record claims) |
+| `IdentityStatus` (Phase 6, approved 2026-11-21 (G6-0, DP-4/DP-6), D4-7; §5.15) | `CLUSTERED` (two or more mentions), `SINGLETON_UNDECIDED` (a lone mention with an UNRESOLVED or CONFLICT decision), `SINGLETON` (otherwise) |
+| `BridgeMeasure` (Phase 6, approved 2026-11-21; §5.15) | `CROSS_COMMUNITY_DEGREE`, `COMMUNITIES_CONNECTED`, `PARTICIPATION_COEFFICIENT` |
+| `PathStatus` (Phase 6, approved 2026-11-21; §5.15) | `FOUND`, `NO_PATH_DIFFERENT_COMPONENT`, `NOT_FOUND_WITHIN_H`, `SAME_RESEARCHER`, `UNKNOWN_RESEARCHER` |
+| `SummarySubjectType` (Phase 6, approved 2026-11-21; §5.15; `ss1:` input) | `RESEARCHER`, `COMMUNITY`, `PATH`, `WORK`, `TOPIC` |
+| `LoadTarget` (Phase 6, approved 2026-11-21; §5.15) | `NEPTUNE`, `DYNAMODB`, `S3_VECTORS`, `S3` |
+| `TemporalMembershipMeasure` (Phase 6, DR6-1 option A, approved 2026-11-21; §5.15; `model/GraphEnums.scala`) | `COMPONENT_SIZE`, `COMMUNITY_SIZE`, `COMMUNITY_MEMBERSHIP_JACCARD`, `COMMUNITIES_CONNECTED` (separate from `CollaborationMetric`, which is unchanged) |
 
 ## 2. External identifier normalization (shared contract S2)
 
@@ -317,6 +336,8 @@ wire value. "Canonical (A, B)" is §4.
 | Source work record (Phase 4, **approved 2026-11-08, G2-1**) | `sw1:` | `H(scholarchain/sw1; sourceType, normalized sourceRecordId)` (§2.1, normalize-first). Names one work record as read from one source: a DBLP record and a Crossref record that share a DOI have one work ID `w1:doi:` and two `sw1:` IDs. Same inputs as `wf1:`, different tag, so the two never collide. `SCHOLARCHAIN` is rejected. Keys `MentionTeam` and is a side of a `WORK_WORK` candidate (§5.3). |
 | Mention pair (Phase 4, **approved 2026-11-08, G2-1**) | `mp1:` | `H(scholarchain/mp1; A, B)` with (A, B) the canonical order (§4) of two `am1:` IDs; self-pairs rejected. The work is not an input, because an `am1:` ID already names one position of one source work. |
 | Match candidate (Phase 4, **approved 2026-11-08, G2-1**) | `mc1:` | `H(scholarchain/mc1; candidateKind, leftId, rightId, featureSetVersion)`. For the symmetric kinds `MENTION_MENTION` and `WORK_WORK`, (left, right) is the canonical order (§4); `MENTION_PERSON_RECORD` is directed (left `am1:`, right `src1:dblp:homepages/<pid>`). Block keys, features, run and provenance are **not** inputs: the same compared pair under the same feature-set version has one ID in every run and from whichever blocks produced it (`StableIds.matchCandidate`, `matchCandidateSidesError`). |
+| Path evidence (Phase 6, **approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)**) | `pe1:` | `H(scholarchain/pe1; windowStartYear, windowEndYear, policyVersion, maxHops, sourceResearcherId, targetResearcherId, status wire value, list(researcherIds))` (repaired after review R-C1C2, ruling O3 F2: `maxHops` added after `policyVersion`). `maxHops` is the integer hop bound H of the query (>= 1), encoded like the years, so `NOT_FOUND_WITHIN_H` for H = 3 and for H = 6 are different IDs; the validator recomputes the ID with the record's `maxHops`. Path order is kept: a path from s to t is not the reversed path (the list is hashed as given, never sorted). Years are four-digit with start <= end; researcher IDs are `r1:` or `sr1:`; the list may be empty (statuses without a path). `StableIds.pathEvidence`. |
+| Semantic summary (Phase 6, **approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)**) | `ss1:` | `H(scholarchain/ss1; subjectType wire value, subjectId, windowStartYear, windowEndYear, templateVersion, textHash, list(sorted distinct evidenceIds))` (repaired after review R-C1C2, rulings O3 F3 and F9: evidence IDs added as the last input). `textHash` is the §3.2 text hash of the **full** summary text, as in `ch1:`; the record's `text` always holds the full text, and `textRef` is only an optional pointer to a copy and is not hashed. The evidence IDs (at least one, each a ScholarChain stable ID) are made distinct and sorted byte-wise (UTF-8, after NFC) by the formula, so input order and repeats do not change the ID. The validator recomputes the ID from the record (`text`, `evidenceIds` and the other inputs). `subjectId` must be of the subject type's kind (`StableIds.summarySubjectKinds`: researcher and community `r1:`/`sr1:`, path `pe1:`, work `w1:`/`wf1:`, topic `tp1:`/`tpf1:`). `StableIds.semanticSummary`. |
 
 ### 3.6 ScholarChain researcher identity (`sr1:`)
 
@@ -480,7 +501,11 @@ hash; record validation recomputes every ID whose inputs are in the record (§7)
   undated works. The result is checked with the CoauthorEdge validator before it is returned, so a
   `Right` always validates (tested over generated inputs).
 
-### 4.4 Undated works (review 01 L7; proposed, needs human sign-off)
+### 4.4 Undated works (review 01 L7; approved 2026-11-21 (G6-0, DP-6))
+
+**Approved 2026-11-21 (G6-0, DP-6):** undated works are excluded from every dated window and their
+counts are reported (`docs/agent-runs/phase-06/decision-register.md`; §5.13). The rule text below is
+unchanged.
 
 `WorkRecord.year` is optional, so a joint work may have no year. Rule:
 
@@ -551,7 +576,9 @@ Every record has `schemaVersion: Int` (current 1, supported `{1}`) and a `proven
 
 Phase 4 adds the pre-entity-resolution records of §5.3 and `UnsupportedIdentifier` (§5.6), and D1
 adds `ExactIdentifierOccurrence`, `PersonRecord`, `SourceWorkTopic` and `SourceMentionAttributes`
-(§5.8-§5.11).
+(§5.8-§5.11). Phase 6 adds `ResolvedWork` (§5.12), `TimeWindow` (§5.13), `ResearcherMetrics`
+schema version 2 (§5.14) and the graph analytics records (§5.15), approved 2026-11-21 (G6-0,
+DP-4/DP-6).
 
 Helper value types (components, not top-level records; covered by their parent's version):
 `SnapshotRef(sourceType, snapshot)`, `ExternalId(namespace, id)`, `QueryStep`, `RunInput`.
@@ -953,6 +980,283 @@ No stable-ID formula. Optional text fields are non-blank when present. Frozen ex
 `negative/source-mention-attributes-blank-affiliation.json`,
 `negative/source-mention-attributes-position-zero.json`.
 
+### 5.12 Resolved works (`ResolvedWork` v1; Phase 6, D4-6; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+The entity-resolution record `er-resolved-works-v1` (`modules/entity-resolution/ER.md` §13.2) is
+promoted into core **with the same wire format and meaning** (`model/GraphRecords.scala`). A line
+written by the entity-resolution runner parses with the core codec and re-encodes to the same
+canonical bytes (tested on a hand-written line). One record per source work (`sw1:`); record key
+`sourceWorkId`.
+
+| Field | Meaning |
+|---|---|
+| `sourceWorkId` | the `sw1:` of the source work |
+| `schemaVersion` | 1 |
+| `recordWorkId` | the `workId` (`w1:` or `wf1:`) of that source's `WorkRecord`, as written by Hadoop |
+| `resolvedWorkId` | the representative work ID of the work cluster (`w1:` precedence doi > arxiv > dblp > openalex, then `wf1:`, ties by the smallest ID byte-wise) |
+| `clusterSourceWorkIds` | every `sw1:` of the cluster, sorted (byte-wise UTF-8), distinct, containing `sourceWorkId` |
+| `matchDecisionIds` | the `md1:` of every ACCEPTED work decision with both sides in the cluster, sorted, distinct; empty for a singleton |
+| `policyVersion` | exactly `er-resolved-works-v1` (`ResolvedWork.PolicyVersion`) |
+| `runId` | the entity-resolution run (`run1:`) |
+
+It has no `provenance` field (unchanged from the entity-resolution record): `runId` and
+`policyVersion` locate the producing run, and `matchDecisionIds` the evidence. The validator (§7.2)
+is equivalent to the schema checks of `scholarchain.er.resolve.ResolvedWorks.errors`, with full ID
+syntax checks where the entity-resolution code checks only prefixes.
+
+#### 5.12.1 Year of a resolved work (`ResolvedWorkYear`; Phase 6, orchestrator ruling O3 F4, 2026-11-21)
+
+A resolved work can have several member source works whose records carry different years. Every
+Phase 6 job uses this one rule (`ResolvedWorkYear.of`, `model/ResolvedWorkYear.scala`, pure), so
+every job places a resolved work in the same windows (§5.13).
+
+- **Inputs:** the `ResolvedWork` (§5.12) and a map from source work ID (`sw1:`) to
+  `MemberWorkYear(recordWorkId, year: Option[Int])`, where `year` is the `MentionTeam` or
+  `WorkRecord` year of that source work. Only members listed in `clusterSourceWorkIds` count; a
+  member missing from the map counts as undated.
+- **Year:**
+  1. among the members whose `recordWorkId` equals the `resolvedWorkId` (the representatives),
+     the smallest dated year;
+  2. if none of them is dated, the smallest dated year among all members;
+  3. otherwise the resolved work is undated (§4.4: excluded from every window and counted).
+- **Disagreement:** when the members' dated years are not all equal, `disagreement` is true. It is
+  a counted diagnostic, recorded as an `IntegrityViolation` with code
+  `RESOLVED_WORK_YEAR_DISAGREEMENT` (§5.15), and never fails a run.
+- **Year dependency (review R-C1C2-2 finding 5; work order C1C2R2).** The rule relies on upstream
+  validation of four-digit years (1000..9999, §7: the core validators of `MentionTeam` and
+  `WorkRecord` reject any other year). As a guard, a member year outside 1000..9999 is ignored
+  (that member counts as undated) and `ResolvedYear.invalidYearIgnored` is set
+  (`ResolvedWorkYear.isValidYear`). This flag is a counted diagnostic like `disagreement` and never
+  fails a run; it defaults to false, so the return type stays `ResolvedYear` and existing
+  two-argument constructions are unchanged. Ignored years do not take part in `disagreement`.
+
+### 5.13 Time windows (`TimeWindow`; Phase 6, D6-4; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+`TimeWindow(label, startYear, endYear)` (`model/TimeWindow.scala`): both years inclusive, four-digit
+(1000..9999), `startYear <= endYear`, and `label` is exactly `w<startYear>-<endYear>` (for example
+`w2016-2020`). The label `all` is reserved for tables that are not windowed; it is never a window.
+
+D6-4 defaults (`TimeWindow.defaults(minYear, maxYear)`), where `minYear` and `maxYear` are the outer
+bounds of the **dated** works of the input, recorded in the Phase 6 run manifest:
+
+- comparison windows `w<minYear>-2015`, `w2016-2020`, `w2021-<maxYear>` (on the sample data
+  `w1985-2015`, `w2016-2020`, `w2021-2026`);
+- the headline window `w<minYear>-<maxYear>`;
+- the optional query window `w2015-<maxYear>` (absent when 2015 > `maxYear`).
+- A comparison window that would be inverted (start > end) or empty (no year inside
+  `minYear..maxYear`) is omitted and reported (`WindowPlan.omitted`, with the reason), never
+  stretched or renamed.
+- **Undated works (§4.4, approved 2026-11-21):** excluded from every window and counted
+  (`excludedUndatedWorkCount` on edges and metrics; `UNDATED_WORK_EXCLUDED` integrity records).
+- Community IDs are never compared across windows; temporal comparisons use the researcher measures
+  of `TemporalChange` (§5.15) and the membership measures of `TemporalMembershipChange` (§5.15:
+  component size, community size, the Jaccard overlap of the researcher's community member sets,
+  and communities connected). Only member sets, sizes and counts are compared, never community IDs.
+
+### 5.14 Researcher metrics, schema version 2 (`ResearcherMetricsV2`; Phase 6, D6-1, D6-2, D6-3; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+A new schema version under §9.1: a new record type `ResearcherMetricsV2` (`schemaVersion` 2,
+provenance `schemaVersion` 2), a frozen example in its own directory
+(`src/test/resources/contracts/v2/researcher-metrics.json`) with its own `field-sets.json`, and a
+reader that dispatches on `schemaVersion` (`json/ResearcherMetricsReader.scala`: 1 gives the v1
+record with the unchanged v1 codec and validator, 2 gives v2; any other version is an error). The
+v1 record, its codec, frozen example and field set are unchanged.
+
+v2 = every v1 field plus:
+
+| Field | Meaning |
+|---|---|
+| `windowLabel` | the label of `windowStartYear`..`windowEndYear` (§5.13) |
+| `maxTeamWorkIds` | the works attaining M_r, sorted, distinct, non-empty, at most 20 (`ResearcherMetricsV2.MaxListedWorks`) |
+| `maxTeamWorkIdsComplete` | true when `maxTeamWorkIds` lists every work attaining M_r |
+| `maxTeamWorksRef` | `Option[String]`, an absolute URI to the full list; required when not complete |
+| `ambiguousCoauthorLinks` | `Long`, the D6-3 count below |
+| `bridgeMeasure` | `Option[BridgeMeasure]`: the measure `bridgeScore` holds; set exactly when `bridgeScore` is set |
+| `identityStatus` | `IdentityStatus` of the researcher (§5.15) |
+
+**Metric definitions (D6-2).** For a window w = [s, e] and a researcher r, works(r, w) = the dated
+resolved works with a year in w on which r has an authorship.
+
+(The year of a resolved work, and whether it is dated, is decided by the §5.12.1 rule
+`ResolvedWorkYear`; this note references that rule and does not change the D6-2 text.)
+
+- `teamSize(work)` = the maximum `authorCount` over the work's source records
+  (`MentionAuthorship.authorCount`): author positions, resolved or not.
+- N_r = the researchers joined to r by a `COAUTHORED_WITH` edge of window w. Edges come only from
+  Hadoop mention pairs inside one source record, mapped to researchers through authorships, with
+  self-pairs dropped and aggregated per `PairConsolidation` (§4.3, §4.5).
+- P_r = |works(r, w)| (`publicationCount`).
+- C_r = |N_r| (`distinctCoauthorCount`).
+- T_r = Σ over works(r, w) of (teamSize − 1) (`totalCoauthorOccurrences`).
+- A_r = T_r / P_r (`averageCoauthorsPerPaper`).
+- M_r = max over works(r, w) of (teamSize − 1) (`maximumCoauthorsOnOnePaper`), with
+  `maxTeamWorkIds` = the works attaining it.
+- W_r = Σ over x in N_r of jointPublicationCount(r, x, w) (`weightedDegree`).
+- `excludedUndatedWorkCount` = r's undated works.
+
+The measures are kept separate: none is derived from another except A_r.
+
+**Duplicated author slots (D6-3).**
+
+- A slot is (resolved work, author position). For researcher r and work k, take r's coauthor links
+  on k, group the partners by the slots they hold on k, and count (group size − 1) for every group
+  larger than 1.
+- `ambiguousCoauthorLinks(r, w)` = the sum over works(r, w).
+- Each `COAUTHORED_WITH` edge also carries `ambiguousWorkCount`: its works on which either side's
+  partner slot is shared (a property of the graph edge record, §5.16; `CoauthorEdge` v1 is
+  unchanged).
+- Nothing is merged or dropped: Phase 5 identities and the Hadoop-derived edges are kept. Each
+  duplicated slot gives one `IntegrityViolation` with code `DUPLICATE_SLOT_SPLIT_IDENTITY`.
+
+**Limits of the D6-3 slot (ruling O3 F8; the approved definition above is unchanged).**
+
+- A slot is keyed by author position on the resolved work. When the member source records order
+  their authors differently, one position can name different people in different sources, so the
+  count can flag different people (or miss a real split identity).
+- A partner who holds several positions on one work counts once per group it falls in.
+- So that the evidence can be read, a `DUPLICATE_SLOT_SPLIT_IDENTITY` violation lists in
+  `entityIds` the researcher IDs and the author mention IDs (`am1:`) involved (at least two of
+  each, nothing else), and its `detail` names the source records (`sw1:`) and their `authorCount`.
+  **What the validator checks (§5.15; work order C1C2R2):** `entityIds` holds only researcher IDs
+  (`r1:`, `sr1:`) and `am1:` IDs, at least two of each; and `detail` contains at least one `sw1:`
+  token (`sw1:` followed by 64 lowercase hex characters, not inside a longer word, and a valid
+  source work ID) and the substring `authorCount`. The check is textual: it does not verify that
+  the named `sw1:` IDs are the records holding the slot, that every such record is named, or that
+  each has its own `authorCount`; the writer is responsible for that.
+
+**Hard validator rules (v2):** P_r >= 1; C_r <= W_r; T_r >= 0; M_r >= 0; M_r <= T_r; A_r = T_r /
+P_r (relative tolerance 1e-9, `GraphValidators.RelativeTolerance`); A_r <= M_r; `componentId` and
+`communityId` (when set) are researcher IDs (`r1:` or `sr1:`); `maxTeamWorkIds` non-empty, valid
+work IDs, sorted, distinct, at most 20; `maxTeamWorksRef` required when not complete; `windowLabel`
+matches the window years; coreness >= 0 when present; `ambiguousCoauthorLinks` >= 0;
+`bridgeScore` and `bridgeMeasure` both set or both null; plus the v1 field rules (non-negative
+counts, finite doubles, window, policy version, provenance with schema version 2). M_r <= T_r
+follows from the D6-2 definitions: every term teamSize − 1 is at least 0, so the largest term is at
+most the sum (restored after review R-C1C2, ruling O3 F5). The v1 rule `distinctCoauthorCount <=
+totalCoauthorOccurrences` is **not** a v2 rule (C_r can exceed T_r when slots are duplicated).
+
+**Not a validator rule:** `W_r - ambiguousCoauthorLinks <= T_r` is a counted diagnostic (D6-2):
+`GraphValidators.positionalBoundHolds`; a breach is counted, reported and recorded as an
+`IntegrityViolation` with code `WEIGHTED_DEGREE_EXCEEDS_POSITIONAL`, and never fails a run.
+
+### 5.15 Graph analytics records (Phase 6, D6-1; schema version 1; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+Every record below (`model/GraphRecords.scala`) has `schemaVersion` (1), `policyVersion` and a
+`SCHOLARCHAIN` `provenance` (§5.1), a validator (§7.2), a frozen example and a `field-sets.json`
+entry. Window labels are §5.13 labels; `IntegrityViolation` also accepts `all`.
+
+| Record | Fields (besides `schemaVersion`, `policyVersion`, `provenance`) | Rules |
+|---|---|---|
+| `ComponentMembership` | `researcherId`, `windowLabel`, `componentId`, `componentSize: Long`, `isLargest` | `componentId` = the smallest member researcher ID, byte-wise (so never above `researcherId`); size >= 1; a singleton is named by its member |
+| `ComponentSummary` | `windowLabel`, `researchers`, `components`, `largestComponentSize`, `largestComponentFraction: Double`, `singletons` | counts >= 0; components <= researchers, 0 exactly when researchers is 0; largest in 1..researchers; singletons <= components; fraction = largest / researchers (0 when empty) |
+| `CommunityMembership` | `researcherId`, `windowLabel`, `communityId`, `communitySize: Long`, `algorithm`, `iterations: Int`, `converged` | A community is one connected part of a final-label group (method `lpa-weighted-sync-selfvote-v1`, ruling O12); `communityId` = the smallest member researcher ID of the community, byte-wise (so never above `researcherId`); size >= 1; a community of one is named by its member; iterations >= 0 |
+| `CrossCommunityEdge` | `windowLabel`, `communityA`, `communityB`, `jointPublicationCount: Long` | no ID of its own: the record key is (`windowLabel`, `communityA`, `communityB`, `policyVersion`); communityA < communityB (§4, never swapped); both are researcher IDs (community labels); count >= 1. It is not a `COAUTHORED_WITH` edge and is never path or claim evidence |
+| `BridgeMetric` | `researcherId`, `windowLabel`, `measure: BridgeMeasure`, `value: Double`, `parameters: Map[String,String]`, `definitionRef` | value finite, >= 0; the two count measures are whole numbers; the participation coefficient lies in [0, 1] |
+| `Coreness` | `researcherId`, `windowLabel`, `coreness: Int`, `algorithm` | coreness >= 0 |
+| `PathEvidence` | `pathId` (`pe1:`), `windowLabel`, `sourceResearcherId`, `targetResearcherId`, `status: PathStatus`, `hops: Option[Int]`, `researcherIds`, `edgeIds` (`ge1:` only, one per hop), `shortestPathCount: Option[Long]`, `maxHops: Int`, `tieBreak` | per status, below; `pathId` recomputed (with `maxHops`); maxHops >= 1; edge IDs are `ge1:` graph edge IDs (a `ce1:` ID is rejected) |
+| `PathLengthEstimate` | `windowLabel`, `componentId`, `componentSize`, `sampledSources`, `seed: Long`, `maxHops`, `averagePathLength: Option[Double]`, `effectiveDiameter90: Option[Double]`, `hopHistogram: Vector[HopCount(hops, pairs)]`, `truncated: Boolean` | histogram sorted by hops, distinct, hops in 1..maxHops, pairs >= 1; `averagePathLength` = the histogram mean; both doubles null for an empty histogram; sampledSources in 0..componentSize; diameter <= maxHops. The histogram is a sorted vector, not a map (§6: non-string map keys) |
+| `TemporalChange` | `researcherId`, `fromWindow`, `toWindow`, `metric: CollaborationMetric`, `fromValue`, `toValue`, `delta` (all `Option[Double]`), `comparabilityNote` | windows differ; metric is a researcher measure (`COMPONENT_ID`, `COMMUNITY_ID`, `SHORTEST_PATH_LENGTH`, `JOINT_PUBLICATION_COUNT` rejected); delta = to − from when both are set, else null |
+| `TemporalMembershipChange` (DR6-1 option A, approved 2026-11-21) | `researcherId`, `fromWindow`, `toWindow`, `measure: TemporalMembershipMeasure`, `fromValue`, `toValue`, `delta`, `overlap` (all `Option[Double]`), `comparabilityNote` | semantics and rules below |
+| `SemanticSummary` | `summaryId` (`ss1:`), `windowLabel`, `subjectType: SummarySubjectType`, `subjectId`, `text`, `textRef: Option[String]`, `evidenceIds`, `metricsUsed: Map[String,String]`, `templateVersion` | subject ID of the type's kind (researcher; community = a researcher label; path = `pe1:`; work; topic); evidence IDs non-empty, stable IDs, sorted, distinct; `text` holds the full summary and `textRef` (optional absolute URI) only points to a copy; `summaryId` recomputed from the record (full `text`, `evidenceIds`, subject, window, template) |
+| `IntegrityViolation` | `code`, `windowLabel` (or `all`), `entityIds`, `detail` | code `[A-Z][A-Z0-9_]*`; entity IDs non-empty stable IDs, sorted, distinct; for `DUPLICATE_SLOT_SPLIT_IDENTITY`, `entityIds` hold only researcher IDs and author mention IDs, at least two of each, and `detail` contains at least one `sw1:` source work ID token and the substring `authorCount` (exact check in §5.14) |
+| `LoadManifest` | `target: LoadTarget`, `format`, `runId`, `files: Vector[LoadFile(path, sha256, bytes, records)]`, `schemaVersions: Map[String,Int]` | `runId` = provenance run; files non-empty, `path` an absolute URI, sorted, distinct; sha256 hex; counts >= 0; schema versions >= 1 |
+
+**`PathEvidence` per-status rules.** `FOUND`: source ≠ target, hops = |researcherIds| − 1 >= 1, the
+path starts at the source and ends at the target, has no repeated researcher, hops <= maxHops, one
+edge ID per hop, `shortestPathCount` >= 1 when set. `SAME_RESEARCHER`: source = target, hops = 0,
+researcherIds = [source], no edge, `shortestPathCount` 1 when set. `NO_PATH_DIFFERENT_COMPONENT` and
+`NOT_FOUND_WITHIN_H`: source ≠ target, hops null, no researcher, no edge, `shortestPathCount` null.
+`UNKNOWN_RESEARCHER`: hops null, no researcher, no edge, `shortestPathCount` null (source and target
+are still syntactically valid researcher IDs).
+
+**`TemporalMembershipChange` (DR6-1 option A, approved by the human 2026-11-21; schema version
+1).** One row compares one membership measure of one researcher between `fromWindow` and
+`toWindow` (§5.13 labels). It is additive beside `TemporalChange`, whose record, rules and
+`CollaborationMetric` stay unchanged. A researcher is *present* in a window when it is a researcher
+of that window's graph (it then has a component and a community in that window); otherwise it is
+*absent*. General rule for every measure: `fromValue` (`toValue`) is the measure in `fromWindow`
+(`toWindow`), null when the researcher is absent from that window; `delta` = `toValue` −
+`fromValue` when both are set, otherwise null.
+
+- `COMPONENT_SIZE`: the size of the researcher's connected component in each window
+  (`ComponentMembership.componentSize`). `overlap` is null.
+- `COMMUNITY_SIZE`: the same, for the researcher's community after the connected split
+  (`CommunityMembership.communitySize`). `overlap` is null.
+- `COMMUNITIES_CONNECTED`: the same, for the bridge measure "communities connected" (the number of
+  distinct other communities directly connected to the researcher; `BridgeMetric` with measure
+  `COMMUNITIES_CONNECTED`). `overlap` is null.
+- `COMMUNITY_MEMBERSHIP_JACCARD`: let A be the set of researcher IDs in the researcher's community
+  in `fromWindow`, and B the set in `toWindow`. `overlap` = |A ∩ B| / |A ∪ B|; it is set only when
+  the researcher is present in both windows, otherwise it is null. `fromValue` and `toValue` are
+  the sizes |A| and |B| (null when absent), and `delta` follows the general rule. **Community IDs
+  are never compared, only member sets**: two communities with the same ID in two windows are not
+  assumed to be the same community, and two with different IDs are not assumed to differ.
+  `TemporalMembership.jaccard(researcherId, a, b)` is the reference; it returns an error (`Left`)
+  when either member set does not hold the researcher.
+
+Rules (§7.2; `GraphValidators`):
+
+- the §5.15 common rules (schema version 1, `SCHOLARCHAIN` provenance, non-blank
+  `policyVersion`), a researcher ID, and two §5.13 window labels that differ;
+- the measure is one of the four wire values (an unknown value, including any `CollaborationMetric`
+  value, is rejected on read by the enum codec);
+- `fromValue` and `toValue` are not both null (a researcher absent from both windows has no row);
+- each set value is finite and a whole number; at least 1 for `COMPONENT_SIZE`, `COMMUNITY_SIZE`
+  and `COMMUNITY_MEMBERSHIP_JACCARD` (sizes), at least 0 for `COMMUNITIES_CONNECTED`;
+- `delta` = `toValue` − `fromValue` (relative tolerance 1e-9) when both are set, else null;
+- `overlap` is null for every measure except `COMMUNITY_MEMBERSHIP_JACCARD`; for that measure it is
+  set exactly when both values are set, lies in [0, 1], and is possible for the two sizes: since
+  the researcher is in both sets, 1/(|A| + |B| − 1) ≤ `overlap` ≤ min(|A|, |B|) / max(|A|, |B|);
+- `comparabilityNote` is not blank.
+
+**Integrity codes (initial, open set):** `DUPLICATE_SLOT_SPLIT_IDENTITY` (D6-3),
+`MENTION_WITHOUT_WORK` (a mention without a resolved work), `EDGE_ENDPOINT_MISSING` (an edge whose
+endpoint has no node), `UNDATED_WORK_EXCLUDED` (§4.4), `WEIGHTED_DEGREE_EXCEEDS_POSITIONAL` (the
+D6-2 diagnostic), `RESOLVED_WORK_YEAR_DISAGREEMENT` (members of a resolved work with different
+dated years, §5.12.1). Other codes may be added without a contract change.
+
+**Bridge measures (D6-1; `BridgeMeasures.compute` is the reference).** Neighbour counts are
+unweighted (each distinct neighbour once):
+
+- cross-community degree = the number of r's neighbours in another community;
+- communities connected = the number of distinct communities among r's neighbours, excluding r's
+  own;
+- participation coefficient = 1 − Σ_c (k_rc / k_r)², over unweighted neighbour counts k_rc per
+  community c, with k_r = the degree; 0 when k_r = 0.
+- Limits: these measures depend on the community method (its labels, parameters and convergence),
+  and they are **not** betweenness.
+
+**Identity status (D4-7):** `CLUSTERED` = two or more mentions; `SINGLETON_UNDECIDED` = a lone
+mention with an UNRESOLVED or CONFLICT decision; `SINGLETON` = otherwise
+(`IdentityStatus.classify`). Unresolved mentions, singletons and identity uncertainty are kept.
+
+### 5.16 Graph node and edge property keys (Phase 6, D6-1; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+Phase 6 reuses `GraphNode` and `GraphEdge` v1 **unchanged**; the properties map holds strings.
+Optional keys are omitted when the value is absent. Constants: `GraphProperties`.
+
+| Node type (`nodeType`) | `nodeId` | `label` | Property keys |
+|---|---|---|---|
+| `Researcher` | `r1:`/`sr1:` | display name | `displayName`, `identityStatus` (wire value), `mentionCount`, `orcid` (optional) |
+| `Work` | `w1:`/`wf1:` (resolved) | title | `title`, `year` (optional: absent for undated works), `teamSize`, `sourceWorkCount` |
+| `Topic` | `tp1:`/`tpf1:` | name | `name` |
+| `Venue` | `vn1:`/`vnf1:` | name | `name`, `venueType` |
+| `Institution` | `in1:`/`inf1:` | name | `name`, `countryCode` (optional) |
+| `AuthorMention` | `am1:` | raw name | `rawName`, `position`, `sourceType`, `sourceWorkId`, `identityStatus` (of its researcher) |
+
+| Edge type | Source evidence (`ge1:` input) | Property keys |
+|---|---|---|
+| `AUTHORED` | `au1:` | `authorshipId`, `mentionId`, `position`, `confidence` |
+| `RESOLVES_TO` | `md1:` of the linking decision; for a mention without one (a singleton), its `au1:` authorship | `confidence`, `identityStatus` |
+| `HAS_TOPIC` | the deriving record IDs | `score` (optional) |
+| `PUBLISHED_IN` | the deriving record IDs | none |
+| `AFFILIATED_WITH` | the deriving mention IDs | `year` (optional) |
+| `COAUTHORED_WITH` | the window's `ce1:` | `jointPublicationCount`, `firstCollaborationYear`, `lastCollaborationYear`, `supportingWorkIds` or `supportingWorksRef` (as §5.2 requires), `windowLabel`, `ambiguousWorkCount` (§5.14), `excludedUndatedWorkCount` |
+
+Graph edge IDs use the existing `ge1:` formula. `GraphValidators.coauthoredWithPhase6Errors` checks
+the two Phase 6 `COAUTHORED_WITH` keys (`windowLabel` a window label; `ambiguousWorkCount` an integer
+in 0..`jointPublicationCount`); the v1 `GraphEdge` validator is unchanged and accepts the extra keys.
+
 ## 6. JSON wire conventions (uPickle 4.4.3)
 
 Observed and frozen by `JsonSuite` and the contract fixtures:
@@ -1032,7 +1336,10 @@ Observed and frozen by `JsonSuite` and the contract fixtures:
   `match-candidates`, `run-manifests`): `source=scholarchain`, `snapshot=run-<uuid>` (S3a), equal to
   the `run=` segment (`derived`).
 - Root (`validateRoot`): absolute hierarchical URI, lower-case scheme, no query, fragment,
-  whitespace, trailing `/`, `:` in the path, or empty/`.`/`..` segment; never rewritten. Examples:
+  whitespace, trailing `/`, `:` in the path, or empty/`.`/`..` segment, also when the dots are
+  percent-encoded (`%2E`, any case: `%2E%2E`, `.%2E`, `%2E`), and no encoded path separator
+  (`%2F`, `%5C`), the same check as `AbstractRefs.dotSegmentError` (C1C2R3); other
+  percent-encodings, such as `%20` or `%25`, stay legal; never rewritten. Examples:
   `file:///tmp/out`, `s3a://bucket`, `hdfs://namenode:8020/x`. Record types match `[a-z][a-z0-9-]*`.
 - Every segment the renderer adds is colon-free, and equal inputs render equal paths (tested).
   Colon-free paths are a ScholarChain interoperability convention, not a storage-system rule: S3
@@ -1058,6 +1365,202 @@ record type comes before the source, so Spark reads one record type across sourc
 with partition discovery. The zone root comes from configuration (§8.1), so the curated bucket of
 S3 (`scholarchain.storage.curated-bucket`) maps to `{root}` = `s3a://<curated bucket>`. These are
 refinements of S3 for the Hadoop curated output, listed for sign-off (§10.2).
+
+### 6.3 Reading rule for JSON Lines record folders (Phase 6, D4-3; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+A reader of a JSON Lines record folder, curated (§6.2) or entity-resolution (§6.5):
+
+- requires `_SUCCESS` in the folder; a folder without it is incomplete and is not read;
+- reads **every** non-hidden regular file whose name ends in `.jsonl.gz`; names starting with `_`
+  or `.` are not data;
+- requires **no** particular part-file name: `part-r-NNNNN.jsonl.gz` (Hadoop),
+  `part-00000.jsonl.gz` and `resolved-works.jsonl.gz` (entity resolution) are all data files.
+
+Pure helpers (`JsonLinesFiles`): `isDataFile(name)`, `dataFiles(names)` (sorted byte-wise,
+distinct) and `readableDataFiles(names)` (Left without `_SUCCESS`). The caller lists the folder
+and passes the names of its regular files.
+
+### 6.4 Run completion marker (`RunComplete`, format `run-complete-v1`; Phase 6, D4-4; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+`_RUN_COMPLETE.json` (`RunCompletion.FileName`) marks a finished run folder
+(`layout/RunCompletion.scala`, record in `model/GraphRecords.scala`). Fields:
+
+| Field | Meaning |
+|---|---|
+| `format` | exactly `run-complete-v1` |
+| `runId` | the run (`run1:`) |
+| `stage` | the producing stage, `[a-z][a-z0-9-]*` (for example `entity-resolution`, `graph`) |
+| `parentRunIds` | the runs read, sorted (byte-wise UTF-8), distinct, never the run itself |
+| `policyVersions` | `Map[String, String]` of the policy versions applied |
+| `codeVersion` | the producing code version (non-blank) |
+| `files` | `RunCompleteFile(path, bytes, sha256, records: Option[Long])`, one per file of the run except the marker itself |
+
+- `path` is relative to the run folder, uses `/`, has no empty, `.` or `..` segment, and the
+  `files` list is sorted by `path` byte-wise, distinct. `sha256` is the file's SHA-256 in lowercase
+  hex. `records` is the line count for JSON Lines files (`.jsonl`, `.jsonl.gz`, counted after
+  decompression) and `None` (null) for every other file. `_SUCCESS` files are listed.
+- **Line count (review R-E1 finding 2; work order C1C2R2).** The `records` count of a JSON Lines
+  file is the number of `\n`-terminated lines of its decompressed content, plus 1 if that content
+  is non-empty and does not end in `\n`. Empty content counts 0; `\r` is not a line end (a CRLF
+  line counts once, by its `\n`); blank lines count. `RunCompletion.countLines(bytes)` (pure, on
+  decompressed bytes) is the one definition every writer uses.
+- **No timestamps**, so equal outputs give byte-identical markers.
+- Wire form: canonical JSON (`Json.canonicalLine`), one line plus `\n` (`RunCompletion.render`;
+  `RunCompletion.parse` requires exactly that).
+- Pure functions: `RunCompletion.build(runId, stage, parentRunIds, policyVersions, codeVersion,
+  listing, markerPath)` sorts and validates (the marker's own entry is dropped);
+  `RunCompletion.verify(marker, listing, markerPath)` returns every mismatch (`Missing`, `Extra`,
+  `Size`, `Hash`, `Count`), sorted by path; empty means the listing verifies.
+- **Writer rules.** The marker is written **last**, after every `_SUCCESS`. On a local file system
+  it is written to a temporary file in the run folder and renamed into place; on S3 it is the last
+  object written. A run folder is never changed after its marker exists.
+- **Reader rule.** A reader refuses a run folder without a valid marker, or whose listing does not
+  verify against it (any mismatch).
+- For the graph layout (§6.6) the marker lives at `{root}/graph/run=run-<uuid>/_RUN_COMPLETE.json`
+  and its paths are relative to `{root}/graph/` (`GraphLayout.markerBase`): it lists every file of
+  the run, that is every file under a folder with the segment `run=run-<uuid>`;
+  `markerPath` = `run=run-<uuid>/_RUN_COMPLETE.json` (`GraphLayout.markerRelativePath`).
+
+### 6.5 Entity-resolution layout (`ResolutionLayout`, version `er-layout-v1`; D4-2) and the Phase 6 discovery rule (D4-5); approved 2026-11-21 (G6-0, DP-4/DP-6)
+
+`ResolutionLayout` renders the layout the entity-resolution runner already writes
+(`modules/entity-resolution/ER.md` §11.2 and §13.5; `ResolveRun.DerivedDir` and the file-name
+constants), unchanged:
+
+```text
+{root}/derived/entity-resolution/run=run-<uuid>/          (run ID run1:<uuid>)
+  match-decisions/  resolved-decisions/  canonical-researchers/  authorships/  resolved-works/
+  run-manifest.json  summary.json  coverage.json  conflict-groups.json  cluster-report.json
+  _RUN_COMPLETE.json
+```
+
+Each record folder holds JSON Lines data files (today `part-00000.jsonl.gz`, and
+`resolved-works.jsonl.gz` in `resolved-works/`) and `_SUCCESS`; §6.3 reads them by rule, not by
+name. The root is validated like `CuratedLayout.validateRoot` (§6.2). Phase 6 reads
+`canonical-researchers/`, `authorships/` and `resolved-works/` (D4-1), never clusters again, and
+reads the Hadoop curated output (§6.2) for mention pairs and teams.
+
+**Discovery rule (D4-5).** Phase 6 takes explicit roots and run IDs (the Hadoop curated root and run,
+the entity-resolution root and run), never "latest", and checks before reading anything:
+
+1. `_SUCCESS` in every input folder (§6.1, §6.3);
+2. that the entity-resolution run manifest (`run-manifest.json`, a core `RunManifest` with stage
+   `entity-resolution`) records the given Hadoop run ID in **`parentRunIds`** (the entity-resolution
+   writer sets `parentRunIds = Vector(hadoopRunId)`; the `parameters` entry `arg.hadoop-run` holds the
+   argument as typed and is not the check);
+3. the expected policy versions in the manifest's `policyVersions` (for example `resolved-works` =
+   `er-resolved-works-v1`, `authorship`, `cluster`);
+4. the `_RUN_COMPLETE.json` marker: valid, of the given run, and verifying against the folder
+   listing (§6.4).
+
+Any failure stops the run and writes no output. `GraphValidators.discoveryErrors` decides checks 2
+and 3 and the marker's validity from the records; `_SUCCESS` and `RunCompletion.verify` need the file
+listing and are applied by the Spark code, which implements this rule.
+
+### 6.6 Graph layout (`GraphLayout`, version `graph-layout-v1`; Phase 6, D6-1; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+```text
+{root}/graph/<family>/type=<type>/window=<label>/run=run-<uuid>/
+{root}/graph/run=run-<uuid>/run-manifest.json
+{root}/graph/run=run-<uuid>/_RUN_COMPLETE.json
+```
+
+- `<family>`: `nodes`, `edges`, `metrics`, `path-evidence`, `semantic-summaries`,
+  `integrity-violations`, `load-manifests`, `exports`.
+- `<type>`: `[a-z][a-z0-9-]*`; documented types `researcher`, `work`, `topic`, `venue`,
+  `institution`, `author-mention`, `authored`, `resolves-to`, `coauthored-with`, `has-topic`,
+  `published-in`, `affiliated-with`, `researcher-collaboration`, `components`, `component-summary`,
+  `communities`, `cross-community-edges`, `bridges`, `kcore`, `path-length`, `temporal`,
+  `temporal-membership`, `neptune-csv` (`GraphLayout.Types`; the set is open).
+- `TemporalChange` rows go to `metrics/type=temporal/window=<toWindow>/` and
+  `TemporalMembershipChange` rows (DR6-1 option A) to
+  `metrics/type=temporal-membership/window=<toWindow>/`: the window segment of both is the row's
+  `toWindow`.
+- `<label>`: a §5.13 window label, or `all` for a table that is not windowed (nodes and the
+  unwindowed edge types).
+- Rendered and validated like `CuratedLayout`: the root by `validateRoot`, every added segment
+  colon-free, equal inputs give equal paths (tested).
+
+**Reconciliation with README :2279-2293.** The README sketches `s3://scholarchain-graph/` with
+`nodes/type=researcher/run_id=.../`, `metrics/type=researcher_collaboration/window=.../run_id=.../`
+and `path-evidence/window=.../run_id=.../`. This layout keeps the families, the `type=` and
+`window=` segments and their order, with three deliberate differences: (1) `run=run-<uuid>` instead
+of `run_id=`, because a run ID `run1:<uuid>` contains `:` and the colon-free path convention of §6.2
+keeps `:` out of every segment (a convention for interoperability, not a storage rule); (2) type
+values use `-` (`researcher-collaboration`, `coauthored-with`), as record types do in §6.2;
+(3) every folder has `type=` and `window=` (`path-evidence/type=path-evidence/window=…`,
+`window=all` for unwindowed tables), so one partition scheme fits every family. The graph bucket
+maps to `{root}` = `s3a://<graph bucket>`.
+
+### 6.7 Parquet mapping (Phase 6, D6-1; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+Phase 6 writes the §5.12-§5.16 records (and the core records it reuses) as Parquet:
+
+- column names = the JSON field names (§6);
+- `Int` → int32, `Long` → int64, `Double` → double, `Boolean` → boolean, `String` → string, enums →
+  string holding the wire value (§1);
+- `Option[X]` → nullable column of X's type. Non-`Option` fields are required **in content**: the
+  core validator (§7.2) checks every record, so no such field is null, before the record is
+  written. The Spark Parquet writer marks every column nullable in the physical schema, so readers
+  must not rely on the physical nullability flag (review R-S1 F4);
+- `Vector[X]` → array (list) of X;
+- `Map[String, V]` → map of string to V (`Map[String, String]` → map<string, string>,
+  `Map[String, Int]` → map<string, int32>), unless the record says otherwise;
+- nested case classes (`Provenance`, `SnapshotRef`, `RunCompleteFile`, `HopCount`, `LoadFile`) →
+  struct with their JSON fields, mapped by the same rules.
+
+A Parquet row and the JSON record of the same value carry the same information; readers that need
+the JSON form re-encode with the core codec.
+
+`TemporalMembershipChange` (DR6-1 option A), by the rules above, in field order:
+
+| Column | Parquet type | Null in content |
+|---|---|---|
+| `researcherId` | string | never |
+| `schemaVersion` | int32 | never (1) |
+| `fromWindow`, `toWindow` | string | never |
+| `measure` | string (wire value of `TemporalMembershipMeasure`) | never |
+| `fromValue`, `toValue` | double | when the researcher is absent from that window (never both) |
+| `delta` | double | unless both `fromValue` and `toValue` are set |
+| `overlap` | double | always, except for `COMMUNITY_MEMBERSHIP_JACCARD` with both values set |
+| `comparabilityNote` | string | never |
+| `policyVersion` | string | never |
+| `provenance` | struct (`Provenance`, §5.1) | never |
+
+### 6.8 Neptune CSV (Gremlin bulk-load format; Phase 6, D6-1; approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+- Vertex files: columns `~id,~label` plus typed property columns `<name>:<Type>(single)`; edge
+  files: `~id,~from,~to,~label` plus typed columns `<name>:<Type>`. Types used: `String`, `Int`,
+  `Long`, `Double`.
+- **Cardinality (ruling O3 F7):** every vertex property column declares `(single)` cardinality, as
+  in `name:String(single)`, so reloading a vertex does not add a second value to the default `set`.
+  Edge property columns carry no cardinality suffix (edge properties are always single in the
+  Gremlin bulk-load format).
+- **Reload limits (review R-C1C2-2 finding 2; for Phase 7).** Whether a reload **replaces** an
+  existing single-cardinality value depends on the bulk loader's `updateSingleCardinalityProperties`
+  request parameter, which Phase 7 sets; this is to be verified against AWS documentation by
+  Phase 7. An empty cell cannot clear a value that is already loaded (an empty cell writes nothing),
+  so Phase 7 must load each run into a fresh graph or clear stale properties before loading.
+- `~id` = the node's stable ID, or the edge's `ge1:` ID; `~label` = the `GraphNodeType` or
+  `GraphEdgeType` wire value (`Researcher`, `Work`, `COAUTHORED_WITH`, `AUTHORED`, …); `~from` and
+  `~to` = the endpoint node IDs (`COAUTHORED_WITH` in canonical order, §4).
+- One header row; RFC 4180 quoting (a field with a comma, a double quote, CR or LF, or leading or
+  trailing space is quoted, embedded quotes doubled; `NeptuneCsv.field`, `NeptuneCsv.row`); rows end
+  in CRLF; UTF-8 without a byte-order mark. An empty cell means the property is absent (no value
+  is written for it; an empty string is never a property value).
+- Exact columns (`NeptuneCsv`):
+
+| File | Columns |
+|---|---|
+| Researcher vertices | `~id,~label,displayName:String(single),identityStatus:String(single),mentionCount:Long(single),orcid:String(single),policyVersion:String(single),runId:String(single)` |
+| Work vertices | `~id,~label,title:String(single),year:Int(single),teamSize:Int(single),sourceWorkCount:Int(single),policyVersion:String(single),runId:String(single)` |
+| `COAUTHORED_WITH` edges | `~id,~from,~to,~label,windowLabel:String,jointPublicationCount:Long,firstCollaborationYear:Int,lastCollaborationYear:Int,supportingWorkIds:String,supportingWorksRef:String,ambiguousWorkCount:Long,excludedUndatedWorkCount:Long,coauthorEdgeId:String,policyVersion:String,runId:String` |
+| `AUTHORED` edges | `~id,~from,~to,~label,authorshipId:String,mentionId:String,position:Int,confidence:Double,policyVersion:String,runId:String` |
+
+Other vertex and edge files follow the same rule with the §5.16 property keys. `supportingWorkIds`
+keeps the §5.2 form (work IDs separated by one space). The export goes to
+`{root}/graph/exports/type=neptune-csv/window=<label>/run=run-<uuid>/` and is listed in a
+`LoadManifest` with target `NEPTUNE`.
 
 ## 7. Validation rules
 
@@ -1243,6 +1746,21 @@ space separator) or control characters, and does not start with `/`. No other va
   sourceRecordId, position)`; `workId` a work ID; `givenName`, `familyName`, `sourceDisplayName`
   and `positionLabel` non-blank when present; every `affiliationTexts` entry non-blank.
 
+### 7.2 Validation of the Phase 6 records (approved 2026-11-21 (G6-0, DP-4/DP-6))
+
+`validation/GraphValidators.scala` holds the validators of every §5.12-§5.15 record and of
+`RunComplete` (§6.4); import `GraphValidators.given` beside `Validators.given`. The rules are listed
+with each record (§5.12, §5.14, §5.15, §6.4). Common to the §5.15 records: schema version 1,
+provenance per §7 with `sourceType` `SCHOLARCHAIN`, a non-blank `policyVersion`, window labels per
+§5.13, researcher IDs `r1:` or `sr1:`, and every ID with inputs in the record recomputed (`pe1:`
+with `maxHops`, `ss1:` from the full `text` and `evidenceIds`; `CrossCommunityEdge` has no ID).
+`ResearcherMetricsV2` uses
+`Validators.versionedProvenance` with supported versions {2}; `Validators.provenance` and every v1
+rule are unchanged (the refactor only threads the supported set through). Every rule has a failing
+case asserting its path and message in `Phase6ContractSuite` or `Phase6LayoutSuite`. The
+`TemporalMembershipChange` cases (DR6-1 option A) assert the complete error list literally, and
+each rejection fires on its own.
+
 ## 8. Configuration (`ConfigLoader`)
 
 HOCON through Typesafe Config 1.4.9. `scholarchain.config-version` must be in `{1}`; any other value
@@ -1394,6 +1912,29 @@ sign-off"; 12 vectors of `sw1`, `mp1` and `mc1`). To regenerate:
 `python3 -I modules/core/src/test/python/stable_id_vectors_p4.py modules/core/src/test/resources/stable-ids/vectors-p4-proposed.json`.
 `StableIdVectorSuite` checks both files; hashed-kind coverage is over their union.
 
+Phase 6 C1/C2 (additive; approved 2026-11-21 (G6-0, DP-4/DP-6)): thirteen positive v1 examples,
+`resolved-work.json`, `component-membership.json`, `component-summary.json`,
+`community-membership.json`, `cross-community-edge.json`, `bridge-metric.json`, `coreness.json`,
+`path-evidence.json`, `path-length-estimate.json`, `temporal-change.json`, `semantic-summary.json`,
+`integrity-violation.json`, `load-manifest.json` (44 positive v1 files in total; `field-sets.json`
+gains their thirteen entries and no existing entry changes). Schema version 2 has its own directory:
+`contracts/v2/researcher-metrics.json` and `contracts/v2/field-sets.json`. The run completion marker
+example is `contracts/markers/run-complete.json` (one canonical line plus `\n`). The proposed
+Phase 6 IDs have their own vector script and file, so `vectors-v1.json` and
+`vectors-p4-proposed.json` stay byte-identical: `src/test/python/stable_id_vectors_p6.py` writes
+`src/test/resources/stable-ids/vectors-p6-proposed.json` (status "proposed, pending independent
+review (G6-0)"; 17 vectors: 8 of `pe1`, 6 of `ss1` whose inputs carry the raw summary text, so
+Scala's text hash is checked too, and 3 `text` vectors, one with a decomposed (NFD) input hashed in
+Python after NFC). To regenerate:
+`python3 -I modules/core/src/test/python/stable_id_vectors_p6.py modules/core/src/test/resources/stable-ids/vectors-p6-proposed.json`.
+The file and its status field keep their original name and text after the human sign-off of
+2026-11-21, so that the vectors stay byte-identical.
+
+Phase 6 DR6-1 option A (additive; approved 2026-11-21): one positive v1 example,
+`temporal-membership-change.json` (a hand-computed Jaccard row: member sets of sizes 2 and 3
+sharing one researcher, overlap 1/4; 45 positive v1 files in total; `field-sets.json` gains its
+entry and no existing entry changes).
+
 ### 9.1 Change policy (review 01 L8)
 
 One rule, consistent with the reader: **any change to a record's field set, including adding an
@@ -1409,6 +1950,13 @@ optional field, is a new schema version of that record.**
   change is also a contract change and needs a reviewed note here.
 - Pre-acceptance exception: until the human signs off this contract, v1 is a proposal and no v1 data
   is durable, so repair 01 changed v1 field sets in place (§11). This exception ends at sign-off.
+
+- Phase 6 applies this rule to `ResearcherMetrics`: schema version 2 is the new record type
+  `ResearcherMetricsV2` (§5.14) with its own frozen example directory (`contracts/v2/`) and
+  `field-sets.json`; the v1 record, codec, validator, frozen example and field set are kept, and
+  `ResearcherMetricsReader` dispatches on `schemaVersion` with one codec per version (approved
+  2026-11-21 (G6-0, DP-4/DP-6)).
+
 
 ## 10. Items needing human sign-off
 
@@ -1534,6 +2082,22 @@ is additive. P4-l was added after G2 and was approved 2026-11-08 (P4-l) by a sep
   `refine-then-chunk-v1` policy (D1-6, hadoop-owned; core validates no policy name), teams and
   pairs for OpenAlex and Crossref (D1-7, no contract change), and the `license_id` backstop item
   (D1-9, hadoop-owned).
+
+### 10.3 Phase 6 items for independent review (G6-0)
+
+1. **`pe1:` formula (approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off
+   by the human on 2026-11-21 (Phase 6 decision register, round 2)).** §3.5; inputs in path order, so
+   a reversed path is a different ID; `maxHops` is an input (repaired after review R-C1C2, O3 F2).
+2. **`ss1:` formula (approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off
+   by the human on 2026-11-21 (Phase 6 decision register, round 2)).** §3.5; the text hash is the
+   §3.2 hash of the full text, as for `ch1:`; the sorted, distinct evidence IDs are the last input
+   (repaired after review R-C1C2, O3 F3 and F9).
+3. **Resolved (review R-C1C2, O3 F1):** `CrossCommunityEdge` no longer carries a `ce1:` ID, so no
+   community-pair ID can collide with a `CoauthorEdge` ID. Its key is (`windowLabel`,
+   `communityA`, `communityB`, `policyVersion`); no new ID kind was added.
+4. **`RESOLVES_TO` source evidence for a mention without a linking decision** (§5.16): its `au1:`
+   authorship ID. This is guidance within the existing `ge1:` rule ("the IDs of the deriving
+   records"), not a formula change.
 
 ## 11. Change log (Phase 3 entries accepted at the Phase 3 gate; Phase 4 entries decided at G2 and by the P4-l sign-off)
 
@@ -1767,3 +2331,135 @@ with a letter other than `W` (for example `A` or `I`; R13a-NIT-1) now validates 
 rejected). Downstream: hadoop (the ORCID normalizer may keep such IDs on the person record and must not emit occurrences for them); entity-resolution (may read them from
 `person-records`, not from `exact-identifiers`).
 
+### 11.12 Phase 6 work order C1C2 (DP-4 inputs and DP-6 outputs; additive; 2026-11-21)
+
+Approved 2026-11-21 (G6-0, DP-4/DP-6), except the two new ID formulas, which were proposed, pending
+independent review (G6-0), at the time of this entry; they are now approved by independent review
+R-C1C2-2 (2026-11-21) under G6-0 and signed off by the human on 2026-11-21 (Phase 6 decision
+register, round 2; C1C2R4 below).
+
+| Item | Change |
+|---|---|
+| C1-1 (D4-2) | `ResolutionLayout` (`er-layout-v1`, `layout/Phase6Layouts.scala`): the existing entity-resolution layout, unchanged; §6.5. |
+| C1-2 (D4-3) | Reading rule, §6.3; `JsonLinesFiles.isDataFile`, `dataFiles`, `readableDataFiles`. |
+| C1-3 (D4-4) | `RunComplete`, `RunCompleteFile` (`model/GraphRecords.scala`), `RunCompletion.build`, `verify`, `render`, `parse`, `errors`, `RunCompleteMismatch` (`layout/RunCompletion.scala`); §6.4. |
+| C1-4 (D4-6) | `ResolvedWork` v1 in core (same wire format as `er-resolved-works-v1`); validator; frozen example; `field-sets.json` entry; §5.12. |
+| C1-5 (D4-5) | Discovery rule, §6.5; `GraphValidators.discoveryErrors`. |
+| C2-6 (D6-4) | `TimeWindow`, `OmittedWindow`, `WindowPlan`, `TimeWindow.defaults`; §5.13. |
+| C2-7 (D6-1) | `ResearcherMetricsV2` (schema version 2), `ResearcherMetricsReader`, `contracts/v2/`; §5.14, §9.1. |
+| C2-8, C2-9 (D6-2, D6-3) | Metric definitions and duplicated author slots, §5.14; `GraphValidators.positionalBoundHolds`. |
+| C2-10 | Node and edge property keys, §5.16; `GraphProperties`; `GraphValidators.coauthoredWithPhase6Errors`. `GraphNode`, `GraphEdge`, `CoauthorEdge` v1 unchanged. |
+| C2-11 | `ComponentMembership`, `ComponentSummary`, `CommunityMembership`, `CrossCommunityEdge`, `BridgeMetric`, `Coreness`, `PathEvidence`, `HopCount`, `PathLengthEstimate`, `TemporalChange`, `SemanticSummary`, `IntegrityViolation`, `LoadFile`, `LoadManifest`; enums `IdentityStatus` (with `classify`), `BridgeMeasure`, `PathStatus`, `SummarySubjectType`, `LoadTarget` (`model/GraphEnums.scala`); `BridgeMeasures.compute`; §1, §5.15, §7.2. |
+| C2-11a (DR6-1 option A, C1C2R4) | `TemporalMembershipChange`, enum `TemporalMembershipMeasure`, `TemporalMembership.jaccard`, layout type `temporal-membership`; §1, §5.13, §5.15, §6.6, §6.7, §7.2, §9. Details in the C1C2R4 entry below. |
+| C2-12 | `IdKind.PathEvidence` (`pe1:`) and `IdKind.SemanticSummary` (`ss1:`), `StableIds.pathEvidence`, `semanticSummary`, `summarySubjectKinds`; §3.5 (proposed, pending independent review (G6-0)); `vectors-p6-proposed.json` (since signed off; C1C2R4). |
+| C2-13 | `GraphLayout` (`graph-layout-v1`); §6.6 with the README reconciliation. |
+| C2-14, C2-15 | Parquet mapping §6.7; Neptune CSV §6.8 and `NeptuneCsv`. |
+| §4.4 | Heading and a note record the human's approval (G6-0, DP-6); the rule text is unchanged. |
+| Validation plumbing | `Validators.schemaVersionIn` and `versionedProvenance` (new, public); `provenance` and `schemaVersion` delegate with `SchemaVersions.Supported`, so every existing rule and message is unchanged. Six `Validators` members that were `private` (`ok`, `err`, `check`, `fromEither`, `recomputed`, `common`) were widened to package-private `private[validation]`, so that `GraphValidators` in the same package can use them. This widens their visibility inside `scholarchain.core.validation` only; code outside that package still cannot see them, so the public API outside the package is unchanged (corrected wording, review R-C1C2 F13). |
+| Tests | New suites `Phase6ContractSuite`, `Phase6LayoutSuite`; `Phase6Samples`; `ContractSuite` counts (`phase6` 13, all 31 to 44); `StableIdVectorSuite` reads the Phase 6 vectors; `PreResolutionSuite` expects the codes `pe`, `ss` appended to `IdKind`. |
+
+**Unchanged:** every existing stable-ID formula, tag, encoding and field order; every existing
+record, field, wire value, validator rule and message, frozen example, negative fixture and
+`field-sets.json` entry; `vectors-v1.json` and `vectors-p4-proposed.json` (byte-identical);
+`CuratedLayout` paths and record types. **Behaviour that widens:** `IdKind` has two more kinds (so
+`StableIds.kindOf` recognizes `pe1:` and `ss1:` IDs, which were unknown before), core has fifteen
+more record codecs and validators. Downstream: spark (implements the discovery rule, reads
+`ResolvedWork`, writes every §5.13-§5.16 record, the graph layout, the marker, Parquet and the
+Neptune CSV); entity-resolution (may write `_RUN_COMPLETE.json` and may switch to the core
+`ResolvedWork`; its own record and code are untouched); storage and rag (read the graph records,
+`LoadManifest`, `PathEvidence` and `SemanticSummary`); hadoop (no change; its folders already meet
+§6.3).
+
+**Repairs after review R-C1C2 (work order C1C2R; orchestrator rulings O3, 2026-11-21).** None of
+the C1C2 records or formulas had been accepted, so they are changed in place; no accepted record,
+formula, frozen example or field set changes.
+
+| Finding | Change |
+|---|---|
+| F1 | `CrossCommunityEdge` loses `edgeId` (record, validator, frozen example `cross-community-edge.json`, and its `field-sets.json` entry changed in place). Key (`windowLabel`, `communityA`, `communityB`, `policyVersion`), A < B. The shared-`ce1:` text and its collision caveat are removed from §5.15 and §10.3. |
+| F2 | `pe1:` gains `maxHops` after `policyVersion` (§3.5); `StableIds.pathEvidence` takes `maxHops`; the validator recomputes with the record's `maxHops`; vectors regenerated; frozen `path-evidence.json` `pathId` updated. |
+| F3, F9 | `ss1:` gains the sorted, distinct `evidenceIds` as the last input; `text` holds the full summary, textHash is over the full text, `textRef` is only a pointer (§3.5, §5.15); `StableIds.semanticSummary` takes `evidenceIds`; the validator recomputes from the record; vectors regenerated; frozen `semantic-summary.json` `summaryId` updated. |
+| F4 | `ResolvedWorkYear`, `MemberWorkYear`, `ResolvedYear` (`model/ResolvedWorkYear.scala`); §5.12.1, referenced from the D6-2 definition of works(r, w) (D6-2 text unchanged); integrity code `RESOLVED_WORK_YEAR_DISAGREEMENT`. |
+| F5 | Hard v2 rule M_r <= T_r restored; §5.14 corrected. |
+| F6 | `PathEvidence.edgeIds` accepts `ge1:` only. |
+| F7 | Neptune vertex property columns use `(single)` cardinality; `NeptuneCsv` vertex headers and §6.8. |
+| F8 | D6-3 unchanged; its limits documented in §5.14; a `DUPLICATE_SLOT_SPLIT_IDENTITY` violation lists researcher and `am1:` mention IDs (at least two of each) and its `detail` names the source records and their `authorCount` (validated); frozen `integrity-violation.json` updated. |
+| F10 | `BridgeMetric` message now says "[0, 1]", matching the check `value <= 1`. |
+| F11 | v2 `componentId` and `communityId` are validated as researcher IDs (`r1:` or `sr1:`). |
+| F12 | `ss1` vectors carry the raw text (Scala hashes it); 3 `text` vectors, one decomposed (NFD). |
+| F13 | The `private[validation]` wording above corrected. |
+
+Downstream: spark (calls `StableIds.pathEvidence` with `maxHops` and `semanticSummary` with
+`evidenceIds`; writes `CrossCommunityEdge` without `edgeId`; uses `ResolvedWorkYear` in every job;
+writes `(single)` vertex headers); storage and rag (read the changed records). No other module
+referenced the changed APIs at the time of the change.
+
+**Follow-ups after review R-C1C2-2 and R-E1 (work order C1C2R2; orchestrator ruling O4,
+2026-11-21).** Additive; no stable-ID formula, tag, field order, frozen example, field set or
+vector changes.
+
+| Finding | Change |
+|---|---|
+| R-C1C2-2 #2 | §6.8 and the `NeptuneCsv` scaladoc: replacing a single-cardinality value on reload depends on the loader parameter `updateSingleCardinalityProperties` (Phase 7 sets it; to be verified against AWS documentation by Phase 7); an empty cell cannot clear a loaded value, so Phase 7 loads each run into a fresh graph or clears stale properties. Text only; headers unchanged. |
+| R-C1C2-2 #3 | The `DUPLICATE_SLOT_SPLIT_IDENTITY` `detail` check now also requires at least one `sw1:` token (a valid source work ID); §5.14 states exactly what is checked. The frozen `integrity-violation.json` already meets it. A detail with `authorCount` but no `sw1:` ID, which passed before, is now rejected (behaviour that narrows; no accepted output carries this code yet). |
+| R-C1C2-2 #4 | `IdKind.PathEvidence` and `IdKind.SemanticSummary` scaladocs match §3.5 (`maxHops`; evidence IDs). Formulas and code unchanged. |
+| R-C1C2-2 #5 | §5.12.1 documents the dependency on upstream four-digit year validation. Guard: a member year outside 1000..9999 is ignored and reported by `ResolvedYear.invalidYearIgnored` (new field, default false, so the return type and two-argument constructions are unchanged); `ResolvedWorkYear.MinYear`, `MaxYear`, `isValidYear`. |
+| R-E1 #2 | §6.4 defines the line count; `RunCompletion.countLines(bytes: Array[Byte]): Long` on decompressed bytes. The entity-resolution `ResolveRun.lineCount` (counts `\n`, plus one when the last byte is not `\n`) gives the same result on every input and is not changed. |
+
+Downstream: spark (should use `RunCompletion.countLines` for marker counts and handle
+`invalidYearIgnored`; must keep `sw1:` IDs in duplicated-slot details); storage (Phase 7: the
+Neptune reload limits). entity-resolution: no change required.
+
+**Follow-ups after reviews R-S4, R-S1 and R-S1-2 (work order C1C2R3; orchestrator rulings O12 and
+O13, 2026-11-21).** No stable-ID formula, tag, field order, frozen example, field set or vector
+changes.
+
+| Finding | Change |
+|---|---|
+| R-S4 F2 (O12) | `communityId` is defined as the smallest member researcher ID (byte-wise) of the community, a community being one connected part of a final-label group (`lpa-weighted-sync-selfvote-v1`); "= the final label" removed (§5.15, `CommunityMembership` scaladoc). The `CommunityMembership` validator now also requires `communityId <= researcherId` byte-wise, as for `componentId` (behaviour that narrows: a record whose community ID is above its researcher ID, which passed before, is rejected; spark `CommunitiesJob` already names each community by its smallest member, and the frozen example meets the rule). |
+| R-S1 F4 | §6.7: non-`Option` fields are required in content (validated non-null before writing); the Spark Parquet writer marks every column nullable, so readers must not rely on the physical nullability flag. Text only. |
+| R-S1 NIT 10 | `pe1:` and `ss1:` status changed from "proposed, pending independent review (G6-0)" to "approved by independent review R-C1C2-2 (2026-11-21) under G6-0; human stable-ID sign-off still to be recorded at the Phase 6 gate" (header, §3.5, §10.3, `StableIds` scaladocs). No formula change; the vector file `vectors-p6-proposed.json` keeps its name and content. |
+| R-S1-2 observation | `CuratedLayout.validateRoot` also rejects a root that hides a `.` or `..` segment behind percent-encoding (`%2E%2E`, `.%2E`, `%2E`, any case) or contains an encoded separator (`%2F`, `%5C`), using `AbstractRefs.dotSegmentError` (§6.2). Other percent-encodings (`%20`, `%25`) stay legal, because the accepted Hadoop end-to-end test R3-NIT-1 uses a root with them. `ResolutionLayout` and `GraphLayout` reuse `validateRoot`, so they inherit the rule (tested). Behaviour that narrows for roots with encoded dots or separators. |
+
+Downstream: spark (its community IDs must stay the smallest member, as `CommunitiesJob` already
+does; roots must not use encoded dots or separators); hadoop and entity-resolution (same root rule,
+no code change expected).
+
+**DR6-1 option A, R-FINAL-06 finding 2 (core text), R-S5 finding 8 and the stable-ID sign-off (work
+order C1C2R4; the human's decisions of 2026-11-21, decision register "Human decisions, round 2").**
+Additive: no stable-ID formula, tag or field order, no existing record, field set, wire value,
+frozen example, validator rule or message, and no vector changes. `TemporalChange` and the Phase 3
+`CollaborationMetric` are unchanged.
+
+| Item | Change |
+|---|---|
+| DR6-1 A (enum) | `TemporalMembershipMeasure` (`model/GraphEnums.scala`): `COMPONENT_SIZE`, `COMMUNITY_SIZE`, `COMMUNITY_MEMBERSHIP_JACCARD`, `COMMUNITIES_CONNECTED`, with the `WireEnum` codec; §1. |
+| DR6-1 A (record) | `TemporalMembershipChange` v1 (`model/GraphRecords.scala`): `researcherId`, `schemaVersion`, `fromWindow`, `toWindow`, `measure`, `fromValue`, `toValue`, `delta`, `overlap`, `comparabilityNote`, `policyVersion`, `provenance`; exact semantics in §5.15; reference `TemporalMembership.jaccard` (`model/GraphContracts.scala`). |
+| DR6-1 A (validator) | `GraphValidators` given `Validator[TemporalMembershipChange]`: rules in §5.15 and §7.2. |
+| DR6-1 A (layout) | `GraphLayout.Types.TemporalMembership` = `temporal-membership` (family `metrics`, window = `toWindow`); §6.6. `Types.Documented` has 23 entries. |
+| DR6-1 A (Parquet) | §6.7 table for the record, with content nullability. |
+| DR6-1 A (tests) | Frozen `temporal-membership-change.json` and its `field-sets.json` entry; `ContractSuite` counts (`phase6` 14, all 45); `Phase6ContractSuite` cases for every rule with literal error lists, the codec, and the hand-computed Jaccard sample; `Phase6LayoutSuite` path test. |
+| R-FINAL-06 #2 | §5.13 no longer refers to an undefined "documented membership overlap"; it names `TemporalMembershipChange` and states that only member sets, sizes and counts are compared. |
+| R-S5 #8 | Stale "proposed, pending independent review" test comments updated (`Phase6LayoutSuite`, `PreResolutionSuite`, `StableIdVectorSuite`); the `CuratedLayout.validateRoot` scaladoc states the encoded-segment rule of §6.2 (ruling O17). Comments only. |
+| Stable-ID sign-off | `pe1:` and `ss1:`: "human stable-ID sign-off still to be recorded at the Phase 6 gate" replaced by "signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)" (header, §3.5, §10.3, this section, `StableIds` scaladocs). No formula change; `vectors-p6-proposed.json` keeps its name, status field and content. |
+
+**Behaviour that widens:** core has one more record codec and validator, one more enum, and one more
+documented layout type. Downstream: spark (job 9 writes `TemporalMembershipChange` rows to
+`metrics/type=temporal-membership/window=<toWindow>/`, and its comparability note must no longer
+claim an overlap that is not written; the hand-computed Jaccard test); storage and rag (may read the
+new record; the S3 load manifest lists its files with schema version 1). hadoop and
+entity-resolution: no change.
+
+**Review R-C1C2R4 NITs (work order C1C2R5, ruling O21).** No stable-ID formula, tag, field order,
+record, field set, wire value, frozen example or vector changes.
+
+| Item | Change |
+|---|---|
+| NIT 1 | The `TemporalMembershipChange` overlap-bounds check runs only when both sizes are finite, whole and at least 1, so an infinite or non-whole size gives only its own size error (behaviour that narrows the error list: one duplicate overlap error is no longer emitted). Literal tests. |
+| NIT 2 | `TemporalMembership.jaccard(researcherId, a, b)`: new first parameter; returns `Left` when the from-window or the to-window member set does not hold the researcher (breaking change to this reference function only; no production caller existed). §5.15 text and scaladoc updated; tests. |
+| NIT 3 | `Phase6ContractSuite`: the `fromWindow = all`, `toWindow = 2021` and `researcherId = x` rejections are asserted literally with the complete error list. Tests only. |
+| NIT 4 | The historical C2-12 row (§11.12) notes "(since signed off; C1C2R4)". Text only. |
+| Observation | `StableIds.summarySubjectKinds` comment: a community is named by its smallest member (ruling O12). Comment only. |
+
+Downstream: spark (S6: a Jaccard test that uses the reference must pass the researcher ID). Other
+modules: no change.

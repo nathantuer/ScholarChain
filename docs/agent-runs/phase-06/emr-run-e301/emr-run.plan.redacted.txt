@@ -1,0 +1,192 @@
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # aws_emr_cluster.graph_run will be created
+  + resource "aws_emr_cluster" "graph_run" {
+      + applications                      = [
+          + "Spark",
+        ]
+      + arn                               = (known after apply)
+      + cluster_state                     = (known after apply)
+      + configurations_json               = jsonencode(
+            [
+              + {
+                  + Classification = "spark"
+                  + Properties     = {
+                      + maximizeResourceAllocation = "false"
+                    }
+                },
+              + {
+                  + Classification = "spark-defaults"
+                  + Properties     = {
+                      + "spark.driver.memory"             = "4g"
+                      + "spark.dynamicAllocation.enabled" = "false"
+                      + "spark.eventLog.dir"              = "s3://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/spark-events/"
+                      + "spark.eventLog.enabled"          = "true"
+                      + "spark.executor.cores"            = "3"
+                      + "spark.executor.instances"        = "1"
+                      + "spark.executor.memory"           = "8g"
+                      + "spark.executor.memoryOverhead"   = "1g"
+                      + "spark.yarn.am.cores"             = "1"
+                      + "spark.yarn.am.memory"            = "512m"
+                    }
+                },
+              + {
+                  + Classification = "core-site"
+                  + Properties     = {
+                      + "fs.s3a.endpoint.region" = "us-east-2"
+                    }
+                },
+            ]
+        )
+      + id                                = (known after apply)
+      + keep_job_flow_alive_when_no_steps = false
+      + log_uri                           = "s3://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/emr-logs/"
+      + master_public_dns                 = (known after apply)
+      + name                              = "scholarchain-graph-run-5a1e3c00-0000-4000-8000-00000000e301"
+      + region                            = "us-east-2"
+      + release_label                     = "emr-spark-8.2.0"
+      + scale_down_behavior               = (known after apply)
+      + service_role                      = "arn:aws:iam::<ACCOUNT>:role/scholarchain-emr-service-aff00f8e3e28b9ef665c9609e2"
+      + step                              = [
+          + {
+              + action_on_failure = "TERMINATE_CLUSTER"
+              + hadoop_jar_step   = [
+                  + {
+                      + args = [
+                          + "timeout",
+                          + "--kill-after=120",
+                          + "2700",
+                          + "spark-submit",
+                          + "--master",
+                          + "yarn",
+                          + "--deploy-mode",
+                          + "client",
+                          + "--class",
+                          + "scholarchain.spark.GraphRun",
+                          + "s3://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/jars/scholarchain-spark-0.1.0-SNAPSHOT-6b04ed1c.jar",
+                          + "--curated-root",
+                          + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/input/hadoop",
+                          + "--hadoop-run",
+                          + "run1:5a1e3c00-0000-4000-8000-000000000005",
+                          + "--er-root",
+                          + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/input/er",
+                          + "--er-run",
+                          + "run1:5a1e3c00-0000-4000-8000-0000000000e1",
+                          + "--graph-root",
+                          + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/output/graph",
+                          + "--graph-run",
+                          + "run1:5a1e3c00-0000-4000-8000-00000000e301",
+                          + "--started-at",
+                          + "2026-11-22T18:00:00Z",
+                          + "--config",
+                          + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/config/graph-emr-e301.conf",
+                        ]
+                      + jar  = "command-runner.jar"
+                    },
+                ]
+              + name              = "graphrun-run-5a1e3c00-0000-4000-8000-00000000e301"
+            },
+        ]
+      + step_concurrency_level            = 1
+      + tags                              = {
+          + "for-use-with-amazon-emr-managed-policies" = "true"
+          + "scholarchain:config-key"                  = "config/graph-emr-e301.conf"
+          + "scholarchain:er-run"                      = "run1:5a1e3c00-0000-4000-8000-0000000000e1"
+          + "scholarchain:graph-run"                   = "run1:5a1e3c00-0000-4000-8000-00000000e301"
+          + "scholarchain:hadoop-run"                  = "run1:5a1e3c00-0000-4000-8000-000000000005"
+          + "scholarchain:jar-key"                     = "jars/scholarchain-spark-0.1.0-SNAPSHOT-6b04ed1c.jar"
+          + "scholarchain:jar-sha256"                  = "6b04ed1c09319e3cbea5a8d51a60f5b515f7a2569b2297376c4e021b7d728cd0"
+          + "scholarchain:started-at"                  = "2026-11-22T18:00:00Z"
+        }
+      + tags_all                          = {
+          + "for-use-with-amazon-emr-managed-policies" = "true"
+          + "project"                                  = "scholarchain"
+          + "scholarchain:config-key"                  = "config/graph-emr-e301.conf"
+          + "scholarchain:er-run"                      = "run1:5a1e3c00-0000-4000-8000-0000000000e1"
+          + "scholarchain:graph-run"                   = "run1:5a1e3c00-0000-4000-8000-00000000e301"
+          + "scholarchain:hadoop-run"                  = "run1:5a1e3c00-0000-4000-8000-000000000005"
+          + "scholarchain:jar-key"                     = "jars/scholarchain-spark-0.1.0-SNAPSHOT-6b04ed1c.jar"
+          + "scholarchain:jar-sha256"                  = "6b04ed1c09319e3cbea5a8d51a60f5b515f7a2569b2297376c4e021b7d728cd0"
+          + "scholarchain:started-at"                  = "2026-11-22T18:00:00Z"
+        }
+      + termination_protection            = false
+      + unhealthy_node_replacement        = false
+      + visible_to_all_users              = true
+
+      + auto_termination_policy {
+          + idle_timeout = 900
+        }
+
+      + core_instance_fleet (known after apply)
+
+      + core_instance_group {
+          + id             = (known after apply)
+          + instance_count = 1
+          + instance_type  = "m5.xlarge"
+          + name           = "core"
+
+          + ebs_config (known after apply)
+        }
+
+      + ec2_attributes {
+          + emr_managed_master_security_group = "sg-0fa3a62e8634e1664"
+          + emr_managed_slave_security_group  = "sg-0bd7769550843bc7d"
+          + instance_profile                  = "arn:aws:iam::<ACCOUNT>:instance-profile/scholarchain-emr-ec2-abf22534ae88ef2d0d9c2ebb29"
+          + service_access_security_group     = (known after apply)
+          + subnet_id                         = "subnet-06546754518ac3af5"
+          + subnet_ids                        = (known after apply)
+        }
+
+      + master_instance_fleet (known after apply)
+
+      + master_instance_group {
+          + id             = (known after apply)
+          + instance_count = 1
+          + instance_type  = "m5.xlarge"
+          + name           = "primary"
+
+          + ebs_config (known after apply)
+        }
+    }
+
+Plan: 1 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + bucket_name       = "scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19"
+  + cluster_id        = (known after apply)
+  + graph_root        = "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/output/graph"
+  + log_uri           = "s3://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/emr-logs/"
+  + spark_submit_args = [
+      + "timeout",
+      + "--kill-after=120",
+      + "2700",
+      + "spark-submit",
+      + "--master",
+      + "yarn",
+      + "--deploy-mode",
+      + "client",
+      + "--class",
+      + "scholarchain.spark.GraphRun",
+      + "s3://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/jars/scholarchain-spark-0.1.0-SNAPSHOT-6b04ed1c.jar",
+      + "--curated-root",
+      + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/input/hadoop",
+      + "--hadoop-run",
+      + "run1:5a1e3c00-0000-4000-8000-000000000005",
+      + "--er-root",
+      + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/input/er",
+      + "--er-run",
+      + "run1:5a1e3c00-0000-4000-8000-0000000000e1",
+      + "--graph-root",
+      + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/output/graph",
+      + "--graph-run",
+      + "run1:5a1e3c00-0000-4000-8000-00000000e301",
+      + "--started-at",
+      + "2026-11-22T18:00:00Z",
+      + "--config",
+      + "s3a://scholarchain-emr-run-5d293c4dd02bdbc760ec3dea19/config/graph-emr-e301.conf",
+    ]

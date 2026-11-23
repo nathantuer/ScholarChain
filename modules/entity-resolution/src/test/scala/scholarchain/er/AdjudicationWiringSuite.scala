@@ -535,7 +535,9 @@ class AdjudicationWiringSuite extends munit.FunSuite {
     val pol = bandPolicy(curated, Vector(bandPair))
     val (d1, r1) = runOk(args(curated, root.resolve("o1"), pol, None))
     val (d2, _) = runOk(args(curated, root.resolve("o2"), pol, None))
-    def noManifest(d: Path) = files(d).filterNot(_._1 == "run-manifest.json")
+    // E1: the marker lists the manifest's hash, so it differs with the manifest.
+    def noManifest(d: Path) =
+      files(d).filterNot(f => f._1 == "run-manifest.json" || f._1 == "_RUN_COMPLETE.json")
     assertEquals(noManifest(d1), noManifest(d2))
     assertEquals(r1.adjudication, None)
     // match-decisions is exactly the decideAll output (no stage ran).
@@ -648,7 +650,7 @@ class AdjudicationWiringSuite extends munit.FunSuite {
       assertEquals(v("adjudication-provenance"), "er-adjudication-provenance-v3")
       // NIT-7 (R-ER-D2b): the cache-key encoding and an ER-D2 code version.
       assertEquals(v("adjudication-cache-key"), "er-adjudication-cache-key-v1")
-      assertEquals(m("codeVersion").str, "scholarchain-entity-resolution/er-d2")
+      assertEquals(m("codeVersion").str, "scholarchain-entity-resolution/er-e1")
       assert(Validation.validate(upickle.default.read[RunManifest](m)).isRight)
   }
 
@@ -664,7 +666,9 @@ class AdjudicationWiringSuite extends munit.FunSuite {
       runOk(
         args(curated, root.resolve("o2"), pol, Some(settings(root, AdjudicationMode.Replay, "p2")))
       )
-    def noManifest(d: Path) = files(d).filterNot(_._1 == "run-manifest.json")
+    // E1: the marker lists the manifest's hash, so it differs with the manifest.
+    def noManifest(d: Path) =
+      files(d).filterNot(f => f._1 == "run-manifest.json" || f._1 == "_RUN_COMPLETE.json")
     assertEquals(noManifest(d1), noManifest(d2))
     assertEquals(files(root.resolve("p1")), files(root.resolve("p2")))
   }

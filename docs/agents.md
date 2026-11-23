@@ -116,6 +116,7 @@ Paths do not change. Within them, the human's decision P4-2 (`docs/agent-runs/ph
 | Data destruction (S3 deletes, table, cluster, index, or vector-bucket deletion, destructive repair) | Human only. The guard and deny rules block it. incident-responder never repairs destructively. |
 | Security changes (IAM, KMS policy, secrets, permissions, MCP scope) | Human security review. Infrastructure security goes through Terraform authored by infra-engineer. Agent-system permission changes go through factory-engineer. |
 | `terraform apply` or `destroy` | **Human only (D2).** infra-engineer plans and deploy-engineer never applies (P12). The guard blocks the literal text anywhere in a command. |
+| `git commit`, `git push`, `git tag`, history rewrite, Git author configuration | **Human only** (`CLAUDE.md` rule 10). Agents and the orchestrator run read-only Git commands and may draft a commit message with no AI attribution trailer, plus the commands for the human to run. |
 | Deployment | deploy-engineer, only with a recorded human approval, an approved commit and plan, a clean tree, and smoke tests (`/deploy`). |
 | Expensive scale changes (EMR, ECS, autoscaling capacity) | Every agent command that changes capacity is blocked, and EMR termination is always blocked, until the human sets thresholds (P8). Approved scripts run only after a recorded approval. |
 | Downloads over 100 MB | Human approval required for each retrieval (P9). dataset-engineer checks size first. Hooks cannot measure download size. |

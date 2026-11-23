@@ -2,7 +2,13 @@ package scholarchain.core
 
 import scholarchain.core.ids.{AbstractRefs, IdEncoding}
 import scholarchain.core.json.Json
-import scholarchain.core.layout.{CuratedLayout, JsonLinesFiles, RecordKeys}
+import scholarchain.core.layout.{
+  CuratedLayout,
+  GraphLayout,
+  JsonLinesFiles,
+  RecordKeys,
+  ResolutionLayout
+}
 import scholarchain.core.model.*
 import scholarchain.core.validation.Validators
 
@@ -89,6 +95,34 @@ class LayoutSuite extends munit.FunSuite {
       CuratedLayout.derived("file:///x", RT.Works, RunLabel).isLeft,
       "run label is not a run ID"
     )
+  }
+
+  test("C1C2R3: a root cannot hide a dot segment or a separator behind percent-encoding") {
+    val hidden = Vector(
+      "file:///tmp/%2E%2E/x",
+      "file:///tmp/%2e%2e/x",
+      "file:///tmp/.%2E/x",
+      "file:///tmp/%2E./x",
+      "file:///tmp/%2E/x",
+      "file:///tmp/%2E%2E",
+      "s3a://bucket/%2E%2E/secret",
+      "file:///tmp/..%2Fetc",
+      "file:///tmp/a%2fb",
+      "file:///tmp/..%5Cetc"
+    )
+    hidden.foreach { r =>
+      val e = CuratedLayout.validateRoot(r)
+      assert(e.left.exists(_.contains("percent-encoded")), s"$r: $e")
+      // every layout renderer goes through validateRoot
+      assert(CuratedLayout.derived(r, RT.Works, Run).isLeft, r)
+      assert(ResolutionLayout.runDir(r, Run).isLeft, r)
+      assert(GraphLayout.runDir(r, Run).isLeft, r)
+      assert(GraphLayout.markerBase(r).isLeft, r)
+    }
+    // Other percent-encodings stay legal (a space or a percent sign in a local directory name,
+    // as in the Hadoop R3-NIT-1 end-to-end test), and dots inside a segment are ordinary.
+    Vector("file:///tmp/dir%20with%20space", "file:///tmp/a%25b", "file:///tmp/a..b/.hidden")
+      .foreach(r => assertEquals(CuratedLayout.validateRoot(r), Right(r)))
   }
 
   test("record-type names are distinct and syntactically valid") {

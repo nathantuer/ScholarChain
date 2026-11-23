@@ -1,7 +1,5 @@
 package scholarchain.er.resolve
 
-import upickle.default.ReadWriter
-
 import scholarchain.core.ids.{IdEncoding, RunIds, StableIds}
 import scholarchain.core.model.{
   AuthorshipRecord,
@@ -15,6 +13,7 @@ import scholarchain.core.model.{
 }
 import scholarchain.core.validation.Validation
 import scholarchain.core.validation.Validators.given
+import scholarchain.core.validation.GraphValidators.given
 import scholarchain.er.cluster.{ClusterPolicy, ClusterResult, ClusterRun, SharedId}
 import scholarchain.er.decision.DecisionContext
 import scholarchain.er.exact.EntityLevel
@@ -22,36 +21,21 @@ import scholarchain.er.features.Views
 import scholarchain.er.input.CuratedIndex
 
 /**
- * One source work (`sw1:`) and the representative work ID of its work cluster (ER.md section 13.2).
- * An entity-resolution-owned record, schema version [[ResolvedWorks.SchemaVersion]]; **not** a core
- * record (core has no merged-work record, DP-4).
- *
- * @param sourceWorkId
- *   the `sw1:` of the source work.
- * @param recordWorkId
- *   the `workId` (`w1:` or `wf1:`) of that source's `WorkRecord`, as written by the Hadoop stage.
- * @param resolvedWorkId
- *   the representative work ID of the cluster ([[ResolvedWorks.representative]]).
- * @param clusterSourceWorkIds
- *   every `sw1:` of the work cluster, sorted (byte-wise UTF-8).
- * @param matchDecisionIds
- *   the `md1:` IDs of every ACCEPTED work decision with both sides in the cluster, sorted.
+ * One source work (`sw1:`) and the representative work ID of its work cluster (ER.md section 13.2):
+ * the core record `ResolvedWork` v1 (D4-6; CONTRACTS.md section 5.12), promoted from this module
+ * with the same field set, wire format and meaning. The alias keeps the entity-resolution name;
+ * `resolved-works` is written through the core codec and checked by the core validator as well as
+ * [[ResolvedWorks.errors]] (work order E1, item 2).
  */
-final case class ResolvedWork(
-    sourceWorkId: String,
-    schemaVersion: Int,
-    recordWorkId: String,
-    resolvedWorkId: String,
-    clusterSourceWorkIds: Vector[String],
-    matchDecisionIds: Vector[String],
-    policyVersion: String,
-    runId: String
-) derives ReadWriter
+type ResolvedWork = scholarchain.core.model.ResolvedWork
+
+/** The companion of [[ResolvedWork]] (the core `ResolvedWork` object, with its codec). */
+val ResolvedWork: scholarchain.core.model.ResolvedWork.type = scholarchain.core.model.ResolvedWork
 
 /** The resolved-work policy `er-resolved-works-v1` (ER.md section 13.2). */
 object ResolvedWorks {
 
-  val Version: String = "er-resolved-works-v1"
+  val Version: String = scholarchain.core.model.ResolvedWork.PolicyVersion
 
   val SchemaVersion: Int = 1
 
@@ -112,6 +96,10 @@ object ResolvedWorks {
     if (!RunIds.isValid(w.runId)) e += s"${w.sourceWorkId}: runId"
     e.result()
   }
+
+  /** Errors of the core `ResolvedWork` v1 validator (CONTRACTS.md section 7.2), as messages. */
+  def coreErrors(w: ResolvedWork): Vector[String] =
+    Validation.validate(w).left.toOption.toVector.flatten.map(e => s"${w.sourceWorkId}: core $e")
 
   /**
    * Interim O13 P3: every resolvedWorkId issued to two or more distinct work clusters, to the
@@ -184,7 +172,8 @@ object ResolvedWorks {
               policyVersion = Version,
               runId = ctx.runId
             )
-            val es = errors(r)
+            // E1 item 2 (D4-6): the ER schema checks and the core ResolvedWork v1 validator.
+            val es = errors(r) ++ coreErrors(r)
             if (es.isEmpty) Right(r) else Left(es.mkString("; "))
           }
       }

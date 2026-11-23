@@ -6,7 +6,9 @@ import scholarchain.core.model.{
   EvidenceType,
   GraphEdgeType,
   MatchCandidateKind,
-  SourceType
+  PathStatus,
+  SourceType,
+  SummarySubjectType
 }
 
 /**
@@ -71,6 +73,24 @@ enum IdKind(val code: String, val shape: IdShape) {
    * kind wire, left ID, right ID, feature-set version); symmetric kinds use canonical pair order.
    */
   case MatchCandidate extends IdKind("mc", IdShape.Hashed)
+
+  /**
+   * Phase 6 (CONTRACTS.md section 3.5; approved by independent review R-C1C2-2 (2026-11-21) under
+   * G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)): one bounded
+   * path query answer, `pe1:` + SHA-256(tag, window start year, window end year, policy version,
+   * max hops, source researcher, target researcher, path status wire, list(researcher IDs in path
+   * order)). `maxHops` (the hop bound H, >= 1) follows the policy version (ruling O3 F2).
+   */
+  case PathEvidence extends IdKind("pe", IdShape.Hashed)
+
+  /**
+   * Phase 6 (CONTRACTS.md section 3.5; approved by independent review R-C1C2-2 (2026-11-21) under
+   * G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)): one semantic
+   * summary, `ss1:` + SHA-256(tag, subject type wire, subject ID, window start year, window end
+   * year, template version, text hash of the full summary text, list(sorted distinct evidence
+   * IDs)). The evidence IDs are the last input (rulings O3 F3, F9).
+   */
+  case SemanticSummary extends IdKind("ss", IdShape.Hashed)
 
   /** The only version produced by this code. */
   def currentVersion: Int = 1
@@ -640,6 +660,112 @@ object StableIds {
       Field.Str(sides._1),
       Field.Str(sides._2),
       Field.Str(fv)
+    )
+
+  // ---------------------------------------------------------------------------------------------
+  // Phase 6 (CONTRACTS.md section 3.5; approved by independent review R-C1C2-2 (2026-11-21) under
+  // G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)). Same hash-v1
+  // encoding; new domain tags, so no existing ID can collide.
+  // ---------------------------------------------------------------------------------------------
+
+  private def windowYears(start: Int, end: Int): Either[String, Unit] =
+    if (start < 1000 || start > 9999 || end < 1000 || end > 9999)
+      Left(s"window years must be four-digit (1000..9999), got $start and $end")
+    else if (start > end) Left(s"window start year $start exceeds end year $end")
+    else Right(())
+
+  /**
+   * Path evidence: `pe1:` + SHA-256(tag, window start year, window end year, policy version, max
+   * hops, source researcher ID, target researcher ID, status wire value, list(researcher IDs)).
+   * `maxHops` (at least 1) is the hop bound H of the query, so `NOT_FOUND_WITHIN_H` for H = 3 and
+   * for H = 6 are different evidence. Path order is kept: the path from s to t and the reversed
+   * path from t to s are different evidence. Every researcher ID must be an `r1:` or `sr1:` ID; the
+   * list may be empty (statuses without a path).
+   */
+  def pathEvidence(
+      windowStartYear: Int,
+      windowEndYear: Int,
+      policyVersion: String,
+      maxHops: Int,
+      sourceResearcherId: String,
+      targetResearcherId: String,
+      status: PathStatus,
+      researcherIds: Vector[String]
+  ): Either[String, String] =
+    for {
+      _ <- windowYears(windowStartYear, windowEndYear)
+      pv <- token("policyVersion", policyVersion)
+      _ <- if (maxHops >= 1) Right(()) else Left(s"maxHops must be at least 1, got $maxHops")
+      s <- requireId("sourceResearcherId", ResearcherKinds, sourceResearcherId)
+      t <- requireId("targetResearcherId", ResearcherKinds, targetResearcherId)
+      _ <- researcherIds.zipWithIndex
+        .collectFirst(Function.unlift { (r, i) =>
+          validateAny(ResearcherKinds, r).left.toOption.map(m => s"researcherIds[$i]: $m")
+        })
+        .toLeft(())
+    } yield hashed(
+      IdKind.PathEvidence,
+      Field.Num(windowStartYear),
+      Field.Num(windowEndYear),
+      Field.Str(pv),
+      Field.Num(maxHops),
+      Field.Str(s),
+      Field.Str(t),
+      Field.Str(status.wire),
+      Field.Many(researcherIds)
+    )
+
+  /** The ID kinds a semantic summary subject of each type may have. */
+  def summarySubjectKinds(t: SummarySubjectType): Set[IdKind] = t match {
+    case SummarySubjectType.Researcher => ResearcherKinds
+    // A community is named by its smallest member researcher ID (ruling O12; CONTRACTS.md,
+    // community ID definition).
+    case SummarySubjectType.Community => ResearcherKinds
+    case SummarySubjectType.Path => Set(IdKind.PathEvidence)
+    case SummarySubjectType.Work => WorkKinds
+    case SummarySubjectType.Topic => TopicKinds
+  }
+
+  /**
+   * Semantic summary: `ss1:` + SHA-256(tag, subject type wire value, subject ID, window start year,
+   * window end year, template version, text hash, list(sorted distinct evidence IDs)), where text
+   * hash is [[IdEncoding.textHash]] of the full summary text (section 3.2, as for `ch1:`; the
+   * record's `text` always holds the full text, and `textRef` is only a pointer to a copy). The
+   * evidence IDs are sorted (byte-wise UTF-8) and made distinct here, so their order in the input
+   * does not matter; there must be at least one, and each must be a ScholarChain stable ID.
+   */
+  def semanticSummary(
+      subjectType: SummarySubjectType,
+      subjectId: String,
+      windowStartYear: Int,
+      windowEndYear: Int,
+      templateVersion: String,
+      textHash: String,
+      evidenceIds: Vector[String]
+  ): Either[String, String] =
+    for {
+      s <- requireId("subjectId", summarySubjectKinds(subjectType), subjectId)
+      _ <- windowYears(windowStartYear, windowEndYear)
+      tv <- token("templateVersion", templateVersion)
+      h <-
+        if (IdEncoding.isSha256Hex(textHash)) Right(textHash)
+        else Left("textHash must be 64 lowercase hex characters")
+      _ <- if (evidenceIds.nonEmpty) Right(()) else Left("evidenceIds must not be empty")
+      _ <- evidenceIds.zipWithIndex
+        .collectFirst {
+          case (x, i) if kindOf(x).isEmpty =>
+            s"evidenceIds[$i]: '$x' is not a ScholarChain stable ID"
+        }
+        .toLeft(())
+    } yield hashed(
+      IdKind.SemanticSummary,
+      Field.Str(subjectType.wire),
+      Field.Str(s),
+      Field.Num(windowStartYear),
+      Field.Num(windowEndYear),
+      Field.Str(tv),
+      Field.Str(h),
+      Field.Many(IdEncoding.sortedDistinct(evidenceIds))
     )
 
   private val SnapshotPattern = "^[A-Za-z0-9][A-Za-z0-9._-]*$".r

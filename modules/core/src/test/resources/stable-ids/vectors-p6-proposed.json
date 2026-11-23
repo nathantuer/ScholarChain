@@ -1,0 +1,250 @@
+{
+  "formulaFamily": "hash-v1",
+  "status": "proposed, pending independent review (G6-0)",
+  "generator": "modules/core/src/test/python/stable_id_vectors_p6.py",
+  "note": "Synthetic inputs. Recomputed with Python hashlib, independently of the Scala code. Regenerated after review R-C1C2 (pe1 maxHops; ss1 raw text and evidenceIds; text-hash vectors).",
+  "vectors": [
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        6,
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+        "FOUND",
+        [
+          "r1:orcid:0000-0002-1825-0097",
+          "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+        ]
+      ],
+      "expected": "pe1:49a0cb7b001a55ee740f807daa0a6f55813a5524948671680272656b2018c53b"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        6,
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+        "r1:orcid:0000-0002-1825-0097",
+        "FOUND",
+        [
+          "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+          "r1:orcid:0000-0002-1825-0097"
+        ]
+      ],
+      "expected": "pe1:d75c676e43b3229c71c0f37009aa16f680eed2b57992c8e5bbe7b708f663c04c"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        6,
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:dddbfd167f22e469ff009e9537d1a78900a4f94af2b84a46b2c055b901e47e1d",
+        "FOUND",
+        [
+          "r1:orcid:0000-0002-1825-0097",
+          "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+          "sr1:dddbfd167f22e469ff009e9537d1a78900a4f94af2b84a46b2c055b901e47e1d"
+        ]
+      ],
+      "expected": "pe1:039a4e3233474e480e7098e6113ef278b4721b7339c1e16f48b675827c9fbd9f"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        6,
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:dddbfd167f22e469ff009e9537d1a78900a4f94af2b84a46b2c055b901e47e1d",
+        "NO_PATH_DIFFERENT_COMPONENT",
+        []
+      ],
+      "expected": "pe1:600d14cec7395d1c22f2de95d251de903ad69e925f8124dc1b818f75db01fe0d"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        6,
+        "r1:orcid:0000-0002-1825-0097",
+        "r1:orcid:0000-0002-1825-0097",
+        "SAME_RESEARCHER",
+        [
+          "r1:orcid:0000-0002-1825-0097"
+        ]
+      ],
+      "expected": "pe1:364c0d38c78e9c128c0b681b6f9e5630fc561fcf8a335bbb9f7df6b85db7bb96"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        1985,
+        2026,
+        "graph-policy-1",
+        6,
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+        "FOUND",
+        [
+          "r1:orcid:0000-0002-1825-0097",
+          "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+        ]
+      ],
+      "expected": "pe1:b2ddacb80b926cbb5bbfe17fda7066337a2839dea411731f1dfa9b8e2f16891a"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        3,
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:dddbfd167f22e469ff009e9537d1a78900a4f94af2b84a46b2c055b901e47e1d",
+        "NOT_FOUND_WITHIN_H",
+        []
+      ],
+      "expected": "pe1:3be9fdeb716682d0fc38797a28f0460b9dd94617425887560eeefa8d682ec9ee"
+    },
+    {
+      "kind": "pe1",
+      "inputs": [
+        2020,
+        2025,
+        "graph-policy-1",
+        6,
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:dddbfd167f22e469ff009e9537d1a78900a4f94af2b84a46b2c055b901e47e1d",
+        "NOT_FOUND_WITHIN_H",
+        []
+      ],
+      "expected": "pe1:39d4eb2b97fc638328d4f0b2b9f1a2a4fb45b947dcf781c86df3b2713cdd2459"
+    },
+    {
+      "kind": "ss1",
+      "inputs": [
+        "RESEARCHER",
+        "r1:orcid:0000-0002-1825-0097",
+        2020,
+        2025,
+        "researcher-summary-template-v1",
+        "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025.",
+        [
+          "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016",
+          "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df"
+        ]
+      ],
+      "expected": "ss1:c9b0f1bbe86b048b3476d6041b1986b562adc626d8d709e6616ac54a9f975511"
+    },
+    {
+      "kind": "ss1",
+      "inputs": [
+        "RESEARCHER",
+        "r1:orcid:0000-0002-1825-0097",
+        2020,
+        2025,
+        "researcher-summary-template-v1",
+        "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025.",
+        [
+          "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df"
+        ]
+      ],
+      "expected": "ss1:27a75dea2b60f38c581fae5a625fef597b9792ade35b20159b82c4dc22f4a5e4"
+    },
+    {
+      "kind": "ss1",
+      "inputs": [
+        "COMMUNITY",
+        "r1:orcid:0000-0002-1825-0097",
+        2020,
+        2025,
+        "researcher-summary-template-v1",
+        "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025.",
+        [
+          "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+          "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+        ]
+      ],
+      "expected": "ss1:1fea64d6e5f18819d80f3eac2e5bf5b2ee66ae6d79908e30aa810781d3a013d5"
+    },
+    {
+      "kind": "ss1",
+      "inputs": [
+        "PATH",
+        "pe1:49a0cb7b001a55ee740f807daa0a6f55813a5524948671680272656b2018c53b",
+        2020,
+        2025,
+        "path-summary-template-v1",
+        "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025.",
+        [
+          "pe1:49a0cb7b001a55ee740f807daa0a6f55813a5524948671680272656b2018c53b"
+        ]
+      ],
+      "expected": "ss1:81fc6961a32543d7e2c3faf3a4e49e27f730f43e63ef6ebc4e420cbfca0445fd"
+    },
+    {
+      "kind": "ss1",
+      "inputs": [
+        "RESEARCHER",
+        "r1:orcid:0000-0002-1825-0097",
+        2016,
+        2020,
+        "researcher-summary-template-v1",
+        "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025.",
+        [
+          "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+          "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016",
+          "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df"
+        ]
+      ],
+      "expected": "ss1:f75775693f1316d536571130076917fb33993ef74820b0fd4ce769c8a4495d1e"
+    },
+    {
+      "kind": "ss1",
+      "inputs": [
+        "RESEARCHER",
+        "r1:orcid:0000-0002-1825-0097",
+        2020,
+        2025,
+        "researcher-summary-template-v1",
+        "Cafe\u0301 summary text.",
+        [
+          "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df"
+        ]
+      ],
+      "expected": "ss1:82f30e3ba9664168b619727b3c9d61fcba581a30db9184ec6e50fac2f12aa080"
+    },
+    {
+      "kind": "text",
+      "inputs": [
+        "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025."
+      ],
+      "expected": "a991d62f3f7bb49d74facf9d4a98b941df4c08fae556c624f4867f4915a5d770"
+    },
+    {
+      "kind": "text",
+      "inputs": [
+        "Cafe\u0301 summary text."
+      ],
+      "expected": "8f18713b5505f84ae39a1afbc5444b496b072a2b9b2a88a5fc92d15be037416a"
+    },
+    {
+      "kind": "text",
+      "inputs": [
+        "Caf\u00e9 summary text."
+      ],
+      "expected": "8f18713b5505f84ae39a1afbc5444b496b072a2b9b2a88a5fc92d15be037416a"
+    }
+  ]
+}

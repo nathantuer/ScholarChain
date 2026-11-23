@@ -45,6 +45,17 @@
     "schemaVersion",
     "workId"
   ],
+  "bridge-metric.json": [
+    "definitionRef",
+    "measure",
+    "parameters",
+    "policyVersion",
+    "provenance",
+    "researcherId",
+    "schemaVersion",
+    "value",
+    "windowLabel"
+  ],
   "canonical-researcher.json": [
     "displayName",
     "externalIds",
@@ -84,6 +95,57 @@
     "schemaVersion",
     "undatedWorkIds",
     "workIds"
+  ],
+  "community-membership.json": [
+    "algorithm",
+    "communityId",
+    "communitySize",
+    "converged",
+    "iterations",
+    "policyVersion",
+    "provenance",
+    "researcherId",
+    "schemaVersion",
+    "windowLabel"
+  ],
+  "component-membership.json": [
+    "componentId",
+    "componentSize",
+    "isLargest",
+    "policyVersion",
+    "provenance",
+    "researcherId",
+    "schemaVersion",
+    "windowLabel"
+  ],
+  "component-summary.json": [
+    "components",
+    "largestComponentFraction",
+    "largestComponentSize",
+    "policyVersion",
+    "provenance",
+    "researchers",
+    "schemaVersion",
+    "singletons",
+    "windowLabel"
+  ],
+  "coreness.json": [
+    "algorithm",
+    "coreness",
+    "policyVersion",
+    "provenance",
+    "researcherId",
+    "schemaVersion",
+    "windowLabel"
+  ],
+  "cross-community-edge.json": [
+    "communityA",
+    "communityB",
+    "jointPublicationCount",
+    "policyVersion",
+    "provenance",
+    "schemaVersion",
+    "windowLabel"
   ],
   "evidence-bundle.json": [
     "bundleId",
@@ -143,6 +205,25 @@
     "name",
     "provenance",
     "schemaVersion"
+  ],
+  "integrity-violation.json": [
+    "code",
+    "detail",
+    "entityIds",
+    "policyVersion",
+    "provenance",
+    "schemaVersion",
+    "windowLabel"
+  ],
+  "load-manifest.json": [
+    "files",
+    "format",
+    "policyVersion",
+    "provenance",
+    "runId",
+    "schemaVersion",
+    "schemaVersions",
+    "target"
   ],
   "match-candidate.json": [
     "blockKeys",
@@ -209,6 +290,37 @@
     "workId",
     "year"
   ],
+  "path-evidence.json": [
+    "edgeIds",
+    "hops",
+    "maxHops",
+    "pathId",
+    "policyVersion",
+    "provenance",
+    "researcherIds",
+    "schemaVersion",
+    "shortestPathCount",
+    "sourceResearcherId",
+    "status",
+    "targetResearcherId",
+    "tieBreak",
+    "windowLabel"
+  ],
+  "path-length-estimate.json": [
+    "averagePathLength",
+    "componentId",
+    "componentSize",
+    "effectiveDiameter90",
+    "hopHistogram",
+    "maxHops",
+    "policyVersion",
+    "provenance",
+    "sampledSources",
+    "schemaVersion",
+    "seed",
+    "truncated",
+    "windowLabel"
+  ],
   "person-record.json": [
     "claimedWorks",
     "employmentOrganizations",
@@ -268,6 +380,16 @@
     "windowEndYear",
     "windowStartYear"
   ],
+  "resolved-work.json": [
+    "clusterSourceWorkIds",
+    "matchDecisionIds",
+    "policyVersion",
+    "recordWorkId",
+    "resolvedWorkId",
+    "runId",
+    "schemaVersion",
+    "sourceWorkId"
+  ],
   "run-manifest.json": [
     "codeVersion",
     "inputs",
@@ -279,6 +401,20 @@
     "schemaVersion",
     "stage",
     "startedAt"
+  ],
+  "semantic-summary.json": [
+    "evidenceIds",
+    "metricsUsed",
+    "policyVersion",
+    "provenance",
+    "schemaVersion",
+    "subjectId",
+    "subjectType",
+    "summaryId",
+    "templateVersion",
+    "text",
+    "textRef",
+    "windowLabel"
   ],
   "source-mention-attributes.json": [
     "affiliationTexts",
@@ -321,6 +457,33 @@
     "sourceWorkId",
     "topicId",
     "workId"
+  ],
+  "temporal-change.json": [
+    "comparabilityNote",
+    "delta",
+    "fromValue",
+    "fromWindow",
+    "metric",
+    "policyVersion",
+    "provenance",
+    "researcherId",
+    "schemaVersion",
+    "toValue",
+    "toWindow"
+  ],
+  "temporal-membership-change.json": [
+    "comparabilityNote",
+    "delta",
+    "fromValue",
+    "fromWindow",
+    "measure",
+    "overlap",
+    "policyVersion",
+    "provenance",
+    "researcherId",
+    "schemaVersion",
+    "toValue",
+    "toWindow"
   ],
   "topic.json": [
     "externalIds",

@@ -105,7 +105,12 @@ class PreResolutionSuite extends munit.FunSuite {
   test("adding the proposed kinds kept every accepted kind and its code") {
     val accepted = Vector("w", "wf", "vn", "vnf", "in", "inf", "tp", "tpf", "r", "sr", "am", "au")
       ++ Vector("ce", "ch", "ge", "ev", "md", "eb", "qp", "cl", "an", "ds", "run", "src")
-    assertEquals(IdKind.values.map(_.code).toVector, accepted ++ Vector("sw", "mp", "mc"))
+    // Phase 6 appends pe and ss (signed off by the human on 2026-11-21, Phase 6 decision register,
+    // round 2).
+    assertEquals(
+      IdKind.values.map(_.code).toVector,
+      accepted ++ Vector("sw", "mp", "mc") ++ Vector("pe", "ss")
+    )
     assertEquals(IdKind.values.map(_.code).distinct.length, IdKind.values.length)
   }
 

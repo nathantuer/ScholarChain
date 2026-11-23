@@ -1,0 +1,40 @@
+{
+  "evidenceIds": [
+    "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+    "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+  ],
+  "metricsUsed": {
+    "distinctCoauthorCount": "2",
+    "publicationCount": "3"
+  },
+  "policyVersion": "graph-policy-1",
+  "provenance": {
+    "policyVersion": "graph-policy-1",
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+      "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "subjectId": "r1:orcid:0000-0002-1825-0097",
+  "subjectType": "RESEARCHER",
+  "summaryId": "ss1:c9b0f1bbe86b048b3476d6041b1986b562adc626d8d709e6616ac54a9f975511",
+  "templateVersion": "researcher-summary-template-v1",
+  "text": "Josiah Carberry has 3 works and 2 distinct coauthors in w2020-2025.",
+  "textRef": null,
+  "windowLabel": "w2020-2025"
+}

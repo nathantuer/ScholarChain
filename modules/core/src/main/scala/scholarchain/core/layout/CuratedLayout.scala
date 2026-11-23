@@ -3,7 +3,7 @@ package scholarchain.core.layout
 import java.net.URI
 import scala.util.Try
 
-import scholarchain.core.ids.{RunIds, StableIds}
+import scholarchain.core.ids.{AbstractRefs, IdEncoding, RunIds, StableIds}
 import scholarchain.core.model.SourceType
 
 /**
@@ -109,7 +109,11 @@ object CuratedLayout {
 
   /**
    * Validates a root URI: absolute, a lower-case scheme, no query, no fragment, no whitespace, no
-   * trailing `/`, no `:` in the path, and no empty, `.` or `..` path segment. Accepts for example
+   * trailing `/`, no `:` in the path, and no empty, `.` or `..` path segment. Encoded segments
+   * (CONTRACTS.md section 6.2): a `.` or `..` segment hidden behind percent-encoding (for example
+   * `%2E`, `.%2E` or `%2E%2E`, any case) and an encoded path separator (`%2F`, `%5C`, any case) are
+   * rejected; every other percent-encoding (for example `%20` or `%25`) stays legal, because real
+   * object-store keys use it (Hadoop R3-NIT-1; orchestrator ruling O17). Accepts for example
    * `file:///tmp/scholarchain-out`, `s3a://example-curated-bucket-placeholder` and
    * `hdfs://namenode:8020/scholarchain`. Returns the root unchanged (it is never rewritten).
    */
@@ -134,6 +138,11 @@ object CuratedLayout {
             Left(s"output root '$root' must have an absolute path")
           else if (segments.exists(s => s.isEmpty || s == "." || s == ".."))
             Left(s"output root '$root' must have no empty, '.' or '..' path segment")
+          else if (AbstractRefs.dotSegmentError(root).isDefined)
+            Left(
+              s"output root '$root' must have no percent-encoded '.' or '..' segment and no " +
+                "encoded path separator (%2F or %5C)"
+            )
           else if (Option(u.getRawAuthority).isEmpty && path.isEmpty)
             Left(s"output root '$root' must name an authority or a path")
           else Right(root)
@@ -229,6 +238,32 @@ object JsonLinesFiles {
     case PartPattern(n) => Some(n.toInt)
     case _ => None
   }
+
+  /**
+   * The reading rule (D4-3; CONTRACTS.md section 6.3; approved 2026-11-21 (G6-0, DP-4/DP-6)): a
+   * file name in a JSON Lines record folder (curated or entity-resolution) is data exactly when it
+   * does not start with `_` or `.`, ends in `.jsonl.gz`, and is a plain name (no `/` or `\`). No
+   * part-file name is required.
+   */
+  def isDataFile(fileName: String): Boolean =
+    fileName.nonEmpty && !fileName.startsWith("_") && !fileName.startsWith(".") &&
+      fileName.endsWith(Extension) && fileName.length > Extension.length &&
+      !fileName.contains('/') && !fileName.contains('\\')
+
+  /**
+   * The data files of a folder listing (the names of its regular files), sorted byte-wise (UTF-8)
+   * and distinct. Pure: the caller lists the folder and passes regular files only.
+   */
+  def dataFiles(fileNames: Iterable[String]): Vector[String] =
+    IdEncoding.sortedDistinct(fileNames.filter(isDataFile))
+
+  /**
+   * [[dataFiles]] of a folder that may be read: Left when the listing has no `_SUCCESS` (the folder
+   * is incomplete and must not be read). An empty Right is a complete folder with no data.
+   */
+  def readableDataFiles(fileNames: Iterable[String]): Either[String, Vector[String]] =
+    if (fileNames.exists(_ == SuccessMarker)) Right(dataFiles(fileNames))
+    else Left(s"folder has no $SuccessMarker marker: it is incomplete and must not be read")
 }
 
 /**

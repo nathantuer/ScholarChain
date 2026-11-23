@@ -15,8 +15,10 @@ object Versions {
   // ScholarChain's own artifact version (not a dependency).
   final val scholarchain = "0.1.0-SNAPSHOT"
 
-  // Scala 3 LTS line. 3.3.9 depends on scala-library 2.13.18, the same Scala 2.13 standard
-  // library that Spark 4.2.1 ships, so the Spark runtime classpath and Scala 3 code agree.
+  // Scala 3 LTS line. 3.3.9 depends on scala-library 2.13.18; Spark 4.1.3 ships scala-library
+  // 2.13.17 (scala.version in the Spark 4.1.3 parent POM). The assembly leaves scala-library
+  // out, so the cluster's 2.13.17 is used at run time, one patch below what 3.3.9 was compiled
+  // against. That this mismatch is harmless is unverified until the EMR run.
   final val scala3 = "3.3.9"
 
   // JVM bytecode and API target (javac --release / scalac -release). Spark 4.x requires Java 17+.
@@ -33,8 +35,8 @@ object Versions {
   final val munit = "1.3.6"
 
   // Logging: API at compile scope, implementation at Runtime scope (services only).
-  // slf4j-api matches the slf4j version Spark 4.2.1 ships, so the cross-module tests project
-  // (which puts Spark and the runtime modules on one classpath) sees no slf4j eviction.
+  // slf4j-api matches the slf4j version Spark 4.1.3 ships (2.0.17), so the cross-module tests
+  // project (which puts Spark and the runtime modules on one classpath) sees no slf4j eviction.
   // Also the version of slf4j-simple, the Test-only SLF4J provider of the hadoop project
   // (slf4j-api and slf4j-simple are released in lockstep; one literal keeps them together).
   final val slf4j = "2.0.17"
@@ -49,10 +51,11 @@ object Versions {
   // human approval.
   final val anthropicJava = "2.75.0"
 
-  // Hadoop and Spark are Provided: the EMR runtime supplies them. Hadoop is aligned with the
-  // hadoop.version that Spark 4.2.1 is built against (3.5.0) so both batch modules see one Hadoop.
-  final val hadoop = "3.5.0"
-  final val spark = "4.2.1"
+  // Hadoop and Spark are Provided: the EMR runtime (emr-spark-8.2.0) supplies both. Hadoop is
+  // aligned with the hadoop.version that Spark 4.1.3 is built against (3.4.2) so both batch
+  // modules see one Hadoop.
+  final val hadoop = "3.4.2"
+  final val spark = "4.1.3"
 
   // scalafmt core. sbt-scalafmt and the scalafmt CLI read the version from .scalafmt.conf, which
   // must carry the same literal; verifyBuildPolicy (part of `sbt check`) fails when they differ.

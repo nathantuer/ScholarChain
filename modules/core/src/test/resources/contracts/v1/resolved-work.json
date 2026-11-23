@@ -1,0 +1,15 @@
+{
+  "clusterSourceWorkIds": [
+    "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241",
+    "sw1:fb6813c73195bb1280b1d1b0841d455134eb8d7e266e0744daf39e7e995c2ed0"
+  ],
+  "matchDecisionIds": [
+    "md1:277e13c620ab398864dcfb7116781103d59c9cfecc5f9b4852e356da60764c4a"
+  ],
+  "policyVersion": "er-resolved-works-v1",
+  "recordWorkId": "w1:dblp:conf/example/CarberryS24",
+  "resolvedWorkId": "w1:doi:10.5555/12345678",
+  "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+  "schemaVersion": 1,
+  "sourceWorkId": "sw1:49115aadbca2ecf2942e5b5c684354a76fb2c5b14934f498efbb7c2731d37241"
+}

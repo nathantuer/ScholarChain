@@ -76,7 +76,12 @@ ER-A has no tunable value: the exact policy is rule-based. Nothing is added to t
 
 **O5. Output location.** Until a core layout contract exists (DP-4), outputs go under
 `{root}/derived/entity-resolution/run=<run>/…`. Phase 6 must not read them until DP-4 is decided.
-ER-A wrote no output files; the ER-B2 runner `ResolveRun` writes them (§11).
+ER-A wrote no output files; the ER-B2 runner `ResolveRun` writes them (§11). **Decided (Phase 6,
+G6-0):** D4-2 adopts this layout unchanged as core `ResolutionLayout`, version `er-layout-v1`
+(CONTRACTS.md §6.5); D4-4 adds the run completion marker `_RUN_COMPLETE.json` (§11.2); D4-6
+promotes `resolved-works` to core `ResolvedWork` v1 (§13.2). Phase 6 reads a run only by the D4-5
+discovery rule (explicit roots and run IDs, `_SUCCESS`, manifest `parentRunIds` and
+`policyVersions`, and a verifying marker).
 
 ## 3. Comparison normalization `er-compare-norm-v1`
 
@@ -853,10 +858,19 @@ Under `<output root>/derived/entity-resolution/run=run-<uuid>/`:
 | `conflict-groups.json` | fields (NIT-6): `runId` (this ER run), `hadoopRunId` (the run read), `policyVersion` (`er-exact-policy-v1`), `groupsExamined`, `multiMemberGroups`, `conflictGroupCount`, and `conflictGroups`, each with `groupKey` (`<core namespace>:<value>`), `namespace`, `level` (declared wire values `Researcher` or `Work`, `ResolveRun.levelWire`; the ER-B2 spelling is kept), `members` and `disagreements` (`namespace`, then per `member` its `values`). The K1 `ConflictReport` (canonical JSON), built with `ConflictGroups.detect(index.occurrences)` from the same `CuratedIndex` that is resolved (review R-ER-AR NIT-R2; no main code uses the empty report, tested) |
 | `coverage.json` | namespace coverage (§4.4), record-type coverage (§8.1), `citationCoverage` = coverage unavailable, and per candidate kind the count of decisions carrying each feature and each `MISSING_*` code |
 | `summary.json` | counts by kind × outcome × path × state (the path is the `path:` entry of `rulesFired`, NIT-1), unresolved rate per kind, `LLM_ELIGIBLE` count per kind, `MISSING_*` counts, candidate, decision, input-error and conflict-group counts, unread runs; input hygiene (MINOR-3): `blankLines` (total), `duplicateCandidates` (`ids`, `copies`), `differingDuplicates` (per bibliographic record type, keys whose copies differ) and `skippedDirectories` (the list, relative to the curated root: directories without a `run=` segment; an incomplete selected-run directory fails the run instead) |
+| `_RUN_COMPLETE.json` | core `RunComplete`, format `run-complete-v1` (D4-4; CONTRACTS.md §6.4; work order E1), one canonical line plus `\n`, written **last**: `stage` = `entity-resolution`, `parentRunIds` = the Hadoop run, `policyVersions` and `codeVersion` = the manifest's, and `files` = every other file of the run directory (relative path, size, SHA-256, and the decompressed line count of each `.jsonl.gz`; `null` otherwise), `_SUCCESS` files included, the marker itself excluded. No timestamp |
 | `run-manifest.json` | core `RunManifest`, one canonical line plus `\n`: stage `entity-resolution`; `parentRunIds` = the Hadoop run; `policyVersions` = every label of §1 (`compare-normalization`, `exact-id`, `exact-policy`, `features`, `scoring`, `deterministic`, `pipeline`); `parameters` = the six arguments (`arg.*`), the thresholds per kind (`threshold.<kind>.*`) and `policy.digest`; `inputs` = every selected-run directory of every record type `CuratedIndex.load` reads (review R-ER-B2 MAJOR-1, O10 P1; CONTRACTS.md:1010-1011): `match-candidates`, `author-mentions`, `works`, `exact-identifiers`, `person-records`, `mention-teams`, `mention-authorships`, `source-mention-attributes`, `source-work-attributes`, `venues`, `institutions`, taken from the one list `CuratedIndex.ReadRecordTypes` (`ResolveRun.InputRecordTypes` is that list, so the two cannot drift; tested); `provenance.sourceRecordIds` (the `ds1:` IDs) and `upstreamSnapshots` are derived from those inputs; `startedAt` = the wall-clock start (§11.1); validated with the core validator |
 
 Everything is written to a temporary directory `_tmp-run=<label>-*` beside the target and moved
-into place with one atomic rename; a failed write, including a failure after a partial write,
+into place with one atomic rename. **Marker (D4-4, E1):** after every output file and every
+`_SUCCESS` is in the temporary directory, `ResolveRun.writeRunComplete` lists that directory
+(`ResolveRun.listing`), builds the marker with core `RunCompletion.build` (marker path
+`ResolutionLayout.Files.RunComplete`), writes it to a temporary file `_tmp-run-complete-<random>.json`
+inside the temporary directory (mode 644) and moves it into place as `_RUN_COMPLETE.json`; then
+the mode is set and the directory is renamed. A failure to build or write the marker deletes the
+temporary directory, publishes nothing and exits 1 (tested with a `private[er]` `markerWriter`
+hook). A published run verifies with core `RunCompletion.verify` against its own listing
+(tested). A failed write, including a failure after a partial write,
 deletes the temporary directory (tested), and a load or input failure happens before any output
 directory is created. An existing target is a run failure (write-once).
 
@@ -891,12 +905,13 @@ it is not the core curated `part-r-NNNNN` name, and the directory is not under `
 
 **Root- and time-dependent file:** `run-manifest.json` carries `arg.output-root` (and
 `arg.curated-root`, and the input URIs) and the wall-clock `startedAt` (MINOR-1), so it differs
-between output roots and between runs. Every other file is byte-identical for the same inputs,
+between output roots and between runs. `_RUN_COMPLETE.json` lists the manifest's size and SHA-256,
+so it differs in that one entry only (E1, tested). Every other file is byte-identical for the same inputs,
 arguments and policy, whatever the output root and the time (tested byte for byte in
 `ResolveRunSuite`, and on the HP5 data below).
 
-`CodeVersion` (`scholarchain-entity-resolution/er-b2` at ER-B2; now `er-d2`, §14.7, R-ER-D2b-2
-NIT-D) is a hand-maintained literal (NIT-7), pending open point P8.
+`CodeVersion` (`scholarchain-entity-resolution/er-b2` at ER-B2; `er-d2` at §14.7, R-ER-D2b-2
+NIT-D; now `er-e1`, Phase 6 work order E1) is a hand-maintained literal (NIT-7), pending open point P8.
 
 Not delivered in ER-B2: the evidence sidecar planned in §6.
 
@@ -927,8 +942,11 @@ or decision, so the part file must keep sha256 `16391204…d5c3`; `summary.json`
 ### 11.4 Open points from review R-ER-B2 (deferred to the human, current behaviour kept)
 
 - **P4 (with DP-4):** no top-level completion marker for the run directory; completeness rests on
-  the local atomic rename, which S3 does not offer.
+  the local atomic rename, which S3 does not offer. **Closed by D4-4 (E1):** `_RUN_COMPLETE.json`
+  (§11.2); on S3 it is the last object written (CONTRACTS.md §6.4).
 - **P5 (with DP-4):** the part file is `part-00000.jsonl.gz`, not the core `part-r-NNNNN` name.
+  **Closed by D4-2/D4-3:** `er-layout-v1` keeps the names, and the core reading rule reads every
+  `.jsonl.gz` data file by rule, not by name (CONTRACTS.md §6.3).
 - **P7:** an INVALID value in the same namespace as an authoritative SAME gets no reason code
   (§5.1).
 - **P8:** `codeVersion` is a hand-maintained literal, not the git commit or build version.
@@ -1307,9 +1325,13 @@ mention IDs and external IDs, and for each pair of clusters the decisions betwee
 `NO_DECISION_BETWEEN_CLUSTERS`; plus the cluster report of the failed run) and no run directory.
 `au1:` is `StableIds.authorship(workId, mentionId, researcherId)` (CONTRACTS.md:304).
 
-### 13.2 Resolved works (`er-resolved-works-v1`; ER-owned record, DP-4 evidence)
+### 13.2 Resolved works (`er-resolved-works-v1`; core `ResolvedWork` v1 since D4-6)
 
-Core has no merged-work record, so this is an entity-resolution-owned file, not a core record.
+Originally an entity-resolution-owned record (DP-4 evidence). **D4-6 (Phase 6, E1):** promoted to
+core `ResolvedWork` v1 with the same field set, wire format and meaning (CONTRACTS.md §5.12);
+`scholarchain.er.resolve.ResolvedWork` is now an alias of the core record, so `resolved-works` is
+written through the core codec, and the bytes are unchanged (tested against the pre-D4-6 field
+set, and on the real run h3, §13.6).
 For each work cluster, the representative work ID is chosen from the members' `WorkRecord.workId`
 values (each already chosen by Hadoop with the `w1:` default precedence) by the `w1:` precedence
 `doi > arxiv > dblp > openalex` (CONTRACTS.md:296, `StableIds.preferredWorkNamespaces`), then a
@@ -1330,7 +1352,9 @@ record's `doi` field and not in its `workId` are not considered (documented limi
 | `policyVersion` | `er-resolved-works-v1` |
 | `runId` | the ER run |
 
-`ResolvedWorks.errors` checks this schema (the core validator does not know the record).
+`ResolvedWorks.errors` checks this schema; since D4-6 `ResolvedWorks.build` also applies the core
+`ResolvedWork` validator (`ResolvedWorks.coreErrors`, full ID syntax; CONTRACTS.md §7.2), and a
+record failing either fails the run.
 
 ### 13.3 Authorships (`AuthorshipRecord` v1, `er-authorship-v1`)
 
@@ -1409,26 +1433,31 @@ message (`…; diagnostic not written: …`). Leftover temporary diagnostics of 
 (`_tmp-collisions-run=<label>-*.json`, for example after a crash between creation and the move)
 are removed before a diagnostic is written and before a run directory is published (NIT-E).
 
-### 13.5 Run outputs (O5 interim layout)
+### 13.5 Run outputs (`er-layout-v1`, D4-2; formerly the O5 interim layout)
 
-All under `<output root>/derived/entity-resolution/run=<label>/`, written to one temporary
-directory and renamed in one move (§11.2); every JSON Lines directory has `_SUCCESS`:
+All under `<output root>/derived/entity-resolution/run=<label>/` (core `ResolutionLayout`,
+`er-layout-v1`, D4-2), written to one temporary directory and renamed in one move (§11.2); every
+JSON Lines directory has `_SUCCESS`, and `_RUN_COMPLETE.json` (D4-4, §11.2) is written last and
+lists every other file:
 
 | Path | Content |
 |---|---|
 | `match-decisions/part-00000.jsonl.gz` | pairwise decisions **before** the cluster stage (as ER-B2) |
-| `resolved-decisions/part-00000.jsonl.gz` | the same decisions after the cluster rewrites (§13.1). **DP-4 proposal, not decided:** which ER files Phase 6 reads is open (O5, DP-4); a candidate is this file together with `canonical-researchers`, `resolved-works` and `authorships` |
+| `resolved-decisions/part-00000.jsonl.gz` | the same decisions after the cluster rewrites (§13.1). **Decided (D4-1, CONTRACTS.md §6.5):** Phase 6 reads `canonical-researchers`, `authorships` and `resolved-works`, not this file |
 | `canonical-researchers/part-00000.jsonl.gz` | `CanonicalResearcher` v1, sorted by `researcherId` |
 | `resolved-works/resolved-works.jsonl.gz` | §13.2 |
 | `authorships/part-00000.jsonl.gz` | `AuthorshipRecord` v1, sorted by `authorshipId` |
 | `cluster-report.json` | per level: `clusters`, `entities`, `singletons`, `sizeHistogram`, `largestCluster`, `applied`, `redundant`, `refused`, `refusedByReason` (counts per reason code), `outsideUniverse` (count and IDs, O12), `linkRefused`, `linkUnchecked`, `merges` and `unmergeable` (§12.7, ER-F1; ER-F1R NIT-6); `differingDecisionCopies`; `outcomeChanges` (pairwise to final, for example `ACCEPTED->CONFLICT`); counts of researchers, resolved works, authorships and `mentionsWithoutWork` |
 | `conflict-groups.json`, `coverage.json`, `summary.json`, `run-manifest.json` | as §11.2 (summary counts the pairwise decisions) |
+| `_RUN_COMPLETE.json` | the run completion marker (D4-4), §11.2 |
 
 The manifest adds `policyVersions` `cluster`, `resolved-works` and `authorship`, and one
 `output.<name>` parameter per output path; `codeVersion` was `scholarchain-entity-resolution/er-c2`
-at ER-C2 (now `er-d2`, §14.7; R-ER-D2b-2 NIT-D).
+at ER-C2, `er-d2` at §14.7 (R-ER-D2b-2 NIT-D), and is now `er-e1` (E1). The marker is not an
+`output.<name>` parameter: it is written after the manifest, which it lists.
 Two runs of one input into different output roots are byte-identical except `run-manifest.json`
-(`arg.output-root`, `startedAt`) (tested on the synthetic tree).
+(`arg.output-root`, `startedAt`) and the manifest's entry in `_RUN_COMPLETE.json` (tested on the
+synthetic tree).
 
 ### 13.6 Real run (HP5 run A, scratchpad only)
 
@@ -1440,6 +1469,14 @@ h2 (same arguments, scratchpad only) exit 0 and write the outputs of §13.5: 58,
 2,105 canonical researchers (6,178 mentions), 1,421 source works in 542 canonical work clusters
 (`ER-F2-report-and-verification.md`).
 
+**Run h3 (Phase 6 work order E1, scratchpad only).** Same arguments and run ID as h1, no
+adjudication flags, on the regenerated Hadoop tree `p6/hadoop-run-r` (work order P6-0): exit 0,
+58,578 decisions. Every part file, `resolved-works.jsonl.gz`, every `_SUCCESS`, `summary.json`,
+`coverage.json`, `conflict-groups.json` and `cluster-report.json` is byte-identical to h1;
+`run-manifest.json` differs only in `codeVersion` (`er-d2` to `er-e1`), `startedAt`,
+`arg.curated-root`, `arg.output-root` and the input URI prefixes; `_RUN_COMPLETE.json` is new and
+verifies against the folder. Details in the E1 agent report.
+
 ER-C2R diagnostic run `p5-er-run-g` (same arguments, scratchpad only) also exits 1. Besides the
 same researcher collision (1 ID, 2 clusters), it reports 5 resolvedWorkId collisions over 10 work
 clusters. In each, a 2-member cluster and a singleton carry the same `w1:doi:` record work ID with
@@ -1449,6 +1486,9 @@ no accepted link between them. Details are in the ER-C2R agent report.
 
 - DP-4: `resolved-works` and `resolved-decisions` are ER-owned files, not core records; their
   names, the `part-00000` naming (P5) and the absence of a run-level completion marker (P4).
+  **Decided at G6-0:** D4-2 (`er-layout-v1`, names kept), D4-4 (the marker, §11.2) and D4-6
+  (`resolved-works` is core `ResolvedWork` v1, §13.2); `resolved-decisions` stays an ER file that
+  Phase 6 does not read (D4-1).
 - DP-5: decided by H21 (§12.7). The real-run collisions of §13.6 (one `r1:orcid`, five
   `w1:doi`) were recorded before the merge existed. Measured in ER-F2 (run h1,
   `ER-F2-report-and-verification.md`): all six merge (1 researcher, 5 work), 0 unmergeable.
@@ -1932,7 +1972,8 @@ invalid settings file is a usage error, exit 2):
    `resolved-decisions`).
 
 Without settings no stage runs and every output is byte-identical to a run before ER-D2b, apart
-from the manifest `codeVersion`, now `scholarchain-entity-resolution/er-d2` (NIT-7), and apart
+from the manifest `codeVersion`, `scholarchain-entity-resolution/er-d2` at ER-D2b (NIT-7; now
+`er-e1`, Phase 6 work order E1, which also adds `_RUN_COMPLETE.json`, §11.2), and apart
 from any diagnostic that embeds `CodeVersion` (for example the DP-5 collision diagnostic of
 §13.6), which also changes with it (R-ER-D2b-2 NIT-D). `CodeVersion` is the one hand-maintained
 literal in `ResolveRun`; §11 and §13 name the values current when they were written (`er-b2`,

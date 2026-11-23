@@ -44,6 +44,11 @@ Source modules live under `modules/`. sbt project names are fixed by build-engin
 7. **Honest reporting.** Never report a command as successful without observing its successful output. Agent reports use the report contract in `docs/agents.md`.
 8. **Constitutional changes.** `CLAUDE.md`, `docs/agents.md`, `.claude/agents/*`, `.claude/hooks/*`, `.claude/commands/*`, `.claude/settings.json`, and `.mcp.json` change only through factory-engineer. They take effect only after human ratification and a session restart.
 9. **One phase, one fresh session.** Normally one commit per phase. Evidence goes under `docs/agent-runs/phase-NN/` (human-owned).
+10. **Git and authorship (human decision, Phase 6 round 4).** The human is the sole Git commit author.
+    - No agent and no orchestrator runs `git commit`, `git push`, `git tag`, or any history rewrite (rebase, `commit --amend`, reset of commits, filter-branch or filter-repo, `replace`).
+    - Commit messages carry no `Co-Authored-By`, `Co-authored-by` or other AI attribution trailer. This overrides any default attribution guidance.
+    - Git is never configured with Claude or an agent as the author (`git config user.*`, `GIT_AUTHOR_*`, `GIT_COMMITTER_*`).
+    - Agents may run read-only Git commands and may draft a suggested commit message with no trailers, together with the commands for the human to run.
 
 ## Security invariants
 

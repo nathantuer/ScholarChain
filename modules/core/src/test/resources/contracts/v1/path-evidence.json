@@ -1,0 +1,40 @@
+{
+  "edgeIds": [
+    "ge1:f678f1b3658d216eb66f165e3588060da4d8ea75722821203a148ac095a964f6"
+  ],
+  "hops": 1,
+  "maxHops": 6,
+  "pathId": "pe1:49a0cb7b001a55ee740f807daa0a6f55813a5524948671680272656b2018c53b",
+  "policyVersion": "graph-policy-1",
+  "provenance": {
+    "policyVersion": "graph-policy-1",
+    "runId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "schemaVersion": 1,
+    "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+    "sourceRecordIds": [
+      "ge1:f678f1b3658d216eb66f165e3588060da4d8ea75722821203a148ac095a964f6"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "2026-10-01",
+        "sourceType": "DBLP"
+      },
+      {
+        "snapshot": "2026-09-30",
+        "sourceType": "OPENALEX"
+      }
+    ]
+  },
+  "researcherIds": [
+    "r1:orcid:0000-0002-1825-0097",
+    "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+  ],
+  "schemaVersion": 1,
+  "shortestPathCount": 1,
+  "sourceResearcherId": "r1:orcid:0000-0002-1825-0097",
+  "status": "FOUND",
+  "targetResearcherId": "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+  "tieBreak": "smallest-researcher-id-sequence-v1",
+  "windowLabel": "w2020-2025"
+}

@@ -47,13 +47,15 @@ object Validation {
 object Validators {
 
   type Errors = Vector[ValidationError]
-  private val ok: Errors = Vector.empty
+  private[validation] val ok: Errors = Vector.empty
 
-  private def err(path: String, msg: String): Errors = Vector(ValidationError(path, msg))
-  private def check(cond: Boolean, path: String, msg: => String): Errors =
+  private[validation] def err(path: String, msg: String): Errors = Vector(
+    ValidationError(path, msg)
+  )
+  private[validation] def check(cond: Boolean, path: String, msg: => String): Errors =
     if (cond) ok else err(path, msg)
 
-  private def fromEither(path: String, e: Either[String, ?]): Errors =
+  private[validation] def fromEither(path: String, e: Either[String, ?]): Errors =
     e.fold(m => err(path, m), _ => ok)
 
   // ---------------------------------------------------------------------------------------------
@@ -73,10 +75,14 @@ object Validators {
     s.fold(ok)(nonBlank(path, _))
 
   def schemaVersion(path: String, v: Int): Errors =
+    schemaVersionIn(path, v, SchemaVersions.Supported)
+
+  /** `v` must be one of `supported` (same message as [[schemaVersion]]). */
+  def schemaVersionIn(path: String, v: Int, supported: Set[Int]): Errors =
     check(
-      SchemaVersions.Supported.contains(v),
+      supported.contains(v),
       path,
-      s"unsupported schema version $v (supported: ${SchemaVersions.Supported.toVector.sorted.mkString(", ")})"
+      s"unsupported schema version $v (supported: ${supported.toVector.sorted.mkString(", ")})"
     )
 
   /** Confidence must be finite and within [0, 1]; NaN and infinities are rejected. */
@@ -170,7 +176,11 @@ object Validators {
     }
   }
 
-  private def recomputed(path: String, actual: String, expected: Either[String, String]): Errors =
+  private[validation] def recomputed(
+      path: String,
+      actual: String,
+      expected: Either[String, String]
+  ): Errors =
     expected match {
       case Left(m) => err(path, s"cannot recompute ID: $m")
       case Right(e) => check(e == actual, path, s"does not match its formula (expected '$e')")
@@ -196,6 +206,19 @@ object Validators {
 
   /** Provenance of a record whose own schema version is `recordVersion`. */
   def provenance(path: String, p: Provenance, recordVersion: Int): Errors =
+    versionedProvenance(path, p, recordVersion, SchemaVersions.Supported)
+
+  /**
+   * Provenance of a record type whose supported schema versions are `supported` (Phase 6: the
+   * `ResearcherMetrics` v2 record supports {2}; every other record keeps
+   * `SchemaVersions.Supported`). The rules are those of [[provenance]].
+   */
+  def versionedProvenance(
+      path: String,
+      p: Provenance,
+      recordVersion: Int,
+      supported: Set[Int]
+  ): Errors =
     check(
       StableIds.isSnapshotLabel(p.snapshot),
       s"$path.snapshot",
@@ -212,7 +235,7 @@ object Validators {
           .fold(ok)(m => err(s"$path.sourceRecordIds[$i]", m))
       ) ++
       id(s"$path.runId", IdKind.Run, p.runId) ++
-      schemaVersion(s"$path.schemaVersion", p.schemaVersion) ++
+      schemaVersionIn(s"$path.schemaVersion", p.schemaVersion, supported) ++
       check(
         p.schemaVersion == recordVersion,
         s"$path.schemaVersion",
@@ -241,7 +264,7 @@ object Validators {
 
   given Validator[Provenance] = (p, path) => provenance(path, p, p.schemaVersion)
 
-  private def common(path: String, version: Int, p: Provenance): Errors =
+  private[validation] def common(path: String, version: Int, p: Provenance): Errors =
     schemaVersion(s"$path.schemaVersion", version) ++ provenance(s"$path.provenance", p, version)
 
   /**

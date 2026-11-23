@@ -1,0 +1,28 @@
+{
+  "researcher-metrics.json": [
+    "ambiguousCoauthorLinks",
+    "averageCoauthorsPerPaper",
+    "bridgeMeasure",
+    "bridgeScore",
+    "communityId",
+    "componentId",
+    "coreness",
+    "distinctCoauthorCount",
+    "excludedUndatedWorkCount",
+    "identityStatus",
+    "maxTeamWorkIds",
+    "maxTeamWorkIdsComplete",
+    "maxTeamWorksRef",
+    "maximumCoauthorsOnOnePaper",
+    "policyVersion",
+    "provenance",
+    "publicationCount",
+    "researcherId",
+    "schemaVersion",
+    "totalCoauthorOccurrences",
+    "weightedDegree",
+    "windowEndYear",
+    "windowLabel",
+    "windowStartYear"
+  ]
+}
