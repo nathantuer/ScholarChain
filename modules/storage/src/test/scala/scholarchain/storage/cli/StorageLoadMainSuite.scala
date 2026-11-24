@@ -278,6 +278,21 @@ class StorageLoadMainSuite extends FunSuite {
     )
   }
 
+  test("NIT-7 (S8-1): status --store dynamodb --graph-run shows the entity-link RUN# state") {
+    val h = new Harness
+    val links = StoreInstance(LoadTarget.DynamoDb, "scholarchain-example-entity-link-cache")
+    val args = Vector("status", "--config", configFile.toString, "--profile", "p")
+    val dyn = args ++ Vector("--store", "dynamodb", "--graph-run", GraphRunId)
+    assertEquals(StorageLoadMain.run(dyn, h.io()), 0)
+    assertEquals(h.out.last, s"ENTITY_LINKS RUN#$GraphRunId: absent")
+    h.registry.registerRun(links, RunRegistration(GraphRunId, ManifestUri, "a" * 64, 3L, 7L, "p1"))
+    h.registry.appendLoadRun(links, GraphRunId, LoadRunA)
+    assertEquals(StorageLoadMain.run(dyn, h.io()), 0)
+    assertEquals(h.out.last, s"ENTITY_LINKS RUN#$GraphRunId: VERIFIED loads=1 v2")
+    val bad = args ++ Vector("--store", "dynamodb", "--graph-run", "nope")
+    assertEquals(StorageLoadMain.run(bad, h.io()), 2)
+  }
+
   test("abandon-load refuses DYNAMODB (no occupant) and an s3-vectors call without a valid index") {
     val h = new Harness
     val base = Vector(

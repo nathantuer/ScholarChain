@@ -104,15 +104,105 @@ class AwsErrorsSuite extends FunSuite {
     val io = SdkClientException.builder().message("reset").cause(new IOException("reset")).build()
     assertEquals(AwsErrors.fromThrowable(io).code, "IO_ERROR")
     assertEquals(AwsErrors.fromThrowable(io).errorClass, ErrorClass.Timeout)
-    val creds = SdkClientException.builder().message("Unable to load credentials").build()
-    assertEquals(AwsErrors.fromThrowable(creds).code, "CLIENT_ERROR")
-    assert(!AwsErrors.fromThrowable(creds).errorClass.retryable)
+    val other = SdkClientException.builder().message("Unable to marshall request").build()
+    assertEquals(AwsErrors.fromThrowable(other).code, "CLIENT_ERROR")
+    assertEquals(AwsErrors.fromThrowable(other).errorClass, ErrorClass.Validation)
     assertEquals(AwsErrors.fromThrowable(new IllegalStateException("x")).code, "UNEXPECTED_ERROR")
+  }
+
+  private def assertCredentials(t: Throwable, clue: String): Unit = {
+    val e = AwsErrors.fromThrowable(t)
+    assertEquals(
+      (e.errorClass, e.code, e.httpStatus),
+      (ErrorClass.Authorization, "CREDENTIALS_UNAVAILABLE", None),
+      clue
+    )
+    assert(!e.errorClass.retryable, clue)
+    assertEquals(e.message, "credential provider failure (not retried): SdkClientException", clue)
+  }
+
+  test("N-MINOR-1: credential-provider failures are Authorization, never echoing the message") {
+    // Messages of the SDK 2.x providers (expired SSO session, missing profile, empty chain).
+    Vector(
+      "Unable to load credentials from any of the providers in the chain " +
+        "AwsCredentialsProviderChain(credentialsProviders=[secret-looking-text])",
+      "The SSO session associated with this profile has expired or is otherwise invalid. " +
+        "To refresh this SSO session run aws sso login with the corresponding profile.",
+      "Profile file contained no credentials for profile 'scholarchain-x': ProfileFile(...)",
+      "Unable to load SSO token",
+      "Token is expired"
+    ).foreach { m =>
+      val t = SdkClientException.builder().message(m).build()
+      assertCredentials(t, m)
+      assert(!AwsErrors.fromThrowable(t).message.contains("secret-looking-text"))
+    }
+    // Wrapped: the marker is in a cause, not the outer message.
+    val inner = SdkClientException.builder().message("Unable to load credentials").build()
+    assertCredentials(
+      SdkClientException.builder().message("request failed").cause(inner).build(),
+      "wrapped"
+    )
+  }
+
+  test("N-MINOR-1: a credential failure is detected by the provider frame, before the I/O rule") {
+    // An instance-metadata step that could not connect: an I/O cause, raised by a provider class.
+    val t = SdkClientException
+      .builder()
+      .message("x")
+      .cause(new java.net.ConnectException("refused"))
+      .build()
+    t.setStackTrace(
+      Array(
+        new StackTraceElement(
+          "software.amazon.awssdk.auth.credentials.InstanceProfileCredentialsProvider",
+          "resolveCredentials",
+          "InstanceProfileCredentialsProvider.java",
+          1
+        )
+      )
+    )
+    assertCredentials(t, "frame")
+    // A provider frame below the bounded window is not inspected.
+    val deep = SdkClientException.builder().message("x").build()
+    val frames = Array.tabulate(AwsErrors.MaxFrames + 1) { i =>
+      val cls =
+        if (i == AwsErrors.MaxFrames) "software.amazon.awssdk.auth.credentials.ProfileProvider"
+        else s"example.Frame$i"
+      new StackTraceElement(cls, "m", "F.java", i)
+    }
+    deep.setStackTrace(frames)
+    assertEquals(AwsErrors.fromThrowable(deep).code, "CLIENT_ERROR")
+  }
+
+  test("N-MINOR-1: genuine I/O errors and timeouts stay transient") {
+    val io = SdkClientException
+      .builder()
+      .message("Unable to execute HTTP request: Connection reset")
+      .cause(new java.net.SocketException("Connection reset"))
+      .build()
+    io.setStackTrace(
+      Array(new StackTraceElement("software.amazon.awssdk.core.internal.Http", "x", "H.java", 1))
+    )
+    val e = AwsErrors.fromThrowable(io)
+    assertEquals((e.errorClass, e.code), (ErrorClass.Timeout, "IO_ERROR"))
+    assert(e.errorClass.retryable)
+    val t = ApiCallAttemptTimeoutException.create(10L)
+    assertEquals(AwsErrors.fromThrowable(t).errorClass, ErrorClass.Timeout)
+    assert(!AwsErrors.credentialFailure(io))
   }
 
   test("client override configuration switches SDK retries off (one attempt)") {
     val c = AwsClients.overrideConfiguration(Duration.ofSeconds(5))
     assertEquals(c.retryStrategy().map(_.maxAttempts()).orElse(-1), 1)
     assertEquals(c.apiCallTimeout().orElse(null), Duration.ofSeconds(5))
+  }
+
+  test("NIT-1 (S8-1): a hostile service code is sanitised and bounded in the message") {
+    val raw = "Bad Code<script>" + ("x" * 300)
+    val e = AwsErrors.fromThrowable(ddb(400, raw))
+    assertEquals(e.code, raw)
+    assert(!e.message.contains("<"), e.message)
+    assert(!e.message.contains(" Code"), e.message)
+    assert(e.message.contains("BadCodescript" + ("x" * 115) + " with HTTP status 400"), e.message)
   }
 }

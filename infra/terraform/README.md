@@ -2,7 +2,8 @@
 
 Sections 1-8 cover the Phase 6 roots `base` and `emr-run`. Sections 9 and 10 cover the Phase 7
 storage integration roots `storage-it` and `neptune-it` (work order I7): Terraform source only,
-formatted and validated, **never planned, applied or deployed by an agent**.
+formatted and validated, **never planned, applied or deployed by an agent**. Section 11 covers
+the Phase 8 additions to `storage-it` (work order I8-1, human decision H8-5): the same status.
 
 Owner: infra-engineer. Authority: decision register, Phase 6 round 2 ("EMR preparation authorized
 (authoring only)", "EMR path"); background `docs/agent-runs/phase-06/report-I1-infra-engineer.md`.
@@ -580,7 +581,7 @@ that names the account, Region, resources, cost cap and the test window (B-25).
 | `aws_dynamodb_table.store` | 6 | `<table_prefix>-run-ledger`, `-entity-link-cache`, `-query-session`, `-evidence-bundle`, `-artifact-registry`, `-researcher-metric-cache` (default prefix `scholarchain-it`). Keys `pk` (S, hash) and `sk` (S, range) on every table (STORAGE.md section 4). On demand. No GSI or LSI, no TTL (section 4: "TTL: none"; section 4.3: QuerySession has no TTL). PITR off and deletion protection off (disposable stack). Encryption at rest with the AWS owned key. |
 | `aws_s3vectors_vector_bucket.store` | 1 | Default name `scholarchain-it-vectors`, SSE-S3. ENHANCED by default for buckets created on or after 2026-09-30 [V9]; the design fits CLASSIC limits either way. |
 | `aws_s3vectors_index.it_test` | 1 | `scholarchain-it-test-v1`: dimension 8, cosine, float32, non-filterable `textHash`, `textS3Uri` (`S3VectorsIT.TestIndex`, section 9). |
-| `aws_s3vectors_index.production` | 0 or 5 | `researcher-profile-v1`, `collaboration-community-v1`, `paper-abstract-v1`, `collaboration-path-v1`, `topic-institution-summary-v1`; float32, metric `production_index_distance_metric` (default cosine), non-filterable keys of `IndexSchemas` (6 common keys, plus `venueEdgeId` for `paper-abstract-v1`). **Created only when `production_index_dimension` is set.** The dimension is immutable and fixed by the Phase 8 model, so the default `null` creates none. |
+| `aws_s3vectors_index.production` | 0 or 5 | `researcher-profile-v1`, `collaboration-community-v1`, `paper-abstract-v1`, `collaboration-path-v1`, `topic-institution-summary-v1`; float32, metric `production_index_distance_metric` (cosine, the only accepted value since review R-P8-2 N-NIT-8), non-filterable keys of `IndexSchemas` (7 common keys since Phase 8, plus `venueEdgeId` for `paper-abstract-v1`; section 11.1). **Created only when `production_index_dimension` is set** (Phase 8: `1024`, the only accepted value). The dimension is immutable, so the default `null` creates none. |
 | `aws_iam_role.loader` + inline policy | 1 + 1 | `scholarchain-it-storage-loader`, for the human-run `StorageLoadMain` and the `RequiresAws` ITs. |
 | `aws_iam_role.runtime` + inline policy | 1 + 1 | `scholarchain-it-storage-runtime-ro`, read-only. |
 
@@ -598,7 +599,7 @@ IAM (no `*` action, no `*` resource on any data store; no delete, create or admi
 | loader | PutIfAbsentStoragePrefixes | `s3:GetObject`, `s3:PutObject` | `scholarchain/semantic-context/*`, `scholarchain/reports/*`, `scholarchain/logs/*` |
 | loader | IntegrationTestObjects | `s3:GetObject`, `s3:PutObject` | `it/*` |
 | loader | LoaderTables | `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `Query` | run-ledger, entity-link-cache, artifact-registry, researcher-metric-cache |
-| loader | WriteVectors | `s3vectors:PutVectors`, `GetVectors` | test index, plus the five indexes when they exist (explicit index ARNs) |
+| loader | WriteVectors | `s3vectors:PutVectors`, `GetVectors` | test index only (explicit index ARN; the five production indexes were removed by human decision H8-7, section 11.2) |
 | loader | DescribeAnyIndexInBucket | `s3vectors:GetIndex` | `<vector bucket ARN>/index/*` (review R-P7 m4; see below) |
 | loader | QueryTestIndex | `s3vectors:QueryVectors` | test index only |
 | runtime | ReadSummaryDocumentsAndEvidence | `s3:GetObject` | `scholarchain/semantic-context/*`, `scholarchain/reports/evidence-bundles/*` |
@@ -666,7 +667,8 @@ shasum -a 256 storage-it.tfplan                  # record this checksum with the
 
 Expected plan with the defaults: **`Plan: 12 to add, 0 to change, 0 to destroy.`** That is 6
 tables, 1 vector bucket, 1 index (`scholarchain-it-test-v1`), 2 roles and 2 role policies. With
-`production_index_dimension` set it is 17 to add (5 more indexes). Review: Region us-east-2;
+`production_index_dimension = 1024` it is 19 to add (5 indexes and the Phase 8 retrieval role
+and policy), and 21 with `embedding_ingest_enabled = true` as well (section 11.4). Review: Region us-east-2;
 each table has `hash_key = "pk"`, `range_key = "sk"`, `billing_mode = "PAY_PER_REQUEST"`, no
 `global_secondary_index`, no `ttl`; the index has dimension 8, cosine, float32 and exactly
 `textHash`, `textS3Uri` as non-filterable keys; the role policies match the table in section 9.1;
@@ -685,6 +687,38 @@ The outputs map to the `StorageSettingsLoader` keys: `store_root` to `scholarcha
 to `vectors.bucket`. The IT profile (`SCHOLARCHAIN_STORAGE_IT_PROFILE`) assumes
 `loader_role_arn`.
 
+**Running the Phase 7 integration suites (human decision H8-6, build B8-2).** The only run path
+for `RequiresAws` suites is the sbt command `awsIntegrationTest` (`project/AwsIntegrationTest.scala`).
+`sbt check`, `test` and `testOnly` keep excluding the tag and keep the AWS isolation environment.
+Every live run needs a recorded human approval under `docs/agent-runs/` that names the profile,
+the Region, the suites and the window; the build cannot check that approval, only the opt-in.
+
+```bash
+sbt -batch "awsIntegrationTest --dry-run storage"     # offline: lists the selected suites, evaluates no task, needs no opt-in
+SCHOLARCHAIN_AWS_IT=1 \
+SCHOLARCHAIN_AWS_IT_PROFILE=<named profile that assumes loader_role_arn> \
+SCHOLARCHAIN_AWS_IT_REGION=us-east-2 \
+SCHOLARCHAIN_STORAGE_IT_CONFIRM=run1:<new test run ID> \
+SCHOLARCHAIN_STORAGE_IT_CONFIG=<private storage configuration file of this stack> \
+sbt -batch "awsIntegrationTest storage S3ObjectStoreIT"   # one suite first; then DynamoDbTableIT, then S3VectorsIT
+```
+
+- Without `SCHOLARCHAIN_AWS_IT=1`, a named profile in `SCHOLARCHAIN_AWS_IT_PROFILE` (not
+  `default` and not `scholarchain-no-aws`) and a Region name in `SCHOLARCHAIN_AWS_IT_REGION`, the
+  command refuses before it compiles or runs anything. `--dry-run` never needs the opt-in.
+- The command passes the profile and Region to the forked test JVM as `AWS_PROFILE`,
+  `AWS_DEFAULT_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `SCHOLARCHAIN_STORAGE_IT_PROFILE`,
+  `SCHOLARCHAIN_LIVE_AWS_PROFILE` and `SCHOLARCHAIN_LIVE_AWS_REGION` (values set directly for
+  these suites are overridden). Suite variables (`SCHOLARCHAIN_STORAGE_IT_CONFIRM`,
+  `SCHOLARCHAIN_STORAGE_IT_CONFIG`, `SCHOLARCHAIN_LIVE_*`) are inherited unchanged. Static,
+  container and web-identity credential variables stay blank and instance metadata stays
+  disabled, so the named profile is the only credential source. It never runs `markTestRun`.
+- Arguments: `[--dry-run] [storage|rag] [Suite ...]`, suites by simple or fully qualified name;
+  without a project, every listed suite of both projects runs, and the first failing project
+  stops the run. Name the suites explicitly. The storage project also lists `NeptuneIT`, which
+  needs the separate `neptune-it` stack (section 10); leave it out until that stack is approved.
+- Order: these Phase 7 storage suites (non-Neptune) before the Phase 8 ingestion (section 11.4).
+
 ### 9.4 Teardown (human) and checks
 
 Order: destroy `neptune-it` first if it exists (section 10.4). Its data-plane policies are
@@ -699,7 +733,7 @@ cannot be deleted.
 ```bash
 cd infra/terraform/storage-it
 terraform plan -destroy -out=storage-it-destroy.tfplan \
-  -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]'   # same value as the apply; expect 12 to destroy (17 with the five indexes), nothing from base
+  -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]'   # same values as the apply (add -var production_index_dimension=1024 once Phase 8 created the indexes); expect 12 to destroy (19 with the Phase 8 indexes and retrieval role, 21 with the ingest role), nothing from base
 terraform apply storage-it-destroy.tfplan
 ```
 
@@ -876,3 +910,355 @@ aws ec2 describe-network-interfaces --region us-east-2 \
 
 Also check in the console that no Neptune cluster, instance or snapshot is left (STORAGE.md
 section 11), and look at Billing a day later (billing lag, B-25).
+
+## 11. Phase 8 additions to `storage-it` (embedding ingestion and semantic retrieval)
+
+Authority: work order I8-1; human decision H8-5 (`docs/agent-runs/phase-08/decision-register.md`):
+local Terraform configuration and offline `fmt`/`validate` only. **Nothing in this section has
+been planned, applied or deployed, and no AWS request of any kind was made to write it.** Sources:
+`modules/storage/STORAGE.md` sections 16.5-16.7, `vectors/IndexSchemas.scala` (the single source
+of the immutable index settings), `docs/agent-runs/phase-08/bedrock-titan-verification.md` (tags
+`[VB]` verified there, `[NF]` not found there), and the e301 dry-run report
+`docs/agent-runs/phase-08/e301-dry-run-corpus-report.json` (offline embedder; the counts are real
+corpus counts, the vectors are not semantic). Tags `[V9]`, `[V10]`, `[U]` as in STORAGE.md.
+
+Files: `vectors.tf` (index settings), `variables.tf` (`production_index_dimension` now accepts
+only `null` or `1024`; new `embedding_ingest_enabled`), new `embedding.tf` (the two Phase 8 roles),
+`outputs.tf` (four new outputs); `iam.tf` changed only by work order I8-2 (human decision H8-7:
+the Phase 7 loader's `WriteVectors` statement no longer names the five production indexes,
+section 11.2). `main.tf`, `dynamodb.tf`, `versions.tf` and the whole `neptune-it` root are
+unchanged.
+
+### 11.1 Indexes
+
+The five `aws_s3vectors_index.production` indexes, created only with
+`production_index_dimension = 1024` (default `null`: none, and no Phase 8 role):
+
+| Index | Dimension | Metric | Data type | Non-filterable keys (sorted, as `IndexSpec`) |
+|---|---|---|---|---|
+| `researcher-profile-v1` | 1024 | cosine | float32 | `chunkCount`, `evidenceCount`, `evidenceRef`, `ingestRunId`, `templateVersion`, `textHash`, `textS3Uri` |
+| `collaboration-community-v1` | 1024 | cosine | float32 | the same 7 |
+| `paper-abstract-v1` | 1024 | cosine | float32 | the same 7 plus `venueEdgeId` (8, sorted: after `textS3Uri`) |
+| `collaboration-path-v1` | 1024 | cosine | float32 | the same 7 |
+| `topic-institution-summary-v1` | 1024 | cosine | float32 | the same 7 |
+
+Changes from Phase 7 (never created, so no migration): `embeddingModel` is now filterable
+(every query filters on it, STORAGE.md section 16.7); `chunkCount` and `ingestRunId` are new
+non-filterable keys. 1,024 is the default output dimension of `amazon.titan-embed-text-v2:0`
+`[VB]`. **Every one of these settings is immutable.** A different model, dimension, metric or
+non-filterable key set is a new index name (`-v2`: new `IndexSchemas` entry first, then a new
+Terraform key), never an edit. Terraform plans such an edit as destroy and re-create, which deletes
+the vectors. The validation on `production_index_dimension` rejects any value other than `1024`.
+The vector bucket and the test index are unchanged. Of the Phase 7 roles, the runtime role is
+unchanged (it gains its query grant on the five indexes when they exist), and the loader role no
+longer has any grant on them except `GetIndex` on `<vector bucket ARN>/index/*` (H8-7, section
+11.2).
+
+### 11.2 IAM (`embedding.tf`)
+
+Both roles trust only `trusted_principal_arns` (as in section 9.1; no account-root fallback). No
+`*` action and no `*` resource. Neither role has any create, delete or administrative action on a
+vector bucket, an index, a table, a bucket or an object.
+
+| Role (exists when) | Statement | Actions | Resources |
+|---|---|---|---|
+| `scholarchain-it-embedding-ingest` (dimension set **and** `embedding_ingest_enabled = true`) | ReadGraphRun | `s3:GetObject` | `output/graph/*` (Phase 6 graph outputs read by the corpus builder) |
+| | SemanticContextDocumentsAndManifests | `s3:GetObject`, `s3:PutObject` | `scholarchain/semantic-context/*` (summary and chunk documents, embedding manifest header, parts, `plan-rejected.jsonl`; put-if-absent) |
+| | EmbeddingIngestReports | `s3:GetObject`, `s3:PutObject` | `scholarchain/reports/embedding-ingest/*` only (attempt reports) |
+| | RunLedgerAndArtifactRegistry | `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `Query` | `<prefix>-run-ledger`, `<prefix>-artifact-registry` |
+| | IngestProductionIndexes | `s3vectors:GetIndex`, `GetVectors`, `PutVectors` | the five index ARNs |
+| | EmbedWithTitanV2 | `bedrock:InvokeModel` | `arn:aws:bedrock:us-east-2::foundation-model/amazon.titan-embed-text-v2:0` |
+| `scholarchain-it-semantic-retrieval-ro` (dimension set) | QueryProductionIndexes | `s3vectors:QueryVectors`, `GetVectors` | the five index ARNs |
+| | ReadSemanticContextDocuments | `s3:GetObject` | `scholarchain/semantic-context/*` |
+| | EmbedQueriesWithTitanV2 | `bedrock:InvokeModel` | the same model ARN |
+| | ReadIndexBindings | `dynamodb:GetItem` | `<prefix>-artifact-registry` |
+
+Notes for the reviewer and the human:
+
+- **Conditional writes.** IAM has no condition key that requires a DynamoDB `ConditionExpression`,
+  so `PutItem` and `UpdateItem` cannot be limited to conditional calls here; the repositories
+  (RunLedger, ArtifactRegistry, IndexBindings) always send one. No `Scan`, `BatchWriteItem` or
+  `DeleteItem`.
+- **`GetIndex` [U].** That `GetIndex` is the action behind `describeIndex` is unverified
+  (STORAGE.md section 14 item 26). It is granted on the five index ARNs only (not on
+  `<bucket>/index/*` as for the Phase 7 loader); the indexes always exist while the ingest role
+  does.
+- **`ReadIndexBindings` goes beyond the work order's action list.** `SemanticRetrieval.checkBindings`
+  (STORAGE.md section 16.7) reads the index-binding items of the ArtifactRegistry table at start;
+  without `GetItem` that check fails. It is read-only, on one table.
+- **No `s3:ListBucket` on either role.** S3 then answers a `GetObject` or `HeadObject` of an absent
+  key with 403, not 404, so `MANIFEST_NOT_FOUND` (ingest) and `DOCUMENT_NOT_FOUND` (retrieval)
+  surface as authorization errors. Both still stop or fail the call; nothing is silently skipped.
+  If the human wants the not-found codes, the Phase 7 answer (section 9.1, review R-P7 m3) is an
+  unconditioned `s3:ListBucket` on the base bucket, which exposes key names of the whole bucket.
+  Not added (least privilege); a reviewed change can add it.
+- **Phase 7 runtime role keeps its Phase 7 grant** (work order I8-1 item 4): it still has
+  `QueryVectors`/`GetVectors` on the five indexes when they exist. The Phase 7 loader's grant on
+  them was removed (next item).
+- **Decision record: H8-7, 2026-11-24: removed** (review R-P8-2 N-MINOR-4; work order I8-2).
+  The Phase 7 loader role (`iam.tf`, statement `WriteVectors`) no longer receives
+  `s3vectors:PutVectors` and `s3vectors:GetVectors` on the five production index ARNs; the
+  expression `[for i in aws_s3vectors_index.production : i.index_arn]` was dropped, and the
+  statement grants both actions on `it_test` only. Reason: in Phase 8 only the ingest role writes
+  these indexes, and the loader's only vector-write path, `StorageLoadMain load-vectors` (frozen
+  `VectorLoader`), refuses every valid `--dimension` before any AWS call
+  (`modules/storage/src/main/scala/scholarchain/storage/cli/StorageLoadMain.scala`, the
+  `load-vectors` case of `checked`). Effect: the loader policy no longer changes when
+  `production_index_dimension = 1024` is set (section 11.4, step 2), and a future loader vector
+  path on a production index needs a new reviewed grant. Unchanged: the ingest and retrieval
+  roles, the runtime role, the test index, the loader's `QueryTestIndex` and its `GetIndex`
+  grant on `<vector bucket ARN>/index/*` (decided separately, R-P7 m4). Not verified by
+  infra-engineer: that no other loader subcommand (`status` or `abandon-load --store s3-vectors`)
+  calls `GetVectors` on a production index (storage-engineer's confirmation); if one does, it now
+  fails with `AccessDenied`, which is a stop condition (section 11.5).
+- **Voyage fallback** (H8-2) needs no AWS grant for the API call, but its key would come from
+  Secrets Manager by ARN; no `secretsmanager:GetSecretValue` is granted. Adding it is a reviewed
+  change naming the secret ARN.
+- Session length: 3,600 s. The e301 corpus needs about 7,400 sequential `InvokeModel` calls (one
+  text per call `[VB]`); if an attempt outlives the session, the next attempt resumes (STORAGE.md
+  section 16.5).
+
+### 11.3 Estimated cost of one bounded ingestion (about 8,000 vectors, 1,024 dimensions)
+
+Basis: the e301 dry run planned and ingested **7,403** units (5 indexes: 5,483 researcher, 502
+community, 542 paper, 50 path, 826 topic and institution), `inputChars` 8,647,589, 77 `PutVectors`
+calls with 40,092,786 request bytes (storage's payload estimate, about 520 KB per call), 77
+`GetVectors` calls, 7,403 summary documents of 41,234,463 bytes and manifest parts of 95,824,299
+bytes. The column "about 8,000" scales these by 8,000 / 7,403 = 1.081. Titan takes one text per
+call, so embedding calls equal units, not the dry run's 520 offline batches. **Every figure is an
+estimate.** S3 Vectors prices are N. Virginia `[V10]`, not verified for us-east-2.
+
+| Item | Quantity (about 8,000) | Unit price (status) | Estimate |
+|---|---|---|---|
+| S3 Vectors PUT | about 80 calls, about 43.3 MB; each call is above the 128 KB billing minimum, so the minimum does not bind (80 x 128 KB = 10.5 MB) | $0.20 per GB, 128 KB minimum per PUT `[V10]` | about $0.009 |
+| S3 Vectors storage | about 43 MB (8,000 x (4,096 bytes of float32 + key and metadata)) | $0.06 per GB-month `[V10]` | about $0.003 per month |
+| S3 Vectors `GetVectors` | about 80 calls (another 80 for one `--verify` run) | not found `[U]` | under $0.001 at the query price |
+| S3 Vectors queries (smoke tests, then Phase 9) | assume 1,000 queries; largest index about 5,900 vectors | $2.50 per million calls; $0.004 per TB processed `[V10]` | about $0.003 |
+| Titan Text Embeddings V2 input tokens | about 8,000 `InvokeModel` calls; about 9.35 M characters; tokens **not known** (Titan reports `inputTextTokenCount`): 2.3 M to 3.7 M at 4 to 2.5 characters per token (ASSUMPTION; the texts contain many hashed IDs), at most 9.35 M (one token per character) | **ASSUMPTION** $0.02 per million tokens ($0.00002 per 1,000); price `[NF]` in the archived pages, the human verifies it before approval | $0.05 to $0.08; at most $0.19 |
+| S3 PUT requests (base bucket) | about 8,011: 8,000 documents, manifest header, 2 parts, `plan-rejected.jsonl`, `corpus-rejected.jsonl`, 4 attempt reports | ASSUMPTION $0.005 per 1,000 (S3 Standard) `[U]` | about $0.04 |
+| S3 GET requests | under 2,000 (graph tables and manifests, manifest re-reads, smoke-test document fetches) | ASSUMPTION $0.0004 per 1,000 `[U]` | under $0.001 |
+| S3 storage | about 0.15 GB (documents 45 MB, manifest parts 104 MB, reports) | ASSUMPTION $0.023 per GB-month `[U]` | about $0.004 per month |
+| DynamoDB requests | about 300 writes (ledger header and transitions, 3 step writes per batch, registration, occupants, bindings) and a few hundred reads and queries | about $0.625 per million writes, $0.125 per million reads `[U]` (STORAGE.md section 11) | under $0.001 (under $0.01 at ten times) |
+| IAM | 2 roles | free | $0 |
+| **Total, one ingestion** | | | **about $0.11 to $0.14 expected; under $0.50 as a bound** (tokens = characters and every embedding and put repeated once) |
+| **Keeping the data for Phase 9** | | | **about $0.01 per month** (vector and object storage) |
+
+A rerun of the same manifest embeds and writes nothing that is already stored (skip-unchanged,
+STORAGE.md section 16.5), and `--verify` makes zero embedding and put calls. A suggested cost cap
+for the human's approval is $1.00; the cap is the human's decision. The real `inputTokens`,
+`putRequestBytes` and call counts come from the attempt's load report (`costAndObjects`), which
+the human compares with this table.
+
+### 11.4 Human-only command sequence (after a recorded approval; never by an agent)
+
+**Nothing in this sequence has been planned, applied or run by an agent.** Every step that
+writes to AWS runs only after a recorded human approval under `docs/agent-runs/` that names the
+account, Region us-east-2, these resources, the profile, the graph run, the cost cap and the
+window. The live wiring of rag's `RagCorpusMain build-corpus` and `ingest` exists since rag
+repair-02 (`modules/rag/RAG.md` section 12.1); it is built and tested offline with fakes only and
+has never run against AWS (H8-5). Preconditions: `base` applied (section 3.2); the e301 graph
+outputs present under `output/graph/`; the human decision of section 11.2 (Phase 7 loader grants)
+recorded.
+
+1. Read-only checks (agents may run them too):
+
+```bash
+aws bedrock get-foundation-model --model-identifier amazon.titan-embed-text-v2:0 --region us-east-2   # modelLifecycle ACTIVE; whether model access must be enabled in the account is [U]: check in the Bedrock console
+aws s3vectors list-indexes --vector-bucket-name scholarchain-it-vectors --region us-east-2            # none of the five yet (an error if the bucket does not exist yet; CLI flag names [U])
+aws s3 ls s3://<bucket_name>/output/graph/                                                           # the e301 graph run is present
+```
+
+   Also confirm the Titan price for us-east-2 on the Bedrock pricing page (section 11.3 uses an
+   assumption).
+
+2. Plan (from the state the stack is in):
+
+```bash
+cd infra/terraform/storage-it
+terraform init                                   # hashicorp/aws 6.73.0 against the lock file
+terraform plan -out=storage-it-p8.tfplan \
+  -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]' \
+  -var production_index_dimension=1024 \
+  -var embedding_ingest_enabled=true
+terraform show -no-color storage-it-p8.tfplan > storage-it-p8.plan.txt
+shasum -a 256 storage-it-p8.tfplan               # record this checksum with the approval
+```
+
+   Expected (derived by reading the configuration after H8-7, not observed; no plan has been
+   run): **`Plan: 21 to add, 0 to change, 0 to destroy.`** from an empty stack (the 12 of
+   section 9.3, 5 indexes, 2 roles, 2 role policies), or **`Plan: 9 to add, 1 to change, 0 to
+   destroy.`** when the Phase 7 stack is already applied (5 indexes, 2 roles, 2 role policies;
+   the 1 change is the in-place update of the Phase 7 runtime policy, which gains the
+   `QueryProductionIndexes` statement on the five index ARNs). The Phase 7 loader policy must show
+   no change (H8-7, section 11.2); a loader policy update is a stop condition. Review: each index has
+   `dimension = 1024`, `distance_metric = "cosine"`, `data_type = "float32"` and exactly the
+   non-filterable keys of section 11.1; both new policies match section 11.2 exactly; the Bedrock
+   resource is the one model ARN; trust names only your principals; no `"*"`.
+
+3. Apply, after recording the approval and the checksum under `docs/agent-runs/`:
+
+```bash
+shasum -a 256 storage-it-p8.tfplan               # must equal the recorded checksum
+terraform apply storage-it-p8.tfplan
+terraform output                                 # embedding_ingest_role_arn, semantic_retrieval_role_arn, production_index_arns
+```
+
+4. Ingest configuration (private, never committed). Copy
+   `modules/rag/src/main/resources/scholarchain/rag/rag-ingest.example.conf` to a private path
+   outside the repository and fill it from `terraform output`: `region = "us-east-2"`,
+   `store-root` = output `store_root`, `vectors.bucket` = `vector_bucket_name`,
+   `dynamodb.registry-table` and `dynamodb.ledger-table` = the artifact-registry and run-ledger
+   names of `table_names`. Keep the five index names, `provider = "bedrock"` and the Bedrock
+   `descriptor-version` as in the example (both are checked at load). Replace every placeholder
+   price with the value the human verified, and label it `VERIFIED` with its source; a price left
+   `ASSUMPTION` stays labelled so in the load report. The file holds no secret and no profile
+   (the profile is `--profile`; a Voyage key is only the **name** of an environment variable,
+   `voyage.api-key-env`). `RagIngestConfig` refuses secret-like keys, an `offline-test` provider,
+   and index names that differ from `IndexSchemas`.
+
+5. Ingestion, with the CLI as built (`modules/rag/RAG.md` section 12.1;
+   `modules/rag/src/main/scala/scholarchain/rag/cli/RagCorpusMain.scala`, the usage comment). Use
+   a named profile that assumes `embedding_ingest_role_arn`. Every run ID is a new `run1:` ID
+   chosen by the human and recorded with the approval; `--confirm-run` must equal the graph run
+   (`run1:5a1e3c00-0000-4000-8000-00000000e301` for e301), and storage repeats that check against
+   the manifest header.
+
+```bash
+G=run1:5a1e3c00-0000-4000-8000-00000000e301      # the e301 graph run
+# (a) build the corpus and write the work-unit manifest (reads output/graph/, writes semantic-context/)
+sbt -batch "rag/runMain scholarchain.rag.cli.RagCorpusMain build-corpus \
+  --config <private rag-ingest.conf> \
+  --graph-root <output graph_root, s3a://<bucket_name>/output/graph> --graph-run $G \
+  --run-id run1:<new corpus run> --ingest-run run1:<new ingest run> \
+  --store-root <output store_root, s3://<bucket_name>/scholarchain; must equal the config> \
+  --profile <ingest profile> --confirm-run $G"
+# prints JSON: plannedUnits, planRejected, titanTokenBoundRejected, buildRejected, manifestUri, manifestSha256
+# (b) ingest (Titan V2, one text per call); one new --attempt-run per attempt; a rerun resumes
+sbt -batch "rag/runMain scholarchain.rag.cli.RagCorpusMain ingest \
+  --config <private rag-ingest.conf> --manifest <manifestUri printed by (a)> \
+  --attempt-run run1:<new attempt run> --provider bedrock \
+  --profile <ingest profile> --confirm-run $G"
+# (c) verify: every unit SKIPPED_UNCHANGED, zero embedding and put calls (a new attempt run ID)
+sbt -batch "rag/runMain scholarchain.rag.cli.RagCorpusMain ingest \
+  --config <private rag-ingest.conf> --manifest <manifestUri printed by (a)> \
+  --attempt-run run1:<new attempt run> --verify --provider bedrock \
+  --profile <ingest profile> --confirm-run $G"
+```
+
+   Exit codes: 0 success, 1 failure (the report says why), 2 refusal or usage error. The CLI
+   refuses, before any AWS call, a missing `--config`, `--profile`, `--ingest-run` (build-corpus)
+   or `--attempt-run` (ingest); a `--confirm-run` that is not the graph run
+   (`CONFIRM_RUN_MISMATCH`); a `--store-root` that differs from the configured one
+   (`STORE_ROOT_MISMATCH`); a `--provider` other than `bedrock` or `voyage`, or one that differs
+   from the configured provider (`PROVIDER_MISMATCH`). The approved fallback is
+   `--provider voyage` with a configuration whose provider and descriptor are Voyage's (H8-2; no
+   Voyage grant or secret ARN exists in this Terraform, section 11.2). `runMain` runs inside the
+   sbt JVM, so the `awsIsolationEnv` of forked test JVMs does not apply to it; it uses the named
+   profile and the configured Region, with SDK retries off. Record `plannedUnits`, the manifest
+   URI and SHA-256, and each attempt's load report (`costAndObjects`) under `docs/agent-runs/`,
+   and compare them with sections 11.3 and 11.5. One manifest holds at most
+   `bounds.max-units-per-run` units; for a larger corpus, `build-corpus` takes `--shard i/n`
+   (RAG.md section 12.3, N-MINOR-2: one `build-corpus` per shard, each with its own
+   `--ingest-run`, then one `ingest` per shard manifest). `build-corpus` also writes
+   `corpus-rejected.jsonl` beside the manifest (`…/ingest=run-<i>/corpus-rejected.jsonl`,
+   put-if-absent, before the plan; the units and records dropped before planning; RAG.md section
+   12.3, N-MINOR-5); record its `sha256` from the report's `corpusRejected`. `ingest` refuses a
+   `--manifest` whose bucket differs from the configured `store-root` or whose key is not under
+   its prefix (`STORE_ROOT_MISMATCH`, RAG.md section 12.3, N-NIT-3).
+
+6. Live suites (optional smoke and latency evidence; tagged `RequiresAws`; never part of
+   `sbt check`). Retrieval uses a profile that assumes `semantic_retrieval_role_arn`. Each suite
+   reads only these environment variables and skips when they are unset
+   (`modules/rag/src/test/scala/scholarchain/rag/live/LiveSuites.scala`):
+
+   | Suite | Environment variables |
+   |---|---|
+   | `scholarchain.rag.live.TitanLiveIT` (one `InvokeModel`: 1,024 values, unit norm, token count) | `SCHOLARCHAIN_LIVE_AWS_PROFILE`, `SCHOLARCHAIN_LIVE_AWS_REGION` (`us-east-2`) |
+   | `scholarchain.rag.live.RetrievalLiveIT` (named smoke queries, at most 20; p50/p95 of embedding and search millis over at most 20 samples per index, never asserted; verified pointer fetch) | `SCHOLARCHAIN_LIVE_AWS_PROFILE`, `SCHOLARCHAIN_LIVE_AWS_REGION`, `SCHOLARCHAIN_LIVE_RAG_CONFIG` (path of the private configuration of step 4), `SCHOLARCHAIN_LIVE_GRAPH_RUN` (`$G`), `SCHOLARCHAIN_LIVE_SMOKE_FILE` (JSON lines `{"name", "text", "index", "expected", "windowLabel"?}`), optional `SCHOLARCHAIN_LIVE_RESULTS_DIR` |
+   | `scholarchain.rag.live.VoyageLiveIT` (fallback only) | `SCHOLARCHAIN_LIVE_VOYAGE_KEY_ENV` (the **name** of the variable that holds the key) |
+
+   **Run path (human decision H8-6, build B8-2):** the sbt command `awsIntegrationTest`
+   (`project/AwsIntegrationTest.scala`), with the same opt-in, refusal and environment rules as in
+   section 9.3. `sbt check`, `test` and `rag/testOnly` still exclude the tag and keep
+   `awsIsolationEnv`, so they never call AWS. Every live run needs a recorded human approval.
+   Start with the dry run, then one suite at a time, and only after the Phase 7 storage suites
+   (section 9.3) and the ingestion (step 5):
+
+```bash
+sbt -batch "awsIntegrationTest --dry-run rag"      # offline: lists the suites, no opt-in needed
+SCHOLARCHAIN_AWS_IT=1 \
+SCHOLARCHAIN_AWS_IT_PROFILE=<named profile that assumes semantic_retrieval_role_arn> \
+SCHOLARCHAIN_AWS_IT_REGION=us-east-2 \
+sbt -batch "awsIntegrationTest rag TitanLiveIT"    # one InvokeModel first
+SCHOLARCHAIN_AWS_IT=1 \
+SCHOLARCHAIN_AWS_IT_PROFILE=<the same retrieval profile> \
+SCHOLARCHAIN_AWS_IT_REGION=us-east-2 \
+SCHOLARCHAIN_LIVE_RAG_CONFIG=<private configuration of step 4> \
+SCHOLARCHAIN_LIVE_GRAPH_RUN=$G \
+SCHOLARCHAIN_LIVE_SMOKE_FILE=<smoke queries file> \
+sbt -batch "awsIntegrationTest rag RetrievalLiveIT"
+```
+
+   The command sets `SCHOLARCHAIN_LIVE_AWS_PROFILE` and `SCHOLARCHAIN_LIVE_AWS_REGION` (and
+   `AWS_PROFILE`, `AWS_REGION`) from `SCHOLARCHAIN_AWS_IT_PROFILE` and
+   `SCHOLARCHAIN_AWS_IT_REGION`; the other variables in the table are inherited unchanged. One run
+   uses one profile, so run the storage suites (loader profile) and the rag suites (retrieval
+   profile) as separate commands. `VOYAGE_API_KEY` stays blank in the forked JVM: for
+   `VoyageLiveIT` (fallback only, a billable Voyage API call), put the key in a variable with
+   another name and pass that name in `SCHOLARCHAIN_LIVE_VOYAGE_KEY_ENV`. Without a project or
+   suite argument the command also selects `VoyageLiveIT`, so always name the suites.
+
+### 11.5 Stop conditions
+
+Stop, record what happened under `docs/agent-runs/`, and do not continue without a new decision,
+if any of these occurs:
+
+- The plan shows any destroy or replace (`-/+`) of an `aws_s3vectors_index`, the vector bucket or
+  a table, or any add count other than those in step 2. **Every later plan of this root must pass
+  `-var production_index_dimension=1024`; a plan without it destroys the five indexes and their
+  vectors.**
+- `describeIndex` reports `INDEX_SPEC_MISMATCH` or `INDEX_MODEL_MISMATCH`, or the ingest ends
+  `FAIL_FAST`, `DEAD_LETTERED`, `UNITS_REJECTED` or `EMBEDDER_MISMATCH`.
+- Any authorization error (`AccessDenied`) from S3, DynamoDB, S3 Vectors or Bedrock: fix the
+  Terraform through a reviewed change, never by hand.
+- Bedrock throttling that persists past the retry policy (quota 6,000 requests per minute `[VB]`).
+- `unitsPlanned` differs from the corpus report's count without a stated reason (H8-1: no filler),
+  or `embedCalls` exceeds 1.1 times the units to embed.
+- Reported `inputTokens` above 9.35 million, or the load report's cost estimate, or Billing, above
+  the approved cap.
+- The approved window ends.
+
+### 11.6 Teardown
+
+After the ingestion, remove only the ingest role and keep everything Phase 9 reads:
+
+```bash
+cd infra/terraform/storage-it
+terraform plan -out=storage-it-p8-end.tfplan \
+  -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]' \
+  -var production_index_dimension=1024 \
+  -var embedding_ingest_enabled=false
+# expect: Plan: 0 to add, 0 to change, 2 to destroy (the ingest role and its policy); nothing else
+shasum -a 256 storage-it-p8-end.tfplan
+terraform apply storage-it-p8-end.tfplan
+```
+
+**Keep for Phase 9:** the vector bucket and the five indexes (the vectors), the
+`<prefix>-artifact-registry` table (ingest-run registrations and index bindings, which retrieval
+checks) and `<prefix>-run-ledger` (the ingest records), the `scholarchain/semantic-context/`
+objects (documents and manifests, which every `textS3Uri` points to), the
+`scholarchain/reports/embedding-ingest/` reports (evidence), and the retrieval role. Cost while
+kept: about $0.01 per month (section 11.3).
+
+**Full teardown** (after Phase 9, or when the human decides): destroy `neptune-it` first if it
+exists, then follow section 9.4 with `-var production_index_dimension=1024` in the destroy plan
+(expect 19 to destroy, 21 if the ingest role still exists). Destroying the indexes deletes the
+vectors; re-ingesting costs about one ingestion (section 11.3). The objects under
+`scholarchain/semantic-context/` and `scholarchain/reports/embedding-ingest/` in the base bucket
+are not managed by this root; deleting them is the human's data deletion, with its own recorded
+approval. Read-only checks afterwards: those of section 9.4, plus
+
+```bash
+aws iam get-role --role-name scholarchain-it-embedding-ingest                 # NoSuchEntity
+aws iam get-role --role-name scholarchain-it-semantic-retrieval-ro            # NoSuchEntity (full teardown)
+```

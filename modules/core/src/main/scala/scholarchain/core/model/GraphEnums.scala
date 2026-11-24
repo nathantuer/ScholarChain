@@ -111,13 +111,22 @@ object PathStatus {
   given ReadWriter[PathStatus] = WireEnum.codec("PathStatus", values.toSeq, _.wire)
 }
 
-/** Subject of a semantic summary (D6-1; `ss1:` ID input). */
+/**
+ * Subject of a semantic summary (D6-1; `ss1:` ID input). New values are appended last, so existing
+ * wire values and ordinals never change.
+ */
 enum SummarySubjectType(val wire: String) {
   case Researcher extends SummarySubjectType("RESEARCHER")
   case Community extends SummarySubjectType("COMMUNITY")
   case Path extends SummarySubjectType("PATH")
   case Work extends SummarySubjectType("WORK")
   case Topic extends SummarySubjectType("TOPIC")
+
+  /**
+   * An institution (`in1:` or `inf1:` subject). Added in Phase 8 (human decision H8-4); additive,
+   * no existing `ss1:` ID changes.
+   */
+  case Institution extends SummarySubjectType("INSTITUTION")
 }
 
 object SummarySubjectType {

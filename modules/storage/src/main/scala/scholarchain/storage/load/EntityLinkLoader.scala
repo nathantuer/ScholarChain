@@ -335,7 +335,12 @@ final class EntityLinkLoader(
     val mentionErr = mutable.Set.empty[String]
     val researcherRows = rows(ResearcherNodes, nodes, researcherErr)
     val mentionRows = rows(MentionNodes, nodes, mentionErr)
-    val edgeRows = rows(ResolvesToEdges, edges, mutable.Set.empty[String])
+    // R-P7-3 NIT-4 (S8-1): edge decode errors are kept. An undecodable edge has no readable
+    // `fromId`, so while any edge failed to decode, a mention without a decoded edge is not also
+    // rejected `MENTION_WITHOUT_RESOLVES_TO` (its edge may be the undecodable one: one reason per
+    // root cause); it is counted in `mentionEdgeCheckDeferred`, and the load already fails.
+    val edgeErr = mutable.Set.empty[String]
+    val edgeRows = rows(ResolvesToEdges, edges, edgeErr)
     val researchersRaw = checkedNodes(ResearcherNodes, researcherRows, GraphNodeType.Researcher)
     val mentionsRaw = checkedNodes(MentionNodes, mentionRows, GraphNodeType.AuthorMention)
     val edgesRaw = edgeRows.filter { (file, e) =>
@@ -458,7 +463,10 @@ final class EntityLinkLoader(
       val (file, n) = fm
       val count = edgesByMention.get(id).fold(0)(_.size)
       val reason =
-        if (count == 0)
+        if (count == 0 && edgeErr.nonEmpty) {
+          book.count("mentionEdgeCheckDeferred")
+          None
+        } else if (count == 0)
           Some("MENTION_WITHOUT_RESOLVES_TO" -> "no RESOLVES_TO edge starts at the mention")
         else if (count > 1)
           Some(

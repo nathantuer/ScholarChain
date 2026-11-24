@@ -336,7 +336,16 @@ final class VectorLoader(
       md <- VectorMetadataBuilder.build(
         schema,
         s,
-        VectorContext(doc, embeddings.model, venue, paths.get(s.subjectId))
+        // Section 16.1 (S8-1): the frozen Phase 7 path has no ingest run; ingestRunId is the graph
+        // run, so a reload of the same run stays byte-identical (gate 5, T7); sourceDatasets
+        // from the summary's provenance.
+        VectorContext(
+          doc,
+          embeddings.model,
+          venue,
+          paths.get(s.subjectId),
+          ingestRunId = Some(book.graphRunId)
+        )
       )
       data <- embeddings.embed(s, schema).left.map(VectorRejection("EMBEDDING_FAILED", _))
       record = VectorRecord(s.summaryId, data, md)

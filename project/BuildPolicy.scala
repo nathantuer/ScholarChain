@@ -15,7 +15,11 @@ import sbt._
  *   - The Java runtime image in the ledger is pinned by tag and sha256 digest.
  *   - Ledger pins that are not JVM dependencies (Versions.pyyaml) are exact versions.
  *   - The scalafmt version in .scalafmt.conf equals Versions.scalafmt (ledger mirror).
- *   - Every project with tests forks its test JVM and sets the AWS isolation environment.
+ *   - Every project with tests forks its test JVM and sets the AWS isolation environment (at least
+ *     the fixed Anthropic and AWS floors), and its default Test options exclude the RequiresAws tag
+ *     and include no tag.
+ *   - The awsIntegrationTest opt-in path (project/AwsIntegrationTest.scala) keeps instance metadata
+ *     disabled and every other isolation entry, and its gate refuses without the opt-in.
  *   - The only *.sbt files sbt can load are ./build.sbt and project/plugins.sbt, and
  *     project/project/ holds nothing but sbt's own output (R2-L4). Checked on the file system, so
  *     .gitignore and git excludes cannot hide an extra meta-build input.
@@ -187,21 +191,70 @@ object BuildPolicy {
   )
 
   /**
+   * Fixed floor of the AWS part of the forked-test isolation environment (work order B8-2): the
+   * default Test configuration keeps exactly these values, so a change to build.sbt awsIsolationEnv
+   * that weakens one fails verifyBuildPolicy. AWS_BEARER_TOKEN_BEDROCK is in the Anthropic floor.
+   */
+  val awsIsolationFloor: Map[String, String] = Map(
+    "AWS_EC2_METADATA_DISABLED" -> "true",
+    "AWS_CONFIG_FILE" -> "/dev/null/scholarchain-no-aws/config",
+    "AWS_SHARED_CREDENTIALS_FILE" -> "/dev/null/scholarchain-no-aws/credentials",
+    "AWS_PROFILE" -> "scholarchain-no-aws",
+    "AWS_DEFAULT_PROFILE" -> "scholarchain-no-aws",
+    "AWS_ACCESS_KEY_ID" -> "",
+    "AWS_SECRET_ACCESS_KEY" -> "",
+    "AWS_SESSION_TOKEN" -> "",
+    "AWS_SECURITY_TOKEN" -> "",
+    "AWS_WEB_IDENTITY_TOKEN_FILE" -> "",
+    "AWS_ROLE_ARN" -> "",
+    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI" -> "",
+    "AWS_CONTAINER_CREDENTIALS_FULL_URI" -> "",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN" -> "",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE" -> ""
+  )
+
+  private val isolationFloor: Map[String, String] = anthropicIsolationFloor ++ awsIsolationFloor
+
+  /**
    * Every project that has test sources configured must fork its test JVM and set every variable of
    * the AWS isolation environment to the required value. `(projectId, fork, envVars)`. `required`
-   * must also contain every anthropicIsolationFloor entry with the floor value, and the floor is
-   * enforced on every project even if `required` omits it.
+   * must also contain every anthropicIsolationFloor and awsIsolationFloor entry with the floor
+   * value, and the floors are enforced on every project even if `required` omits them.
    */
   def checkTestIsolation(
       projects: Seq[(String, Boolean, Map[String, String])],
       required: Map[String, String],
       exempt: Set[String]
   ): Seq[String] =
-    anthropicIsolationFloor.toSeq.sorted.collect {
+    isolationFloor.toSeq.sorted.collect {
       case (k, v) if !required.get(k).contains(v) =>
         s"isolation environment (build.sbt awsIsolationEnv) must set $k to the " +
-          "BuildPolicy.anthropicIsolationFloor value"
-    } ++ checkProjectIsolation(projects, anthropicIsolationFloor ++ required, exempt)
+          "BuildPolicy isolation floor value"
+    } ++ checkProjectIsolation(projects, isolationFloor ++ required, exempt)
+
+  /**
+   * The default Test configuration of every project with tests excludes `tag` (work order B8-2):
+   * its Test / testOptions contain the MUnit argument `--exclude-tags=<tag>` and no
+   * `--include-tags` argument. `check`, `test`, and markTestRun all run with these options; only
+   * the awsIntegrationTest command changes them, in a transient state.
+   */
+  def checkTagExclusion(
+      projects: Seq[(String, Seq[TestOption])],
+      tag: String,
+      exempt: Set[String]
+  ): Seq[String] = {
+    val exclude = Tests.Argument(TestFrameworks.MUnit, s"--exclude-tags=$tag")
+    projects.sortBy(_._1).filterNot(p => exempt(p._1)).flatMap { case (id, opts) =>
+      val missing =
+        if (opts.contains(exclude)) Nil
+        else Seq(s"project '$id' Test / testOptions must exclude tag $tag (--exclude-tags=$tag)")
+      val includes = opts.collect {
+        case Tests.Argument(_, args) if args.exists(_.startsWith("--include-tags")) =>
+          s"project '$id' Test / testOptions must not pass --include-tags (${args.mkString(" ")})"
+      }
+      missing ++ includes
+    }
+  }
 
   private def checkProjectIsolation(
       projects: Seq[(String, Boolean, Map[String, String])],

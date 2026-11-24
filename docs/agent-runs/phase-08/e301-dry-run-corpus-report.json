@@ -1,0 +1,236 @@
+{
+  "label": "DRY RUN with the offline-test embedder (lexical, not a semantic model)",
+  "embeddingModel": "emb1;offline-test;hashed-tokens-v1;d1024;l2;cosine;in=identity",
+  "graphRunId": "run1:5a1e3c00-0000-4000-8000-00000000e301",
+  "corpusRunId": "run1:5a1e3c00-0000-4000-8000-0000000008c1",
+  "ingestRunId": "run1:332e59ae-d8b7-4375-9bed-21a80a278afc",
+  "attemptRunId": "run1:fc23c582-f570-43cf-ba63-282969b19891",
+  "windows": [
+    "w1985-2015",
+    "w2016-2020",
+    "w2021-2026",
+    "w1985-2026",
+    "w2015-2026"
+  ],
+  "headline": "w1985-2026",
+  "corpusUnits": 7403,
+  "unitsByIndexSubjectTemplate": {
+    "collaboration-community-v1|COMMUNITY|p6-summary-v1": 186,
+    "collaboration-community-v1|COMMUNITY|rag-summary-v1": 316,
+    "collaboration-path-v1|PATH|p6-summary-v1": 50,
+    "paper-abstract-v1|WORK|p6-summary-v1": 4,
+    "paper-abstract-v1|WORK|rag-summary-v1": 538,
+    "researcher-profile-v1|RESEARCHER|p6-summary-v1": 2105,
+    "researcher-profile-v1|RESEARCHER|rag-summary-v1": 3378,
+    "topic-institution-summary-v1|INSTITUTION|rag-summary-v1": 411,
+    "topic-institution-summary-v1|TOPIC|p6-summary-v1": 415
+  },
+  "exclusions": {
+    "communitiesBelowMinSize.w1985-2015": 150,
+    "communitiesBelowMinSize.w1985-2026": 233,
+    "communitiesBelowMinSize.w2015-2026": 98,
+    "communitiesBelowMinSize.w2016-2020": 45,
+    "communitiesBelowMinSize.w2021-2026": 49,
+    "institutionsEdgeFactsOnly": 0,
+    "institutionsWithoutFacts": 0,
+    "paperSourceOmitted": 542,
+    "researcherYearCountMismatch.w1985-2015": 0,
+    "researcherYearCountMismatch.w2015-2026": 0,
+    "researcherYearCountMismatch.w2016-2020": 0,
+    "researcherYearCountMismatch.w2021-2026": 0,
+    "sourceDatasetsRunLevelFallback": 7403,
+    "textNotNfcNotChunked": 0,
+    "worksUndated": 0
+  },
+  "rejectedByReason": {},
+  "chunkedDocuments": 0,
+  "longestTextCodePoints": 2072,
+  "plannedUnits": 7403,
+  "planRejected": 0,
+  "manifestUri": "s3://dry-run-store/scholarchain/semantic-context/type=embedding-manifest/graph-run=run-5a1e3c00-0000-4000-8000-00000000e301/ingest=run-332e59ae-d8b7-4375-9bed-21a80a278afc/manifest.json",
+  "ingestSucceeded": true,
+  "ingestCode": null,
+  "ingestCounters": {
+    "batchMillis": 27407,
+    "batchesResumed": 0,
+    "completed": 7403,
+    "deadLettered": 0,
+    "describeCalls": 5,
+    "documentsCreated": 7403,
+    "embedCalls": 520,
+    "embedRetries": 0,
+    "failed": 0,
+    "getCalls": 77,
+    "inputChars": 8647589,
+    "inputTokensUnreported": 520,
+    "pending": 0,
+    "putCalls": 77,
+    "putRequestBytes": 40092786,
+    "putRetries": 0,
+    "rejected": 0,
+    "skippedUnchanged": 0,
+    "unitsPlanned": 7403,
+    "unitsResumed": 0,
+    "vectorsWritten": 7403
+  },
+  "vectorsPerIndex": {
+    "researcher-profile-v1": 5483,
+    "collaboration-community-v1": 502,
+    "paper-abstract-v1": 542,
+    "collaboration-path-v1": 50,
+    "topic-institution-summary-v1": 826
+  },
+  "costAndObjects": {
+    "s3Objects": {
+      "manifestHeader": {
+        "count": 1,
+        "bytes": 0
+      },
+      "manifestParts": {
+        "count": 2,
+        "bytes": 95824299
+      },
+      "planRejected": {
+        "count": 1,
+        "bytes": 0
+      },
+      "reportObjects": {
+        "count": 4,
+        "bytes": 0
+      },
+      "summaryDocuments": {
+        "count": 7403,
+        "bytes": 41234463
+      }
+    },
+    "vectorsPerIndex": {
+      "collaboration-community-v1": 502,
+      "collaboration-path-v1": 50,
+      "paper-abstract-v1": 542,
+      "researcher-profile-v1": 5483,
+      "topic-institution-summary-v1": 826
+    },
+    "embedCalls": 520,
+    "inputTokens": 0,
+    "inputTokensUnreported": 520,
+    "inputChars": 8647589,
+    "putVectorsCalls": 77,
+    "putVectorsRequestBytes": 40092786,
+    "getVectorsCalls": 77,
+    "queryCalls": 0,
+    "costEstimate": {
+      "label": "ESTIMATE",
+      "lines": [
+        {
+          "line": "embeddingInputTokens",
+          "priceKey": "embedding.input-tokens.per-million",
+          "quantity": 0,
+          "status": "UNPRICED"
+        },
+        {
+          "line": "s3PutRequests",
+          "priceKey": "s3.put-requests.per-thousand",
+          "quantity": 7.407,
+          "status": "UNPRICED"
+        },
+        {
+          "line": "s3VectorsPutBytes",
+          "priceKey": "s3vectors.put.per-gib",
+          "quantity": 0.03733931668102741,
+          "status": "UNPRICED"
+        },
+        {
+          "line": "s3VectorsGetCalls",
+          "priceKey": "s3vectors.get-requests.per-thousand",
+          "quantity": 0.077,
+          "status": "UNPRICED"
+        },
+        {
+          "line": "dynamodbRequests",
+          "priceKey": "dynamodb.requests.per-million",
+          "quantity": 0,
+          "status": "UNPRICED"
+        }
+      ],
+      "pricedTotal": 0,
+      "unpricedLines": 5
+    }
+  },
+  "smokeQueries": [
+    {
+      "query": "(b) topic name",
+      "index": "topic-institution-summary-v1",
+      "expected": "ss1:019b73c9ba4135159f1c9e681706c479163f059ff1278fb5f08a2117687d3ddf",
+      "expectedRank": 1,
+      "top": [
+        "1 TOPIC tp1:openalex:T12535 w1985-2026 ss1:019b73c9ba41",
+        "2 INSTITUTION in1:openalex:I16269868 w1985-2026 ss1:ca26d275518b",
+        "3 INSTITUTION in1:openalex:I165733156 w1985-2026 ss1:2c56e9fa2512",
+        "4 INSTITUTION in1:openalex:I36243813 w1985-2026 ss1:4c8a9b8f789f",
+        "5 INSTITUTION in1:openalex:I114832834 w1985-2026 ss1:cb65afffd563"
+      ],
+      "dropped": {},
+      "role": "DESCRIPTIVE_CONTEXT"
+    },
+    {
+      "query": "(c) community member names",
+      "index": "collaboration-community-v1",
+      "expected": "ss1:00f67d84f6f62a17afe0d90ba39d6a3284d1727b0b36fc07948d141e32fd7527",
+      "expectedRank": 1,
+      "top": [
+        "1 COMMUNITY sr1:49040dd464d39469212af6ed069f5b9bf0e2a4425fb3df471ec76a04c63506e9 w1985-2015 ss1:00f67d84f6f6",
+        "2 COMMUNITY sr1:0467cc838b13ac58019e98f5d65af22ba1b181fd66536669e7b8824738ddf6dd w1985-2015 ss1:7fa619721975",
+        "3 COMMUNITY r1:orcid:0000-0002-2487-1914 w1985-2015 ss1:dbf1ab53c2b9",
+        "4 COMMUNITY sr1:54240fa24c9e10aa8ba098d6139150bc13d331232452b849130da71366dcdcba w1985-2015 ss1:a947ce6ca765",
+        "5 COMMUNITY sr1:22bc2459b885bd9cf04c22aef62aeb13e2a3a834325a38e33d5de34fa47c747c w1985-2015 ss1:9d8204fcdc16"
+      ],
+      "dropped": {},
+      "role": "DESCRIPTIVE_CONTEXT"
+    },
+    {
+      "query": "(d) institution name",
+      "index": "topic-institution-summary-v1",
+      "expected": "ss1:003527b702b3876d5473fdff91cc9f3f585b907c08ebfb7d81933fa781ce208f",
+      "expectedRank": null,
+      "top": [
+        "1 INSTITUTION in1:openalex:I84470341 w1985-2026 ss1:7eb75655c54a",
+        "2 INSTITUTION in1:openalex:I37461747 w1985-2026 ss1:25526462c6d9",
+        "3 INSTITUTION in1:openalex:I120250893 w1985-2026 ss1:3d346866dade",
+        "4 INSTITUTION in1:openalex:I39387349 w1985-2026 ss1:47989a75d791",
+        "5 INSTITUTION in1:openalex:I154570441 w1985-2026 ss1:d10c6f15791b"
+      ],
+      "dropped": {},
+      "role": "DESCRIPTIVE_CONTEXT"
+    },
+    {
+      "query": "(e) w1985-2015 profile text, filter w2016-2020",
+      "index": "researcher-profile-v1",
+      "expected": "ss1:926cb6b267068458527ff1e3968d143e48615bf55ab037f8dd8a401cfb3dbf50",
+      "expectedRank": null,
+      "top": [
+        "1 RESEARCHER r1:orcid:0000-0002-0543-8912 w2016-2020 ss1:878d6777eb82",
+        "2 RESEARCHER sr1:43cecaa088d48a50eee93cf25397fc5556e312b4a2769077a594c5d357893681 w2016-2020 ss1:f219356732d7",
+        "3 RESEARCHER r1:orcid:0000-0002-2886-9694 w2016-2020 ss1:62db24797879",
+        "4 RESEARCHER r1:orcid:0000-0002-4379-6059 w2016-2020 ss1:a04b7d84024d",
+        "5 RESEARCHER sr1:cc99458970374d03604bb7af1bd9b7e6059085a25b2a02ff195fb548c80dbb46 w2016-2020 ss1:65a2506d7275"
+      ],
+      "dropped": {},
+      "role": "DESCRIPTIVE_CONTEXT"
+    },
+    {
+      "query": "(g) paper title",
+      "index": "paper-abstract-v1",
+      "expected": "ss1:00e8052fcd2be4414ae0ed0eb859288f4bdc1e2375419487af0ab5d71517a998",
+      "expectedRank": 1,
+      "top": [
+        "1 WORK w1:doi:10.1145/3316781.3317879 w1985-2026 ss1:00e8052fcd2b",
+        "2 WORK w1:dblp:conf/mmb/LiSGT06 w1985-2026 ss1:e99b2cf403cd",
+        "3 WORK w1:doi:10.1145/37888.37903 w1985-2026 ss1:b296308d59e9",
+        "4 WORK w1:doi:10.1109/.2001.980818 w1985-2026 ss1:f525c212ddf4",
+        "5 WORK w1:doi:10.1145/2668883.2669586 w1985-2026 ss1:a6ebba3e5bc1"
+      ],
+      "dropped": {},
+      "role": "DESCRIPTIVE_CONTEXT"
+    }
+  ]
+}

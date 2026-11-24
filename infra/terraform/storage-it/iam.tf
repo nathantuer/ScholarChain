@@ -101,16 +101,16 @@ data "aws_iam_policy_document" "loader" {
   }
 
   # --- S3 Vectors (section 5.6): PutVectors, GetVectors (the section 5.5 fallback and the IT's
-  # get) on the explicit index ARNs only. ---
+  # get) on the explicit test index ARN only. Human decision H8-7 (work order I8-2) removed the
+  # five production index ARNs: in Phase 8 only the embedding-ingest role (embedding.tf) writes
+  # them, and the loader's load-vectors path refuses before any AWS call. A future loader vector
+  # path on those indexes needs a new reviewed grant. ---
 
   statement {
-    sid     = "WriteVectors"
-    effect  = "Allow"
-    actions = ["s3vectors:PutVectors", "s3vectors:GetVectors"]
-    resources = concat(
-      [aws_s3vectors_index.it_test.index_arn],
-      [for i in aws_s3vectors_index.production : i.index_arn],
-    )
+    sid       = "WriteVectors"
+    effect    = "Allow"
+    actions   = ["s3vectors:PutVectors", "s3vectors:GetVectors"]
+    resources = [aws_s3vectors_index.it_test.index_arn]
   }
 
   # Review R-P7 m4: GetIndex behind describeIndex (expected action name, STORAGE.md section 14

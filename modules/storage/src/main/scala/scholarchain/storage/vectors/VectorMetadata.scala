@@ -21,14 +21,19 @@ final case class PathEndpoints(startResearcherId: String, endResearcherId: Strin
 /**
  * What the metadata needs besides the summary: the `s3://` URI of the summary document (section
  * 5.4, used for `textS3Uri` and `evidenceRef`), the embedding model (Phase 8), and the optional
- * venue, path endpoints and source type. An absent optional value omits its key.
+ * venue, path endpoints and source type. An absent optional value omits its key. Since S8-1
+ * (section 16.6): `ingestRunId` (the run that writes the vector; required by the validator, the
+ * Phase 7 `VectorLoader` passes its load run) and `sourceDatasets` (empty: the summary's own
+ * `provenance.sourceType` manifest key).
  */
 final case class VectorContext(
     textS3Uri: String,
     embeddingModel: String,
     venue: Option[VenueLink] = None,
     path: Option[PathEndpoints] = None,
-    source: Option[String] = None
+    source: Option[String] = None,
+    ingestRunId: Option[String] = None,
+    sourceDatasets: Vector[String] = Vector.empty
 )
 
 /**
@@ -75,15 +80,20 @@ object VectorMetadataBuilder {
   ): Either[VectorRejection, Map[String, MetadataValue]] = {
     import MetadataValue.*
     for {
-      _ <-
-        if (s.subjectType == schema.subject) Right(())
-        else malformed(s"subject ${s.subjectType.wire} does not belong in ${schema.name}")
+      documentType <- schema
+        .documentTypeOf(s.subjectType)
+        .toRight(
+          VectorRejection(
+            "MALFORMED_METADATA",
+            s"subject ${s.subjectType.wire} does not belong in ${schema.name}"
+          )
+        )
       w <- TimeWindow.parse(s.windowLabel).left.map(e => VectorRejection("MALFORMED_METADATA", e))
       hops <- number(s, "hops")
       year <- number(s, "year")
     } yield {
       val base: Map[String, MetadataValue] = Map(
-        "documentType" -> Str(schema.documentType),
+        "documentType" -> Str(documentType),
         "subjectId" -> Str(s.subjectId),
         "windowLabel" -> Str(w.label),
         "windowStartYear" -> Num(w.startYear.toDouble),
@@ -94,8 +104,12 @@ object VectorMetadataBuilder {
         "evidenceRef" -> Str(ctx.textS3Uri),
         "evidenceCount" -> Num(s.evidenceIds.size.toDouble),
         "embeddingModel" -> Str(ctx.embeddingModel),
-        "templateVersion" -> Str(s.templateVersion)
-      )
+        "templateVersion" -> Str(s.templateVersion),
+        "sourceDatasets" -> StrList(
+          if (ctx.sourceDatasets.nonEmpty) IdEncoding.sortedDistinct(ctx.sourceDatasets)
+          else Vector(s.provenance.sourceType.manifestKey)
+        )
+      ) ++ ctx.ingestRunId.map(r => "ingestRunId" -> Str(r)).toMap
       def opt(k: String, v: Option[MetadataValue]) = v.map(k -> _).toMap
       def list(k: String, xs: Vector[String]) = if (xs.isEmpty) Map.empty else Map(k -> StrList(xs))
       val topics = evidenceOf(s, IdKind.Topic, IndexSchemas.MaxTopicIds)
@@ -121,6 +135,8 @@ object VectorMetadataBuilder {
             opt("startResearcherId", ctx.path.map(p => Str(p.startResearcherId))) ++
             opt("endResearcherId", ctx.path.map(p => Str(p.endResearcherId)))
         case SummarySubjectType.Topic => Map("topicIds" -> StrList(Vector(s.subjectId)))
+        case SummarySubjectType.Institution =>
+          Map("institutionIds" -> StrList(Vector(s.subjectId)))
       }
       base ++ extra
     }
@@ -153,24 +169,30 @@ final case class VectorValidator(
   ): Either[VectorRejection, Unit] = {
     def fail(code: String, d: String) = Left(VectorRejection(code, d))
     val md = v.metadata
-    val keyOk = StableIds.validate(IdKind.SemanticSummary, v.key).isRight
+    val isChunk = StableIds.validate(IdKind.TextUnit, v.key).isRight
+    val keyOk = isChunk || StableIds.validate(IdKind.SemanticSummary, v.key).isRight
+    val required =
+      IndexSchemas.RequiredKeys ++ (if (isChunk) IndexSchemas.ChunkKeys else Vector.empty)
     if (!keyOk || v.key.length > maxKeyLength)
-      fail("INVALID_VECTOR_KEY", s"key '${v.key.take(80)}' is not a valid ss1: ID within the limit")
+      fail(
+        "INVALID_VECTOR_KEY",
+        s"key '${v.key.take(80)}' is not a valid ss1: or ch1: ID within the limit"
+      )
     else if (v.data.size != schema.spec.dimension)
       fail("DIMENSION_MISMATCH", s"${v.data.size} values != dimension ${schema.spec.dimension}")
     else if (v.data.exists(f => f.isNaN || f.isInfinite))
       fail("NON_FINITE_VALUE", s"vector ${v.key} has a non-finite value")
-    else if (IndexSchemas.RequiredKeys.exists(k => !md.contains(k)))
+    else if (required.exists(k => !md.contains(k)))
       fail(
         "MISSING_REQUIRED_METADATA",
-        s"missing ${IndexSchemas.RequiredKeys.filterNot(md.contains).mkString(", ")}"
+        s"missing ${required.filterNot(md.contains).mkString(", ")}"
       )
     else if (md.size > MaxMetadataKeys)
       fail("TOO_MANY_METADATA_KEYS", s"${md.size} keys > $MaxMetadataKeys")
     else if (md.keys.exists(_.length > IndexSpec.MaxKeyNameLength))
       fail("METADATA_KEY_TOO_LONG", s"a key name is longer than ${IndexSpec.MaxKeyNameLength}")
     else
-      malformed(schema, md) match {
+      malformed(schema, md, isChunk) match {
         case Some(d) => fail("MALFORMED_METADATA", d)
         case None =>
           val longest = md.toVector.flatMap {
@@ -198,7 +220,11 @@ final case class VectorValidator(
       }
   }
 
-  private def malformed(schema: IndexSchema, md: Map[String, MetadataValue]): Option[String] = {
+  private def malformed(
+      schema: IndexSchema,
+      md: Map[String, MetadataValue],
+      isChunk: Boolean
+  ): Option[String] = {
     val unknown = md.keys.filterNot(schema.keys.contains).toVector.sorted
     val wrongType = md.toVector.sortBy(_._1).collect {
       case (k, v) if schema.keys.get(k).exists(t => !t.accepts(v)) => k
@@ -207,10 +233,22 @@ final case class VectorValidator(
     def num(k: String) = md.get(k).collect { case MetadataValue.Num(n) => n }
     if (unknown.nonEmpty) Some(s"keys not declared for ${schema.name}: ${unknown.mkString(", ")}")
     else if (wrongType.nonEmpty) Some(s"wrong type or size: ${wrongType.mkString(", ")}")
-    else if (!str("documentType").contains(schema.documentType))
-      Some(s"documentType is not ${schema.documentType}")
+    else if (!str("documentType").exists(schema.documentTypes.contains))
+      Some(s"documentType is not one of ${schema.documentTypes.mkString(", ")}")
     else if (!str("textHash").exists(TextHashPattern.matches)) Some("textHash is not sha256:<hex>")
     else if (!str("runId").exists(RunIds.isValid)) Some("runId is not a run ID")
+    else if (!str("ingestRunId").exists(RunIds.isValid)) Some("ingestRunId is not a run ID")
+    else if (!isChunk && IndexSchemas.ChunkKeys.exists(md.contains))
+      Some("parentSummaryId and ordinal belong to ch1: chunk vectors only")
+    else if (
+      isChunk &&
+      !str("parentSummaryId").exists(StableIds.validate(IdKind.SemanticSummary, _).isRight)
+    )
+      Some("parentSummaryId is not an ss1: ID")
+    else if (isChunk && !num("ordinal").exists(o => o >= 0 && o.isWhole))
+      Some("ordinal is not a non-negative integer")
+    else if (!sourceDatasetsOk(md.get("sourceDatasets")))
+      Some("sourceDatasets must be 1..8 sorted distinct dataset manifest keys")
     else
       str("windowLabel").map(TimeWindow.parse) match {
         case Some(Right(w))
@@ -223,6 +261,18 @@ final case class VectorValidator(
 }
 
 object VectorValidator {
+
+  /** The dataset manifest keys a `sourceDatasets` element may take (core `SourceType`). */
+  val DatasetKeys: Set[String] =
+    scholarchain.core.model.SourceType.values.map(_.manifestKey).toSet
+
+  /** 1..8 sorted (byte-wise) distinct dataset manifest keys. */
+  def sourceDatasetsOk(v: Option[MetadataValue]): Boolean = v match {
+    case Some(MetadataValue.StrList(xs)) =>
+      xs.nonEmpty && xs.size <= IndexSchemas.MaxSourceDatasets &&
+      xs.forall(DatasetKeys.contains) && xs == IdEncoding.sortedDistinct(xs)
+    case _ => false
+  }
 
   val MaxMetadataKeys: Int = 50
   val MaxValueLength: Int = 512

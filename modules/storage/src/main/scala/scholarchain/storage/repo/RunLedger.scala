@@ -47,10 +47,17 @@ enum StepRef {
   case File(target: LoadTarget, index: Int)
   case Task(target: LoadTarget, name: String)
 
-  /** `STEP#<target>#FILE#<i, 5 digits>` or `STEP#<target>#TASK#<name>`. */
+  /** A batch of an embedding manifest (section 16.5, ruling O9 M5 option (b); S8-1). */
+  case Batch(target: LoadTarget, number: Int)
+
+  /**
+   * `STEP#<target>#FILE#<i, 5 digits>`, `STEP#<target>#TASK#<name>` or
+   * `STEP#<target>#BATCH#<n, 5 digits>`.
+   */
   def sk: String = this match {
     case File(t, i) => f"STEP#${t.wire}#FILE#$i%05d"
     case Task(t, n) => s"STEP#${t.wire}#TASK#$n"
+    case Batch(t, n) => f"STEP#${t.wire}#BATCH#$n%05d"
   }
 }
 
@@ -168,6 +175,40 @@ final class RunLedger(ops: KeyValueOps, itemThresholdBytes: Long) {
           Attr.RunId -> AttrValue.S(loadRunId),
           Attr.ProvenanceIds -> ItemCodec.strList(Vector(graphRunId)),
           "target" -> AttrValue.S(target.wire),
+          Attr.State -> AttrValue.S(StepState.Pending.wire),
+          "attempts" -> ItemCodec.num(0),
+          Attr.Version -> ItemCodec.num(1)
+        )
+      )
+    }
+
+  /**
+   * Record a batch step of an embedding ingest attempt (section 16.5; S8-1): `PutItem` create-only,
+   * state `PENDING`, version 1, attempts 0, with `attrs` (`index`, `firstUnit`, `lastUnit`,
+   * `receiveCount`). The existing step states and transitions apply.
+   */
+  def recordBatchStep(
+      attemptRunId: String,
+      graphRunId: String,
+      target: LoadTarget,
+      number: Int,
+      attrs: Map[String, AttrValue]
+  ): Either[StoreError, Tracked[IdempotentOutcome]] =
+    if (!RunIds.isValid(attemptRunId))
+      Left(StoreError.validation("INVALID_RUN_ID", s"'$attemptRunId' is not a run ID"))
+    else if (number < 0 || number > 99999)
+      Left(StoreError.validation("INVALID_BATCH_NUMBER", s"batch $number is outside 0..99999"))
+    else if (attrs.keySet.exists(Reserved.contains))
+      Left(StoreError.validation("RESERVED_ATTRIBUTE", "attrs must not set key, state or version"))
+    else {
+      val ref = StepRef.Batch(target, number)
+      put(
+        ItemCodec.key(ItemKey(attemptRunId, ref.sk)) ++ attrs ++ Map(
+          Attr.ContentSha256 -> AttrValue.S(ItemCodec.sha256(ref.sk)),
+          Attr.RunId -> AttrValue.S(attemptRunId),
+          Attr.ProvenanceIds -> ItemCodec.strList(Vector(graphRunId)),
+          "target" -> AttrValue.S(target.wire),
+          "batch" -> ItemCodec.num(number.toLong),
           Attr.State -> AttrValue.S(StepState.Pending.wire),
           "attempts" -> ItemCodec.num(0),
           Attr.Version -> ItemCodec.num(1)

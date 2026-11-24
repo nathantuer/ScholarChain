@@ -26,6 +26,12 @@ round 2)** (§10.3). The `TemporalMembershipChange` record and its `TemporalMemb
 (§5.15) were added under the human's decision **DR6-1 option A (approved 2026-11-21**, same
 register, round 2). All additive: no existing formula, record or field set changed (§11.12).
 
+**Phase 8 (work order D8-1).** `SummarySubjectType.INSTITUTION` (human decision **H8-4**,
+`docs/agent-runs/phase-08/decision-register.md`) and four `DocumentType` values for `ch1:` chunk IDs
+of every summary subject (orchestrator ruling **O3**, same register; recorded for the human's
+review, reversible before acceptance). Additive: no formula, tag, field order, existing wire value
+or ordinal, record, frozen example or vector changes, and **no existing stable ID changes** (§11.13).
+
 Owner: domain-engineer (`modules/core/**`). Shared interface: `docs/agent-runs/phase-03/shared-contract.md`
 (S1-S5, with amendments A1 in S3a and A2 in S4), which this file follows and does not change.
 Changes made in repair 01 (after code review 01) and repair 02 (after code review 02) are listed
@@ -78,7 +84,7 @@ All enums are written as fixed, case-sensitive strings. Any other string is reje
 | `VerificationStatus` | `SUPPORTED` (all of the claim supported by cited evidence), `PARTIALLY_SUPPORTED`, `CONTRADICTED` (cited evidence contradicts it), `UNSUPPORTED` (evidence checked, does not support), `UNVERIFIABLE` (no stored record can verify it; labeled per CLAUDE.md rule 6). The first three require at least one evidence ID. |
 | `GraphNodeType` | `Researcher`, `AuthorMention`, `Work`, `Venue`, `Institution`, `Topic`, `TextChunk`, `DatasetSnapshot` (README spelling) |
 | `GraphEdgeType` | `AUTHORED`, `RESOLVES_TO`, `COAUTHORED_WITH` (the only undirected type), `PUBLISHED_IN`, `AFFILIATED_WITH`, `HAS_TOPIC`, `DERIVED_FROM`, `SUPPORTED_BY` |
-| `DocumentType` (added; chunk/profile ID input) | `WORK_ABSTRACT`, `WORK_METADATA`, `RESEARCHER_PROFILE`, `COLLABORATION_SUMMARY` |
+| `DocumentType` (added; chunk/profile ID input) | `WORK_ABSTRACT`, `WORK_METADATA`, `RESEARCHER_PROFILE`, `COLLABORATION_SUMMARY`; appended in Phase 8 (ruling O3, D8-1; §3.5): `COMMUNITY_PROFILE`, `COLLABORATION_PATH`, `TOPIC_SUMMARY`, `INSTITUTION_SUMMARY` |
 | `VenueType` (added) | `CONFERENCE`, `JOURNAL`, `WORKSHOP`, `BOOK`, `REPOSITORY`, `OTHER` |
 | `MatchCandidateKind` (Phase 4, approved 2026-11-08, G2-2) | `MENTION_MENTION` (two `am1:` mentions; symmetric), `WORK_WORK` (two `sw1:` source works; symmetric), `MENTION_PERSON_RECORD` (an `am1:` mention, left, and a DBLP person record `src1:dblp:homepages/<pid>`, right; directed) |
 | `UnsupportedIdentifierReason` (Phase 4, approved 2026-11-08, G2-10; §5.6) | `UNSUPPORTED_NAMESPACE`, `INVALID_FOR_NAMESPACE` |
@@ -86,7 +92,7 @@ All enums are written as fixed, case-sensitive strings. Any other string is reje
 | `IdentityStatus` (Phase 6, approved 2026-11-21 (G6-0, DP-4/DP-6), D4-7; §5.15) | `CLUSTERED` (two or more mentions), `SINGLETON_UNDECIDED` (a lone mention with an UNRESOLVED or CONFLICT decision), `SINGLETON` (otherwise) |
 | `BridgeMeasure` (Phase 6, approved 2026-11-21; §5.15) | `CROSS_COMMUNITY_DEGREE`, `COMMUNITIES_CONNECTED`, `PARTICIPATION_COEFFICIENT` |
 | `PathStatus` (Phase 6, approved 2026-11-21; §5.15) | `FOUND`, `NO_PATH_DIFFERENT_COMPONENT`, `NOT_FOUND_WITHIN_H`, `SAME_RESEARCHER`, `UNKNOWN_RESEARCHER` |
-| `SummarySubjectType` (Phase 6, approved 2026-11-21; §5.15; `ss1:` input) | `RESEARCHER`, `COMMUNITY`, `PATH`, `WORK`, `TOPIC` |
+| `SummarySubjectType` (Phase 6, approved 2026-11-21; §5.15; `ss1:` input) | `RESEARCHER`, `COMMUNITY`, `PATH`, `WORK`, `TOPIC`; appended in Phase 8 (H8-4, D8-1): `INSTITUTION` |
 | `LoadTarget` (Phase 6, approved 2026-11-21; §5.15) | `NEPTUNE`, `DYNAMODB`, `S3_VECTORS`, `S3` |
 | `TemporalMembershipMeasure` (Phase 6, DR6-1 option A, approved 2026-11-21; §5.15; `model/GraphEnums.scala`) | `COMPONENT_SIZE`, `COMMUNITY_SIZE`, `COMMUNITY_MEMBERSHIP_JACCARD`, `COMMUNITIES_CONNECTED` (separate from `CollaborationMetric`, which is unchanged) |
 
@@ -322,7 +328,7 @@ wire value. "Canonical (A, B)" is §4.
 | Author mention | `am1:` | `H(scholarchain/am1; sourceType, work's normalized sourceRecordId in that source (§2.1), position)`, position 1-based |
 | Authorship | `au1:` | `H(scholarchain/au1; workId, mentionId, researcherId)` |
 | Coauthor edge | `ce1:` | `H(scholarchain/ce1; A, B, windowStartYear, windowEndYear, policyVersion)` with canonical (A, B); self-pairs and start > end rejected |
-| Chunk or profile | `ch1:` | `H(scholarchain/ch1; entityId, sourceVersion, documentType, optional ordinal, textHash)`; ordinal is absent for one-unit documents such as a researcher profile, otherwise the 0-based chunk index |
+| Chunk or profile | `ch1:` | `H(scholarchain/ch1; entityId, sourceVersion, documentType, optional ordinal, textHash)`; ordinal is absent for one-unit documents such as a researcher profile, otherwise the 0-based chunk index. Document type per source (Phase 8, ruling O3; formula unchanged): `WORK_ABSTRACT` work abstract text; `WORK_METADATA` bibliographic metadata, also compact paper summaries (`WORK` summary subject); `RESEARCHER_PROFILE` researcher profiles (`RESEARCHER` subject); `COLLABORATION_SUMMARY` one pair's collaboration; `COMMUNITY_PROFILE` `COMMUNITY` summaries; `COLLABORATION_PATH` `PATH` summaries; `TOPIC_SUMMARY` `TOPIC` summaries; `INSTITUTION_SUMMARY` `INSTITUTION` summaries. Wire values are appended, never reordered, so no existing `ch1:` ID changes |
 | Graph edge | `ge1:` | `H(scholarchain/ge1; edgeType, from, to, policyVersion, list(sourceEvidence))`. Undirected types (`COAUTHORED_WITH`) use canonical (from, to); directed types keep order and reject self-loops. **Source evidence** = the sorted (byte-wise UTF-8), deduplicated, non-empty list of stable IDs of the records the edge is derived from: for `COAUTHORED_WITH` the `ce1:` coauthor edge ID (which carries window and policy); for `AUTHORED` the `au1:` authorship ID; for `RESOLVES_TO` the `md1:` match decision ID; otherwise the IDs of the deriving records. `graphEdge` and the GraphEdge validator apply one rule (`StableIds.sourceEvidenceError`): every entry must be a ScholarChain stable ID that validates, and for `COAUTHORED_WITH` a `ce1:` ID. |
 | Evidence | `ev1:` | `H(scholarchain/ev1; evidenceType, sourceUri, optional workId, optional chunkId, optional list(graphPath))`. Score, text and provenance are **not** inputs, so the same evidence retrieved by different runs has one ID that resolves to one stored record. Graph path (`StableIds.evidenceGraphPath`, review 01 N4): `COAUTHOR_EDGE` evidence names one undirected edge, so its path, when present, must be exactly two endpoints and is hashed in canonical pair order (§4); the ID does not depend on direction, and a stored reversed path is rejected. `GRAPH_PATH` evidence keeps path order **by design**: it is the ordered answer from a query's start node to its end node, and a claim cites the path as presented; the reversed walk is a different evidence record. |
 | Match decision | `md1:` | `H(scholarchain/md1; sourceId, targetId, policyVersion, runId)`; `sourceId` and `targetId` must be ScholarChain stable IDs (for example a mention `am1:` and a researcher), never raw source record IDs |
@@ -337,7 +343,7 @@ wire value. "Canonical (A, B)" is §4.
 | Mention pair (Phase 4, **approved 2026-11-08, G2-1**) | `mp1:` | `H(scholarchain/mp1; A, B)` with (A, B) the canonical order (§4) of two `am1:` IDs; self-pairs rejected. The work is not an input, because an `am1:` ID already names one position of one source work. |
 | Match candidate (Phase 4, **approved 2026-11-08, G2-1**) | `mc1:` | `H(scholarchain/mc1; candidateKind, leftId, rightId, featureSetVersion)`. For the symmetric kinds `MENTION_MENTION` and `WORK_WORK`, (left, right) is the canonical order (§4); `MENTION_PERSON_RECORD` is directed (left `am1:`, right `src1:dblp:homepages/<pid>`). Block keys, features, run and provenance are **not** inputs: the same compared pair under the same feature-set version has one ID in every run and from whichever blocks produced it (`StableIds.matchCandidate`, `matchCandidateSidesError`). |
 | Path evidence (Phase 6, **approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)**) | `pe1:` | `H(scholarchain/pe1; windowStartYear, windowEndYear, policyVersion, maxHops, sourceResearcherId, targetResearcherId, status wire value, list(researcherIds))` (repaired after review R-C1C2, ruling O3 F2: `maxHops` added after `policyVersion`). `maxHops` is the integer hop bound H of the query (>= 1), encoded like the years, so `NOT_FOUND_WITHIN_H` for H = 3 and for H = 6 are different IDs; the validator recomputes the ID with the record's `maxHops`. Path order is kept: a path from s to t is not the reversed path (the list is hashed as given, never sorted). Years are four-digit with start <= end; researcher IDs are `r1:` or `sr1:`; the list may be empty (statuses without a path). `StableIds.pathEvidence`. |
-| Semantic summary (Phase 6, **approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)**) | `ss1:` | `H(scholarchain/ss1; subjectType wire value, subjectId, windowStartYear, windowEndYear, templateVersion, textHash, list(sorted distinct evidenceIds))` (repaired after review R-C1C2, rulings O3 F3 and F9: evidence IDs added as the last input). `textHash` is the §3.2 text hash of the **full** summary text, as in `ch1:`; the record's `text` always holds the full text, and `textRef` is only an optional pointer to a copy and is not hashed. The evidence IDs (at least one, each a ScholarChain stable ID) are made distinct and sorted byte-wise (UTF-8, after NFC) by the formula, so input order and repeats do not change the ID. The validator recomputes the ID from the record (`text`, `evidenceIds` and the other inputs). `subjectId` must be of the subject type's kind (`StableIds.summarySubjectKinds`: researcher and community `r1:`/`sr1:`, path `pe1:`, work `w1:`/`wf1:`, topic `tp1:`/`tpf1:`). `StableIds.semanticSummary`. |
+| Semantic summary (Phase 6, **approved by independent review R-C1C2-2 (2026-11-21) under G6-0; signed off by the human on 2026-11-21 (Phase 6 decision register, round 2)**) | `ss1:` | `H(scholarchain/ss1; subjectType wire value, subjectId, windowStartYear, windowEndYear, templateVersion, textHash, list(sorted distinct evidenceIds))` (repaired after review R-C1C2, rulings O3 F3 and F9: evidence IDs added as the last input). `textHash` is the §3.2 text hash of the **full** summary text, as in `ch1:`; the record's `text` always holds the full text, and `textRef` is only an optional pointer to a copy and is not hashed. The evidence IDs (at least one, each a ScholarChain stable ID) are made distinct and sorted byte-wise (UTF-8, after NFC) by the formula, so input order and repeats do not change the ID. The validator recomputes the ID from the record (`text`, `evidenceIds` and the other inputs). `subjectId` must be of the subject type's kind (`StableIds.summarySubjectKinds`: researcher and community `r1:`/`sr1:`, path `pe1:`, work `w1:`/`wf1:`, topic `tp1:`/`tpf1:`, and, from Phase 8 (H8-4, D8-1), institution `in1:`/`inf1:`). The `INSTITUTION` subject type only widens the input domain: the formula, tag and field order are unchanged, so every existing `ss1:` ID is unchanged. `StableIds.semanticSummary`. |
 
 ### 3.6 ScholarChain researcher identity (`sr1:`)
 
@@ -1157,7 +1163,7 @@ entry. Window labels are §5.13 labels; `IntegrityViolation` also accepts `all`.
 | `PathLengthEstimate` | `windowLabel`, `componentId`, `componentSize`, `sampledSources`, `seed: Long`, `maxHops`, `averagePathLength: Option[Double]`, `effectiveDiameter90: Option[Double]`, `hopHistogram: Vector[HopCount(hops, pairs)]`, `truncated: Boolean` | histogram sorted by hops, distinct, hops in 1..maxHops, pairs >= 1; `averagePathLength` = the histogram mean; both doubles null for an empty histogram; sampledSources in 0..componentSize; diameter <= maxHops. The histogram is a sorted vector, not a map (§6: non-string map keys) |
 | `TemporalChange` | `researcherId`, `fromWindow`, `toWindow`, `metric: CollaborationMetric`, `fromValue`, `toValue`, `delta` (all `Option[Double]`), `comparabilityNote` | windows differ; metric is a researcher measure (`COMPONENT_ID`, `COMMUNITY_ID`, `SHORTEST_PATH_LENGTH`, `JOINT_PUBLICATION_COUNT` rejected); delta = to − from when both are set, else null |
 | `TemporalMembershipChange` (DR6-1 option A, approved 2026-11-21) | `researcherId`, `fromWindow`, `toWindow`, `measure: TemporalMembershipMeasure`, `fromValue`, `toValue`, `delta`, `overlap` (all `Option[Double]`), `comparabilityNote` | semantics and rules below |
-| `SemanticSummary` | `summaryId` (`ss1:`), `windowLabel`, `subjectType: SummarySubjectType`, `subjectId`, `text`, `textRef: Option[String]`, `evidenceIds`, `metricsUsed: Map[String,String]`, `templateVersion` | subject ID of the type's kind (researcher; community = a researcher label; path = `pe1:`; work; topic); evidence IDs non-empty, stable IDs, sorted, distinct; `text` holds the full summary and `textRef` (optional absolute URI) only points to a copy; `summaryId` recomputed from the record (full `text`, `evidenceIds`, subject, window, template) |
+| `SemanticSummary` | `summaryId` (`ss1:`), `windowLabel`, `subjectType: SummarySubjectType`, `subjectId`, `text`, `textRef: Option[String]`, `evidenceIds`, `metricsUsed: Map[String,String]`, `templateVersion` | subject ID of the type's kind (researcher; community = a researcher label; path = `pe1:`; work; topic; institution = `in1:`/`inf1:`, Phase 8, H8-4); evidence IDs non-empty, stable IDs, sorted, distinct; `text` holds the full summary and `textRef` (optional absolute URI) only points to a copy; `summaryId` recomputed from the record (full `text`, `evidenceIds`, subject, window, template) |
 | `IntegrityViolation` | `code`, `windowLabel` (or `all`), `entityIds`, `detail` | code `[A-Z][A-Z0-9_]*`; entity IDs non-empty stable IDs, sorted, distinct; for `DUPLICATE_SLOT_SPLIT_IDENTITY`, `entityIds` hold only researcher IDs and author mention IDs, at least two of each, and `detail` contains at least one `sw1:` source work ID token and the substring `authorCount` (exact check in §5.14) |
 | `LoadManifest` | `target: LoadTarget`, `format`, `runId`, `files: Vector[LoadFile(path, sha256, bytes, records)]`, `schemaVersions: Map[String,Int]` | `runId` = provenance run; files non-empty, `path` an absolute URI, sorted, distinct; sha256 hex; counts >= 0; schema versions >= 1 |
 
@@ -2463,3 +2469,32 @@ record, field set, wire value, frozen example or vector changes.
 
 Downstream: spark (S6: a Jaccard test that uses the reference must pass the researcher ID). Other
 modules: no change.
+
+### 11.13 Phase 8 work order D8-1 (INSTITUTION summary subject, chunk document types; additive)
+
+Authority: human decision **H8-4** (`INSTITUTION` semantic-summary subject type, approved on the
+conditions: existing stable IDs unchanged, contracts compatible, regression tests, documentation)
+and orchestrator ruling **O3** (the `DocumentType` values that `ch1:` chunk IDs need for every
+summary subject, under the same conditions; recorded for the human's review, reversible before
+acceptance), both in `docs/agent-runs/phase-08/decision-register.md`.
+
+**No existing stable ID changes.** No formula, tag, field order, existing wire value or ordinal,
+record, field set, frozen example, validator message or vector file changes. The `ss1:` and `ch1:`
+formulas are unchanged; only the set of accepted inputs grows. New values are appended last.
+
+| Item | Change |
+|---|---|
+| H8-4 (enum) | `SummarySubjectType.Institution`, wire `INSTITUTION`, appended last (`model/GraphEnums.scala`); §1. |
+| H8-4 (ID input domain) | `StableIds.summarySubjectKinds(Institution)` = `InstitutionKinds` (`in1:`, `inf1:`); the `SemanticSummary` validator uses `summarySubjectKinds`, so it accepts an institution subject and rejects any other kind under `INSTITUTION`; §3.5, §5.15. |
+| O3 (enum) | `DocumentType.CommunityProfile` (`COMMUNITY_PROFILE`), `CollaborationPath` (`COLLABORATION_PATH`), `TopicSummary` (`TOPIC_SUMMARY`), `InstitutionSummary` (`INSTITUTION_SUMMARY`), appended after the original four (`model/Enums.scala`); researcher profiles keep `RESEARCHER_PROFILE` and compact paper summaries keep `WORK_METADATA`; §1, §3.5. |
+| Tests | `Phase8EnumExtensionSuite`: literal `ss1:` IDs for an `INSTITUTION` subject with an `in1:` and an `inf1:` ID, literal `ch1:` IDs for each new document type (with and without ordinal), rejection of other kinds under `INSTITUTION` and of `in1:` under `TOPIC`, validator acceptance and rejection, wire and codec round trips, and ordinal pins for the old values. Expected values recomputed independently by `src/test/python/stable_id_vectors_p8.py` (standard library only; it first reproduces the frozen `ch1:` `WORK_ABSTRACT` and `inf1:` values). `Phase6ContractSuite` wire-list pin extended by `INSTITUTION`. The frozen-vector suites (`StableIdSuite`, `StableIdVectorSuite`, `Phase6LayoutSuite`) are unchanged. |
+
+**Behaviour that widens, and downstream compile impact.** Scala 3 with `-Werror` makes a
+non-exhaustive `match` on either enum a compile error. storage: `VectorMetadata` matches
+`SummarySubjectType` exhaustively and needs an `Institution` case (storage-engineer, S8-1);
+`IndexSchemas.forSubject` finds no index for `INSTITUTION` until an index lists it (behaviour, not
+compile). The storage and `tests/**` fixture embedders match with a wildcard case and still
+compile. spark: `SummariesJob` iterates `SummarySubjectType.values` for its counters, so future run
+manifests gain a zero counter `summaries.INSTITUTION`; no code change. No code outside core
+matches on `DocumentType`. Any consumer that lists `values` of either enum sees the appended
+values.

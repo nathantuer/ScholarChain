@@ -269,6 +269,22 @@ enum DocumentType(val wire: String) {
 
   /** Generated summary text of one researcher pair's collaboration. */
   case CollaborationSummary extends DocumentType("COLLABORATION_SUMMARY")
+
+  // Phase 8 (orchestrator ruling O3 under human decision H8-4): appended after the original four,
+  // so existing wire values, ordinals and `ch1:` IDs are unchanged. Researcher profiles keep
+  // RESEARCHER_PROFILE and compact paper summaries keep WORK_METADATA.
+
+  /** Semantic summary text of a coauthorship community (`COMMUNITY` summary subject). */
+  case CommunityProfile extends DocumentType("COMMUNITY_PROFILE")
+
+  /** Semantic summary text of a collaboration path (`PATH` summary subject, `pe1:` subject). */
+  case CollaborationPath extends DocumentType("COLLABORATION_PATH")
+
+  /** Semantic summary text of a research topic (`TOPIC` summary subject). */
+  case TopicSummary extends DocumentType("TOPIC_SUMMARY")
+
+  /** Semantic summary text of an institution (`INSTITUTION` summary subject). */
+  case InstitutionSummary extends DocumentType("INSTITUTION_SUMMARY")
 }
 
 object DocumentType {

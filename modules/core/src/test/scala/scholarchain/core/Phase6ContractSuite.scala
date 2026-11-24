@@ -983,7 +983,8 @@ class Phase6ContractSuite extends munit.FunSuite {
     )
     assertEquals(
       SummarySubjectType.values.map(_.wire).toVector,
-      Vector("RESEARCHER", "COMMUNITY", "PATH", "WORK", "TOPIC")
+      // INSTITUTION appended last in Phase 8 (H8-4); the first five keep their order.
+      Vector("RESEARCHER", "COMMUNITY", "PATH", "WORK", "TOPIC", "INSTITUTION")
     )
     IdentityStatus.values.foreach(v =>
       assertEquals(Json.parse[IdentityStatus](Json.compact(v)), Right(v))

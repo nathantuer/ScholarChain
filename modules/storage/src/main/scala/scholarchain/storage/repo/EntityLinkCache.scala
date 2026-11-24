@@ -62,7 +62,12 @@ object EntityLink {
       ),
       Option.when(l.displayName.strip().isEmpty)("displayName is blank"),
       Option.when(l.evidenceIds.isEmpty)("evidenceIds must not be empty (provenance)"),
-      l.evidenceIds.find(e => StableIds.kindOf(e).isEmpty).map(e => s"'$e' is not a stable ID"),
+      // R-P7-4 NIT-A (S8-1): an off-contract ID is named by a hash prefix, never echoed.
+      l.evidenceIds
+        .find(e => StableIds.kindOf(e).isEmpty)
+        .map(e =>
+          s"an evidence ID (sha256=${IdEncoding.sha256Hex(e.getBytes("UTF-8")).take(16)}) is not a stable ID"
+        ),
       Option.when(l.evidenceIdsOmitted < 0L)("evidenceIdsOmitted is negative")
     ).flatten
 }
@@ -82,7 +87,13 @@ final class EntityLinkCache(ops: KeyValueOps, itemThresholdBytes: Long, resultBo
       val json = Json.canonical(l)
       val key = ItemKey(l.lookupKey, s"${l.graphRunId}#${l.researcherId}")
       ItemCodec.checkSize(
-        ItemCodec.common(key, json, 1, l.graphRunId, IdEncoding.sortedDistinct(l.evidenceIds)) ++
+        ItemCodec.common(
+          key,
+          json,
+          EntityLinkCache.SchemaVersion,
+          l.graphRunId,
+          IdEncoding.sortedDistinct(l.evidenceIds)
+        ) ++
           Map(
             "researcherId" -> AttrValue.S(l.researcherId),
             "graphRunId" -> AttrValue.S(l.graphRunId),
@@ -113,12 +124,37 @@ final class EntityLinkCache(ops: KeyValueOps, itemThresholdBytes: Long, resultBo
         .flatMap(_ => ops.queryAll(lookupKey, Some(s"$graphRunId#"), resultBound))
         .flatMap { items =>
           val ls = items.map(i =>
-            ItemCodec
-              .verifiedRecord(i)
+            EntityLinkCache
+              .checkSchemaVersion(i)
+              .flatMap(ItemCodec.verifiedRecord)
               .flatMap(j =>
                 Json.parse[EntityLink](j).left.map(m => StoreError.validation("CORRUPT_ITEM", m))
               )
           )
           ls.collectFirst { case Left(e) => e }.toLeft(ls.collect { case Right(l) => l })
         }
+}
+
+object EntityLinkCache {
+
+  /**
+   * Item `schemaVersion` written since S8-1 (R-P7-3 NIT-6): 2, because `evidenceIdsOmitted` was
+   * added after version 1. Nothing has been loaded yet; readers accept 1 and 2.
+   */
+  val SchemaVersion: Int = 2
+  val ReadableSchemaVersions: Set[Long] = Set(1L, 2L)
+
+  /** The item when its `schemaVersion` is readable, else `CORRUPT_ITEM`. */
+  def checkSchemaVersion(i: Item): Either[StoreError, Item] =
+    i.get(Attr.SchemaVersion) match {
+      case Some(AttrValue.N(n)) if n.isValidLong && ReadableSchemaVersions.contains(n.toLong) =>
+        Right(i)
+      case other =>
+        Left(
+          StoreError.validation(
+            "CORRUPT_ITEM",
+            s"entity-link schemaVersion ${other.fold("absent")(_ => "unsupported")}"
+          )
+        )
+    }
 }

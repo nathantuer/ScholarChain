@@ -21,6 +21,16 @@ trait VectorStore {
   def getVectors(index: String, keys: Vector[String]): Either[StoreError, Vector[VectorRecord]]
 
   /**
+   * `GetVectors` for keys and metadata only (`returnData = false`, review R-P8 NIT-6): the records'
+   * `data` may be empty. Adapters that cannot omit data fall back to [[getVectors]].
+   */
+  def getVectorMetadata(
+      index: String,
+      keys: Vector[String]
+  ): Either[StoreError, Vector[VectorRecord]] =
+    getVectors(index, keys)
+
+  /**
    * `QueryVectors` with `topK` in 1..100 (section 5.6), the query dimension equal to the index's,
    * and a filter on filterable keys only. Results by ascending distance, ties by key.
    */

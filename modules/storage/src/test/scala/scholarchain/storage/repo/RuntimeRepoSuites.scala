@@ -202,6 +202,20 @@ class EntityLinkCacheSuite extends FunSuite {
     )
   }
 
+  test("NIT-6 (S8-1): items are written with schemaVersion 2; readers accept 1 and 2 only") {
+    val t = fakeTable()
+    val c = new EntityLinkCache(ops(t), 300L * 1024L, 20)
+    val l = link(s"orcid:$Orcid", LinkKind.Orcid)
+    assertEquals(c.item(l).map(_.get(Attr.SchemaVersion)), Right(Some(AttrValue.N(2))))
+    c.put(l)
+    val stored = t.snapshot.head
+    Vector(1, 2, 3).foreach { v =>
+      t.put(stored.updated(Attr.SchemaVersion, AttrValue.N(v)), None)
+      val got = c.lookup(s"orcid:$Orcid", GraphRunId).left.map(_.code)
+      assertEquals(got, if (v == 3) Left("CORRUPT_ITEM") else Right(Vector(l)), s"version $v")
+    }
+  }
+
   test("S7-5: evidenceIdsOmitted is absent at 0 and stored, read back and validated otherwise") {
     val t = fakeTable()
     val c = new EntityLinkCache(ops(t), 300L * 1024L, 20)

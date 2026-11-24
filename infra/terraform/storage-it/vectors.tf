@@ -10,18 +10,30 @@
 # fits every CLASSIC limit, so no index-mode setting is made here.
 
 locals {
-  # IndexSchemas.CommonNonFilterable (sorted, as IndexSpec stores it).
+  # IndexSchemas.CommonNonFilterable after the Phase 8 change (STORAGE.md section 16.6), sorted as
+  # IndexSpec stores it: 7 keys. Phase 7 had 6 keys including embeddingModel; embeddingModel is
+  # filterable since Phase 8 (every query filters on it, section 16.7), and chunkCount and
+  # ingestRunId are new non-filterable keys. The indexes were never created, so this is not a
+  # migration.
   common_non_filterable = [
-    "embeddingModel",
+    "chunkCount",
     "evidenceCount",
     "evidenceRef",
+    "ingestRunId",
     "templateVersion",
     "textHash",
     "textS3Uri",
   ]
 
-  # The five Phase 8 indexes (IndexSchemas.all). paper-abstract-v1 adds venueEdgeId (7 keys; the
-  # limit is 10 per index [V9]).
+  # The five Phase 8 indexes (IndexSchemas.all). paper-abstract-v1 adds venueEdgeId (8 keys; the
+  # limit is 10 per index [V9]); the other four have the 7 common keys.
+  #
+  # IMMUTABLE: name, dimension, distance metric, data type and the non-filterable key set cannot
+  # change on an existing index. Any change to one of them is a NEW index name (for example
+  # researcher-profile-v2: a new IndexSchemas entry first, then a new key here), never an edit of
+  # an existing entry (STORAGE.md section 16.6, "Migration"). Terraform would plan an edit here as
+  # destroy and re-create, which deletes every vector of that index: a plan that shows a replace of
+  # aws_s3vectors_index.production is a stop condition (README section 11).
   production_indexes = {
     "researcher-profile-v1"        = local.common_non_filterable
     "collaboration-community-v1"   = local.common_non_filterable
@@ -30,7 +42,8 @@ locals {
     "topic-institution-summary-v1" = local.common_non_filterable
   }
 
-  # Created only when Phase 8 has fixed the dimension (variables.tf).
+  # Created only when the dimension is set (variables.tf; 1024 for the Phase 8 run, Titan Text
+  # Embeddings V2, bedrock-titan-verification.md).
   production_indexes_enabled = var.production_index_dimension == null ? {} : local.production_indexes
 
   # S3VectorsIT.TestIndex (STORAGE.md section 9; S7-4 report).
@@ -71,6 +84,8 @@ resource "aws_s3vectors_index" "it_test" {
   }
 }
 
+# Every attribute below is immutable (see the comment on local.production_indexes): a change is a
+# new index name, never an in-place edit.
 resource "aws_s3vectors_index" "production" {
   for_each = local.production_indexes_enabled
 
@@ -85,6 +100,7 @@ resource "aws_s3vectors_index" "production" {
   }
 
   tags = {
-    Name = each.key
+    Name  = each.key
+    phase = "phase-08"
   }
 }

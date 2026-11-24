@@ -425,6 +425,50 @@ class NeptuneLoaderSuite extends FunSuite {
     assertEquals(env.occupant, Some((GraphRunId, OccupantState.Loaded, LoadRunC)))
   }
 
+  /** A crashed invocation A with both vertex loads recorded, abandoned; ready for a retry. */
+  private def crashedAfterVertices(): Env = {
+    val env = new Env
+    val crashing =
+      new Hooked(env.graph, n => if (n == 3) throw new RuntimeException("loader process died"))
+    intercept[RuntimeException](env.load(LoadRunA, crashing))
+    assert(env.registry.abandonLoad(Cluster, G, LoadRunA, GraphRunId).isRight)
+    env
+  }
+
+  /** `env.graph` with every status's `sourceUri` replaced by `f(original)`. */
+  private def statusSource(env: Env)(f: Option[String] => Option[String]): GraphBulkLoader =
+    new Hooked(env.graph) {
+      override def loadStatus(id: String, page: Int) =
+        env.graph.loadStatus(id, page).map(s => s.copy(sourceUri = f(s.sourceUri)))
+    }
+
+  test("NIT-2 (S8-1): an earlier header with another manifestSha256 is not adopted (priorLoads)") {
+    val env = crashedAfterVertices()
+    val key = ItemKey(LoadRunA, RunLedger.HeaderSk)
+    val h = env.ledgerTable.get(key, consistent = true).toOption.flatten.get
+    val forged = h.updated("manifestSha256", AttrValue.S("f" * 64))
+    assert(env.ledgerTable.put(forged, None).isRight)
+    val r = env.load(LoadRunC)
+    assertEquals(r.outcome, LoadOutcome.Succeeded, r.detail)
+    assertEquals(r.report.get.counters.getOrElse("adoptedLoads", 0L), 0L)
+    assertEquals(env.sources, vertexSources ++ vertexSources ++ edgeSources)
+  }
+
+  test("NIT-2 (S8-1): a recorded load whose Neptune sourceUri is another file is not adopted") {
+    val env = crashedAfterVertices()
+    val other = source("vertices-other")
+    val r = env.load(LoadRunC, statusSource(env)(_.map(_ => other)))
+    assertEquals(r.report.flatMap(_.counters.get("adoptedLoads")).getOrElse(0L), 0L)
+    assertEquals(env.sources.take(4), vertexSources ++ vertexSources)
+  }
+
+  test("NIT-3 (S8-1): a running recorded load with no sourceUri stops AMBIGUOUS_LOAD") {
+    val env = crashedAfterVertices()
+    val r = env.load(LoadRunC, statusSource(env)(_ => None))
+    assertEquals(r.code, Some("AMBIGUOUS_LOAD"))
+    assertEquals(env.sources, vertexSources) // nothing resubmitted
+  }
+
   test("OCCUPANT_LOST (R-D7-2 MINOR-2): abandoned and re-claimed between two submissions") {
     val env = new Env
     // The re-claim happens right after the first request returns, before the second re-check.

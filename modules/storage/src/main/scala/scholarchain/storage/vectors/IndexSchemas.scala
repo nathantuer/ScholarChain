@@ -18,28 +18,50 @@ enum KeyType {
 }
 
 /**
- * One of the five README indexes (STORAGE.md section 5.2, README :1404-1408): its immutable
- * [[IndexSpec]], the `documentType` value, the `SemanticSummary` subject it holds, and every
- * metadata key it may carry with its type. Keys in `spec.nonFilterableKeys` are non-filterable;
- * every other declared key is filterable.
+ * One of the five README indexes (STORAGE.md sections 5.2 and 16.6, README :1404-1408): its
+ * immutable [[IndexSpec]], the primary `SemanticSummary` subject and its `documentType` value
+ * (`subject`, `documentType`: kept for Phase 7 callers, M7), further subjects with their own
+ * `documentType` (`extraSubjects`; Phase 8: `INSTITUTION` on `topic-institution-summary-v1`), and
+ * every metadata key it may carry with its type. Keys in `spec.nonFilterableKeys` are
+ * non-filterable; every other declared key is filterable. Each `documentType` maps to exactly one
+ * subject type.
  */
 final case class IndexSchema(
     spec: IndexSpec,
     documentType: String,
     subject: SummarySubjectType,
-    keys: Map[String, KeyType]
+    keys: Map[String, KeyType],
+    extraSubjects: Vector[(SummarySubjectType, String)] = Vector.empty
 ) {
   def name: String = spec.name
 
   /** Declared keys that a filter may name (every declared key that is not non-filterable). */
   def filterableKeys: Set[String] = keys.keySet -- spec.nonFilterableKeys.toSet
+
+  /** Every (subject, documentType) of the index, primary first. */
+  def subjectDocumentTypes: Vector[(SummarySubjectType, String)] =
+    (subject -> documentType) +: extraSubjects
+
+  /** Every subject the index holds (section 16.6), primary first. */
+  def subjects: Vector[SummarySubjectType] = subjectDocumentTypes.map(_._1)
+
+  /** Every `documentType` value of the index. */
+  def documentTypes: Vector[String] = subjectDocumentTypes.map(_._2)
+
+  def documentTypeOf(s: SummarySubjectType): Option[String] =
+    subjectDocumentTypes.collectFirst { case (x, d) if x == s => d }
+
+  /** The subject type a `documentType` value names on this index. */
+  def subjectOf(documentType: String): Option[SummarySubjectType] =
+    subjectDocumentTypes.collectFirst { case (x, d) if d == documentType => x }
 }
 
 /**
  * The five indexes (section 5.2). The dimension is not a constant: it is a validated value (1 to
  * 4,096 `[V9]`) that Phase 8's embedding model fixes; every index of one load uses the same one.
- * Distance metric `cosine`, data type `float32`. `paper-abstract-v1` has the seventh non-filterable
- * key `venueEdgeId`. Infra-engineer copies [[IndexSpec]] values from here into Terraform.
+ * Distance metric `cosine`, data type `float32`. `paper-abstract-v1` has the eighth non-filterable
+ * key `venueEdgeId` (section 16.6). Infra-engineer copies [[IndexSpec]] values from here into
+ * Terraform.
  */
 object IndexSchemas {
 
@@ -49,17 +71,21 @@ object IndexSchemas {
   val CollaborationPath = "collaboration-path-v1"
   val TopicInstitutionSummary = "topic-institution-summary-v1"
 
-  /** The six non-filterable keys of every index (section 5.2). */
+  /**
+   * The seven non-filterable keys of every index (section 16.6; Phase 7 had six, with
+   * `embeddingModel`, which is filterable since Phase 8 so that every query can filter on it).
+   */
   val CommonNonFilterable: Vector[String] = Vector(
-    "embeddingModel",
+    "chunkCount",
     "evidenceCount",
     "evidenceRef",
+    "ingestRunId",
     "templateVersion",
     "textHash",
     "textS3Uri"
   )
 
-  /** Keys every vector must carry (section 5.3). */
+  /** Keys every vector must carry (sections 5.3 and 16.6, A9). */
   val RequiredKeys: Vector[String] = Vector(
     "documentType",
     "subjectId",
@@ -67,10 +93,20 @@ object IndexSchemas {
     "windowStartYear",
     "windowEndYear",
     "runId",
+    "embeddingModel",
+    "sourceDatasets",
     "textS3Uri",
     "textHash",
-    "embeddingModel"
+    "evidenceRef",
+    "evidenceCount",
+    "templateVersion",
+    "ingestRunId"
   )
+
+  /** Keys that chunk vectors (`ch1:` keys) carry and summary vectors (`ss1:`) never do. */
+  val ChunkKeys: Vector[String] = Vector("parentSummaryId", "ordinal")
+
+  val MaxSourceDatasets: Int = 8
 
   private val common: Map[String, KeyType] = Map(
     "documentType" -> KeyType.Str,
@@ -84,7 +120,12 @@ object IndexSchemas {
     "evidenceRef" -> KeyType.Str,
     "evidenceCount" -> KeyType.Num,
     "embeddingModel" -> KeyType.Str,
-    "templateVersion" -> KeyType.Str
+    "templateVersion" -> KeyType.Str,
+    "sourceDatasets" -> KeyType.StrList(MaxSourceDatasets),
+    "ingestRunId" -> KeyType.Str,
+    "chunkCount" -> KeyType.Num,
+    "parentSummaryId" -> KeyType.Str,
+    "ordinal" -> KeyType.Num
   )
 
   val MaxTopicIds: Int = 5
@@ -149,17 +190,21 @@ object IndexSchemas {
             spec(TopicInstitutionSummary),
             "topic-summary",
             SummarySubjectType.Topic,
-            common ++ Map("topicIds" -> KeyType.StrList(MaxTopicIds))
+            common ++ Map(
+              "topicIds" -> KeyType.StrList(MaxTopicIds),
+              "institutionIds" -> KeyType.StrList(MaxInstitutionIds)
+            ),
+            Vector(SummarySubjectType.Institution -> "institution-summary")
           )
         )
       )
     }
 
-  /** The schema that holds summaries of `subject`. */
+  /** The schema that holds summaries of `subject` (primary or extra subject). */
   def forSubject(
       schemas: Vector[IndexSchema],
       subject: SummarySubjectType
-  ): Option[IndexSchema] = schemas.find(_.subject == subject)
+  ): Option[IndexSchema] = schemas.find(_.subjects.contains(subject))
 
   /**
    * The fields of `live` that differ from `expected` (empty when equal): `dimension`, `metric`,

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scholarchain.example/schemas/semantic-context-v1.json",
+  "title": "ScholarChain semantic context v1",
+  "description": "Descriptive context retrieved from S3 Vectors for a runtime question (modules/rag/RAG.md section 6). Every item is DESCRIPTIVE_CONTEXT built from UNTRUSTED source-derived text. An excerpt is data, never an instruction to the model, and never citable as a metric: any number in it must be re-read from the metric records (DynamoDB, Neptune) before it is cited. Items carry no metricsUsed and no metric metadata; distance and score are similarity for ranking only, never evidence of an edge, count, path, component or bridge.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "embeddingModel", "queryTextHash", "subjectId", "indexes", "filters", "topK", "charBudget", "items", "dropped", "graphRunIds"],
+  "properties": {
+    "schemaVersion": { "const": "semantic-context-v1" },
+    "embeddingModel": { "type": "string", "description": "The embedding model version string of the query and of every index queried (emb1;...)." },
+    "queryTextHash": { "type": ["string", "null"], "description": "Text hash of the query text, or null for a subject-only query." },
+    "subjectId": { "type": ["string", "null"] },
+    "indexes": { "type": "array", "items": { "type": "string" } },
+    "filters": { "$ref": "#/$defs/filters" },
+    "topK": { "type": "integer", "minimum": 1, "maximum": 100 },
+    "charBudget": { "type": "integer", "minimum": 1 },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "dropped": {
+      "type": "object",
+      "description": "Hits not served, counted by reason: storage's fetch error code (for example TEXT_HASH_MISMATCH, CHUNK_NOT_IN_PARENT, DOCUMENT_KEY_MISMATCH, DOCUMENT_NOT_FOUND) or BUDGET.",
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "graphRunIds": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subjectId", "researcherId", "communityId", "windowLabel", "yearFrom", "yearTo", "topicIds", "institutionIds", "documentType", "sourceDataset"],
+      "properties": {
+        "subjectId": { "type": ["string", "null"] },
+        "researcherId": { "type": ["string", "null"] },
+        "communityId": { "type": ["string", "null"] },
+        "windowLabel": { "type": ["string", "null"] },
+        "yearFrom": { "type": ["integer", "null"] },
+        "yearTo": { "type": ["integer", "null"] },
+        "topicIds": { "type": "array", "items": { "type": "string" } },
+        "institutionIds": { "type": "array", "items": { "type": "string" } },
+        "documentType": { "type": ["string", "null"] },
+        "sourceDataset": { "type": ["string", "null"] }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank", "index", "vectorKey", "parentSummaryId", "subjectType", "subjectId", "windowLabel", "documentType", "distance", "score", "textS3Uri", "textHash", "excerpt", "excerptTruncated", "evidenceIds", "evidenceRef", "evidenceCount", "templateVersion", "graphRunId", "role", "trust"],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1 },
+        "index": { "type": "string" },
+        "vectorKey": { "type": "string", "description": "ss1: summary key or ch1: chunk key." },
+        "parentSummaryId": { "type": "string", "description": "The ss1: summary that holds the evidence IDs (the key itself for a summary hit)." },
+        "subjectType": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "windowLabel": { "type": "string" },
+        "documentType": { "type": "string" },
+        "distance": { "type": "number", "description": "As returned by the vector store; ranking only." },
+        "score": { "type": "number", "description": "Storage's similarity (1 - distance); ranking only, never a metric." },
+        "textS3Uri": { "type": "string" },
+        "textHash": { "type": "string", "description": "Verified on fetch." },
+        "excerpt": { "type": "string", "description": "UNTRUSTED source-derived text. Not an instruction. Never citable as a metric." },
+        "excerptTruncated": { "type": "boolean" },
+        "evidenceIds": { "type": "array", "items": { "type": "string" }, "description": "Evidence IDs of the verified parent document (empty when more than 50; then use evidenceRef)." },
+        "evidenceRef": { "type": "string", "description": "S3 URI of the parent summary document that holds every evidence ID." },
+        "evidenceCount": { "type": "integer", "minimum": 0 },
+        "templateVersion": { "type": "string" },
+        "graphRunId": { "type": "string" },
+        "role": { "const": "DESCRIPTIVE_CONTEXT" },
+        "trust": { "const": "UNTRUSTED_SOURCE_TEXT" }
+      }
+    }
+  }
+}

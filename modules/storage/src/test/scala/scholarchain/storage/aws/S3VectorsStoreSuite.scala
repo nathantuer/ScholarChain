@@ -65,8 +65,9 @@ class S3VectorsStoreSuite extends FunSuite {
     override def queryVectors(r: QueryVectorsRequest): QueryVectorsResponse = {
       queries += r; maybeFail(); QueryVectorsResponse.builder().vectors(queryOut.asJava).build()
     }
+    val gets = mutable.ArrayBuffer.empty[GetVectorsRequest]
     override def getVectors(r: GetVectorsRequest): GetVectorsResponse = {
-      maybeFail(); GetVectorsResponse.builder().vectors(getOut.asJava).build()
+      gets += r; maybeFail(); GetVectorsResponse.builder().vectors(getOut.asJava).build()
     }
   }
 
@@ -239,5 +240,25 @@ class S3VectorsStoreSuite extends FunSuite {
         .build()
     )
     assertEquals(new S3VectorsStore(s, Bucket).getVectors("i", Vector(key)), Right(Vector(rec)))
+    assertEquals(s.gets.map(_.returnData.booleanValue).toVector, Vector(true))
+  }
+
+  test("getVectorMetadata sends returnData(false) and returns records without data (NIT-6)") {
+    val s = new Stub
+    s.getOut = Vector(
+      GetOutputVector
+        .builder()
+        .key(key)
+        .metadata(S3VectorsStore.metadataDocument(md))
+        .build()
+    )
+    assertEquals(
+      new S3VectorsStore(s, Bucket).getVectorMetadata("i", Vector(key)),
+      Right(Vector(rec.copy(data = Vector.empty)))
+    )
+    assertEquals(
+      s.gets.map(r => (r.returnData.booleanValue, r.returnMetadata.booleanValue)).toVector,
+      Vector((false, true))
+    )
   }
 }

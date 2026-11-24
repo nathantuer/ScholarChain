@@ -196,4 +196,14 @@ class RetryPolicySuite extends FunSuite {
     Sleeper.real.sleep(0L)
     assert(MonotonicClock.system.nowMillis() >= 0L)
   }
+
+  test("NIT-1 (S8-1): toStoreError sanitises the original code in its message") {
+    val f = RetryFailure(
+      StoreError(ErrorClass.Throttling, "Slow Down<x>", "throttled", Some(503)),
+      3,
+      RetryStop.AttemptsExhausted
+    )
+    val e = Retrier.toStoreError(f)
+    assertEquals(e.message, "SlowDownx after 3 attempt(s): throttled")
+  }
 }

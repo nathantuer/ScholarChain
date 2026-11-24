@@ -1,0 +1,3 @@
+No Phase 8 commit yet. The human stages, commits and pushes; record the accepted commit hash here
+afterwards. Base commit at the start of Phase 8: ae046ce (Phase 7: storage adapters and loading
+(local implementation accepted; AWS integration deferred)).

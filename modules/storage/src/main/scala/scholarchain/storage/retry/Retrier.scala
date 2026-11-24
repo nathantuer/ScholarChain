@@ -1,5 +1,6 @@
 package scholarchain.storage.retry
 
+import scholarchain.storage.load.IssueCodes
 import scholarchain.storage.ports.StoreError
 
 /**
@@ -66,7 +67,7 @@ object Retrier {
       StoreError(
         f.error.errorClass,
         stop.wire,
-        s"${f.error.code} after ${f.attempts} attempt(s): ${f.error.message}",
+        s"${IssueCodes.clean(f.error.code)} after ${f.attempts} attempt(s): ${f.error.message}",
         f.error.httpStatus
       )
   }

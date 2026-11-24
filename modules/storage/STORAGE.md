@@ -40,7 +40,7 @@ amendment (S7-0R) cites that file. Tags:
   limit is a configuration value with a validated range, and every behaviour marked `[U]` that the
   design relies on has a `RequiresAws` test (§9) that checks it.
 - **`[P6]`**: observed read-only in the Phase 6 EMR run e301 outputs
-  (`~/ScholarChain-private/p6-emr-e301/graph-root/`, run
+  (`<private-backup>/graph-root/`, run
   `run1:5a1e3c00-0000-4000-8000-00000000e301`): manifest JSON, file lists, CSV headers, and
   aggregate counts only. No data was copied.
 
@@ -1113,7 +1113,7 @@ Classification follows the DynamoDB error documentation `[V7]`:
 
 Phase 7 implements the abstractions, validation, batching, retries, fakes and fixture tests.
 Embedding generation and index population are Phase 8 (P7-0). No vector of real data is written
-in Phase 7.
+in Phase 7. Phase 8 changes to the §5.2 schemas and metadata, ingestion and retrieval: §16.
 
 ### 5.1 Limits (every one a validated configuration value)
 
@@ -1132,13 +1132,14 @@ it holds in either mode and in any older bucket; it uses no ENHANCED-only featur
   characters per value (§5.3), far below.
 - Metadata keys per vector: up to 50 `[V9]`. Key names: up to 63 characters `[V9]`.
 - Non-filterable metadata keys per index: up to 10, declared at index creation `[V9]`. Design: 6
-  (7 for `paper-abstract-v1`, §5.2).
+  (7 for `paper-abstract-v1`, §5.2). **Phase 8: 7 (8), §16.6.**
 - Immutable after creation: index name, dimension, distance metric, non-filterable keys `[V9]`.
   A change to any of them is a new index (`-v2`).
 - Index name: 3 to 63 characters, lower-case letters, digits, `-` and `.`, starting and ending
   with a letter or digit `[V9]`; the five names in §5.2 are valid.
 - Vector key length: **not stated** on the pages read `[U]`. Keys are 68-character `ss1:` IDs;
   the validator requires a valid `ss1:` ID, and a configured maximum (default 1,024) is checked.
+  **Phase 8: `ss1:` or `ch1:` chunk keys, §16.2.**
 - `PutVectors`: 1 to 500 vectors per call, request payload up to 20 MiB `[V9]`.
 - Write rate per index: up to 1,000 Put/Delete requests and 2,500 vectors per second `[V9]`. The
   loader is throttle-driven (429 backoff) and never assumes the rate is available.
@@ -1157,6 +1158,9 @@ it holds in either mode and in any older bucket; it uses no ENHANCED-only featur
 One vector bucket (name from Terraform). Vector key = the `SemanticSummary.summaryId` (`ss1:…`, 68
 characters), which does not depend on the run (SPARK.md §8j). Source: the `S3_VECTORS` manifest
 (e301 `[P6]`: researcher 2,105, community 186, topic 415, path 50, work 4, plus 1 text copy).
+**Phase 8 supersedes the subjects, keys and metadata of this section where they differ: chunk
+keys `ch1:`, the corpus from rag (§16.2), `INSTITUTION` in `topic-institution-summary-v1`, and the
+metadata of §16.6.**
 
 **Who creates the bucket and indexes (ruling O9).** Terraform creates the vector bucket and the
 five indexes (infra-engineer; README :3249-3250 links the `s3vectors_vector_bucket` and
@@ -1199,7 +1203,8 @@ Metadata per index. Filterable keys stay small and typed; everything long is non
 S3. Format: key (type; filterable; indexes).
 
 - `documentType` (string; yes; all: `researcher-profile`, `collaboration-community`,
-  `paper-abstract`, `collaboration-path`, `topic-summary`).
+  `paper-abstract`, `collaboration-path`, `topic-summary`; Phase 8 adds `institution-summary`,
+  §16.6).
 - `subjectId` (string; yes; all: the summary's `subjectId`).
 - `researcherId` (string; yes; researcher, equal to the subject).
 - `communityId` (string; yes; researcher, from `metricsUsed` when present; community, equal to the
@@ -1221,11 +1226,12 @@ S3. Format: key (type; filterable; indexes).
 - `venueEdgeId` (string, the `PUBLISHED_IN` `ge1:` behind `venueId`; no; paper, when present).
 - `evidenceRef` (string, S3 URI of the summary document holding `evidenceIds`; no; all).
 - `evidenceCount` (number; no; all).
-- `embeddingModel` (string; no; all).
+- `embeddingModel` (string; no; all). **Phase 8: filterable, §16.6.**
 - `templateVersion` (string; no; all).
 
 Non-filterable keys per index: 6, and 7 for `paper-abstract-v1` (`venueEdgeId`) (at most 10
-`[V9]`). Filterable size check: the largest
+`[V9]`). **Phase 8: 7 and 8, with new keys `chunkCount`, `ingestRunId` and filterable
+`sourceDatasets`, `parentSummaryId`, `ordinal`; worst case recomputed in §16.6.** Filterable size check: the largest
 researcher vector holds about 15 filterable values; with 68-character IDs and 5 topic IDs its
 filterable part is well under the 2,048-byte CLASSIC budget (the validator measures it, §5.3).
 `evidenceIds` is **not** metadata (SPARK.md §8l: dozens of about 70-character IDs would exceed the
@@ -1256,7 +1262,8 @@ Example (README :2309-2324 adapted; values illustrative; `<doc>` is
 
 ### 5.3 Validation and rejected vectors
 
-Before any write, each vector is checked: key is a valid `ss1:` ID; dimension equals the index's
+(**Phase 8:** keys may also be `ch1:`, and the required keys are the longer §16.6 list.) Before any
+write, each vector is checked: key is a valid `ss1:` ID; dimension equals the index's
 configured dimension; every value finite; required keys present (`documentType`, `subjectId`,
 `windowLabel`, `windowStartYear`, `windowEndYear`, `runId`, `textS3Uri`, `textHash`,
 `embeddingModel`); types as declared; filterable metadata serialized size at most the configured
@@ -1290,6 +1297,9 @@ Reason codes: `MISSING_REQUIRED_METADATA`, `MALFORMED_METADATA`, `FILTERABLE_MET
 `SemanticSummary` canonical JSON (full `text`, `evidenceIds`, `metricsUsed`, provenance). When the
 record has `textRef` (text over 2,000 code points), the loader reads that object and checks it
 equals `text` before writing. The metadata keeps only `textS3Uri`, `textHash` and `evidenceRef`.
+**Phase 8:** the `run=` segment is the record's `provenance.runId` (graph run or corpus run), chunk
+documents use `type=chunk-doc`, and a document is written only after the unchanged check (§16.3,
+§16.5).
 
 ### 5.5 Batches, retries, duplicate keys
 
@@ -1318,7 +1328,8 @@ equals `text` before writing. The metadata keeps only `textS3Uri`, `textHash` an
   (identical end state), `FakeVectorStore` implements that assumption, and `S3VectorsIT` (§9)
   puts the same 20 vectors twice and checks it before any Phase 8 load. If the service rejects
   existing keys instead, the loader switches to "skip keys already present" (a `GetVectors`
-  check) and this section is amended.
+  check) and this section is amended. **Phase 8:** the ingest runner always runs that
+  `GetVectors` check before embedding (skip unchanged, §16.5), so it re-puts no existing key.
 - Retry: throttling (429 `TooManyRequestsException`), 503 `ServiceUnavailableException`, 500
   `InternalServerException` and 408 `RequestTimeoutException` and client timeouts → retry the
   whole batch within §7 bounds; on exhaustion every vector of the batch is rejected
@@ -1428,8 +1439,11 @@ where a store error becomes a `LoadStop`, `LoadError`, issue or rejected-record 
   and the `serviceCode`.
 - Safety net: any other non-code that reaches an issue or a rejected record becomes
   `STORE_UNMAPPED_CODE` with `; originalCode=<code>` in the detail.
-- Kept codes are reduced to `[A-Za-z0-9._:-]` and at most 128 characters. Service codes and the
-  adapter messages carry no credentials or record text (§4.7).
+- Kept codes are reduced to `[A-Za-z0-9._:-]` and at most 128 characters. Since S8-1 (R-P7-2
+  NIT-1) the same reduction applies wherever a service code enters `StoreError.message`
+  (`AwsErrors.fromThrowable`, `S3VectorsStore.describeIndex`, `Retrier.toStoreError`); the raw
+  code stays only in `StoreError.code`, which reports map (above). Service codes and the adapter
+  messages carry no credentials or record text (§4.7).
 - The ledger step `lastError` attribute holds the mapped code.
 - Tests: `IssueCodesSuite`; the `repair-03` cases in `NeptuneLoaderSuite`,
   `MetricCacheLoaderSuite`, `VectorLoaderSuite` and `S3ManifestVerifierSuite` inject
@@ -1713,6 +1727,27 @@ that can approach the $25 ceiling. Neptune Analytics and OpenSearch are not used
 - AWS integration tests bounded and separately enabled: §9 (tag, two variables, bounds).
 - Reviewer approves schema and failure handling: code-reviewer over this file and the code.
 
+Phase 8 gate (README :1476-1482; S8-1, all on fakes, no AWS call, H8-5):
+
+- **G1 the same vector key cannot silently refer to different text:** keys hash the text (`ss1:`,
+  `ch1:` recomputed at plan time, `INVALID_RECORD`, `INVALID_CHUNK_ID`); in-corpus duplicates
+  (`DUPLICATE_KEY_CONFLICT`, `DUPLICATE_SLOT_CONFLICT`); across runs `SLOT_KEY_CHANGED`; at ingest
+  `KEY_TEXT_CONFLICT` (never overwritten). `EmbeddingPlannerSuite`, `EmbeddingIngestRunnerSuite`.
+- **G2 the embedding model version is stored:** `embeddingModel` (canonical version string,
+  filterable) on every vector, the index binding, the manifest header and every report;
+  `STALE_MODEL`, `INDEX_MODEL_MISMATCH`. `EmbeddingDescriptorSuite`, runner suite.
+- **G3 text is fetchable through its ordinary S3 pointer:** documents are written before their
+  vectors; `fetchText` verifies `textHash` and the recomputed key, and for a chunk the parent
+  (`ss1:`, substring, offsets). `SemanticRetrievalSuite`, runner "first run" (every `textS3Uri`
+  resolves).
+- **G4 retrieval smoke tests pass:** storage side on the fakes (`SemanticRetrievalSuite`); rag's
+  smoke tests and the live run are not storage's and remain open (H8-5).
+- **G5 exact metrics never come from vectors:** `SearchHit` and `SemanticDocument` carry no metric
+  field; hit metadata excludes `pathLength` and every `metricsUsed` value; `role =
+  DESCRIPTIVE_CONTEXT`. `SemanticRetrievalSuite` "carries no metric values".
+- **G6 cost and object counts are reported:** the load report's `costAndObjects` section with
+  `VERIFIED`/`ASSUMPTION`/`UNPRICED` lines and an `ESTIMATE` total. Runner suite.
+
 ## 13. Implementation order (proposal)
 
 S7-1 `uri`, `config`, `retry`, ports, `testkit` fakes, contract suites (no new dependencies). S7-2
@@ -1765,8 +1800,11 @@ the design relies on are checked by a `RequiresAws` test (§9) before any real l
 19. **SDK and library facts** (§8): `apache-client`, `sso`, `ssooidc` and `sts` at 2.46.8 not
     listed in the Maven check; whether the profile needs `sso`/`ssooidc` (the human's profile
     type); which Hadoop classes parquet-hadoop 1.16.0 needs and whether `hadoop-client-api` and
-    `hadoop-client-runtime` 3.4.2 satisfy them (build-engineer compiles to verify); that sbt
-    `Optional` scope keeps the jars out of `rag` and `services` (build-engineer verifies, §8).
+    `hadoop-client-runtime` 3.4.2 satisfy them (build-engineer compiles to verify). After B8-1
+    (R-D8-2 NIT-8): `Optional` does not flow to dependants, so `services` and every assembly never
+    receive the Parquet and Hadoop jars; `rag` declares the same `Optional` set itself
+    (`build.sbt` `parquetOptional`) because it reads Phase 6 Parquet through storage's
+    `ParquetRows`.
 
 Added by S7-0R2 (review R-D7):
 
@@ -1824,10 +1862,31 @@ Added by repair-01 (review R-P7 m3, m4):
     `INDEX_NOT_FOUND`. Checked by `S3VectorsIT` (`VectorStoreContractSuite`: "describeIndex of an
     absent index is INDEX_NOT_FOUND").
 
+Added by S8-1 (review R-D8-2 MINOR-6; Phase 8, §16):
+
+30. **`GetVectors` per-call key limit** (§16.5): not stated; the runner sends at most
+    `getBatchSize` keys per call (default 100, bound 1..100). Checked by `S3VectorsIT` before a
+    live ingest.
+31. **`$in` on a list-valued metadata key** (`topicIds`, `institutionIds`, `sourceDatasets`;
+    §16.7): whether `$in` matches when any element is listed. `FakeVectorStore` implements
+    "contains"; `S3VectorsIT` must check it before retrieval relies on it.
+32. **The service's distance and score definition** for cosine (§16.7): `score = 1 − distance`
+    is the port's definition; the service's distance value is not stated.
+33. **The service's measure of filterable metadata size** (§16.6): the validator measures compact
+    JSON with sorted keys (worst case 1,412 bytes); the service's own measure is not stated.
+34. **SQS redrive policy and `ApproximateReceiveCount`** (§16.4): the later `SqsWorkQueue` mapping
+    is not built and not verified (Experiment C open).
+35. **S3 and DynamoDB request prices** (§16.5 `costAndObjects`): not verified; configured prices
+    carry `ASSUMPTION` until verified, and unconfigured lines are `UNPRICED`.
+36. **Titan V2 price** (§16.5): not found `[NF]`; only an `ASSUMPTION` price may be configured.
+
 ## 15. Implementation status (S7-4, S7-5)
 
 Everything below runs only on the `testkit` fakes, stub SDK clients and local files. No AWS call
 was made, no embedding was generated and no index was populated (P7-0, B-25).
+
+Phase 8 (S8-1): implemented and tested on the fakes only, as built in §16 (status line §16.0).
+No AWS call, no paid API, no embedding by a real model, no index populated (H8-5).
 
 ### 15.1 Implemented and tested locally
 
@@ -1986,3 +2045,635 @@ Parquet reader: Spark-written ResearcherMetricsV2 and SemanticSummary decode") r
 Spark's own read-back (`docs/agent-runs/phase-07/test-report.md`, "Parquet reader"). Still not
 done: reading an EMR-written Phase 6 run (e301) from S3. T7 ran with the parquet-mr on the `tests`
 classpath, which is 1.16.0 like storage's `Optional` dependency.
+
+## 16. Phase 8: embedding ingestion and semantic retrieval (S8-0, S8-0R; implemented by S8-1)
+
+Status: implemented by S8-1 on the fakes (§16.0 lists what was built and where it differs from
+the design text below; where they differ, §16.0 states the code). S8-0R repairs review R-D8 under ruling O9
+(shared contract with `modules/rag/RAG.md`) and O7. Sources: README :1434-1482 (work order and
+gate, "G1"-"G6" below), :2295-2326, :1688, :3099; the human's authorization
+(`docs/agent-runs/phase-08/prompt.md` §4.1 items "A1"-"A20", §4.3, §4.4, §6); decisions H8-1 to
+H8-5, Q1-Q3 and rulings O1-O9 (`decision-register.md`). No AWS call, no paid API and no live
+suite in Phase 8 (H8-5). Tags as §0, plus **`[VB]`**: verified in
+`docs/agent-runs/phase-08/bedrock-titan-verification.md` (public pages read 2026-11-23 under O5,
+not through the aws-docs tool; reverify before live use, H7-5), and **`[NF]`**: not found there.
+Dependency direction unchanged: rag → storage → core; storage never names a rag type.
+
+### 16.0 As built (S8-1)
+
+Code (package `scholarchain.storage.embedding` unless named): `EmbeddingModel.scala`
+(`EmbeddingProvider`, `EmbedPurpose`, `Normalization`, `InputTransform`,
+`EmbeddingModelDescriptor` with the one `version` function and JSON codec, `EmbedResult`,
+`EmbedError`, `Embedder`, `EmbeddingChecks`); `CorpusUnit.scala` (`SourceRef`, `UnitMetadata`,
+`ChunkSpec`, `CorpusUnit`, `PlanRejection`, `Corpus` validation and metadata, `SemanticDocuments`);
+`EmbeddingManifest.scala` (`EmbeddingLayout`, `PlanBounds`, `ManifestUnit`, `ManifestHeader`);
+`EmbeddingPlanner.scala` (`PlanRequest`, `PlanResult`, `EmbeddingPlanner`);
+`ManifestReading.scala` (`ReadManifest`, `ManifestReading`, `ManifestParts`; repair-01);
+`repo.CountingKeyValueTable` (repair-01);
+`IndexBindings.scala`; `WorkQueue.scala` (`WorkQueue`, `ManifestWorkQueue`, `UnitOutcome`);
+`EmbeddingIngestRunner.scala`; `SemanticRetrieval.scala`; `testkit.FakeEmbedder`;
+`cli.EmbeddingCommands`; `repo.StepRef.Batch` and `RunLedger.recordBatchStep`. Suites:
+`EmbeddingDescriptorSuite` (9), `EmbeddingPlannerSuite` (14), `EmbeddingIngestRunnerSuite` (16),
+`SemanticRetrievalSuite` (8), `EmbeddingCommandsSuite` (4), plus updated `VectorSuites`,
+`RunLedgerSuite` and the §16.9 NIT suites.
+
+Implementation facts that differ from, or add to, the text below:
+
+1. **Version string** (R-D8-2 NIT-2): the Titan string has 69 characters, not 67; Voyage's 55.
+2. **Unit line documents.** Each unit line also carries `document` (`uri`, canonical `content`,
+   `sha256`) and, for a chunk, `parentDocument` (`uri`, `sha256`), because the runner writes
+   documents after the unchanged check (m6) and has no other copy of the text; the part's SHA-256
+   pins them. The embedded text is read from the document. Since repair-01 (R-P8 MAJOR-2) the
+   parent's `content` is stored **once**: only on the parent's first chunk in manifest order (the
+   carrier). The runner writes the parent from the carrier; any other chunk whose parent was not
+   written or confirmed in this attempt checks it with `HeadObject` (SHA-256 user metadata;
+   counter `parentChecks`): another hash is `SUMMARY_DOC_CONFLICT` (rejected), an absent parent
+   `PARENT_DOCUMENT_MISSING` (failed, retryable; for example when the carrier was rejected).
+3. **Phase 7 `VectorLoader`** writes `ingestRunId` = the **graph run** (not its load run, as
+   §16.1 said), so a same-run reload stays byte-identical (T7 gate 5); `sourceDatasets` = the
+   summary's `provenance.sourceType` manifest key.
+4. **`sourceDatasets`** (R-D8-2 MINOR-4, O10): per unit, the source types of the unit's own
+   provenance `sourceRecordIds` when it has any, otherwise the producing run's datasets; rag fills
+   it and counts run-level fallbacks; storage checks 1..8 sorted distinct manifest keys. The
+   `sourceDataset` filter is a one-value `$in` (`[U]`, §14 item 31).
+5. **Chunk offsets** (MINOR-2): code points of `summary.text` exactly as stored; storage never
+   normalizes before slicing. Storage also checks `ChunkSpec.documentType` against the subject
+   (RAG.md mapping; `WRONG_DOCUMENT_TYPE`, R-D8-2 NIT-9) and `entityId` = the parent `ss1:`
+   (`INVALID_CHUNK_ID`).
+6. **Topic and institution units** (NIT-5): `topicIds` (topic) or `institutionIds` (institution)
+   = `[subject]`, filled when empty; another value is `INVALID_EXTRA`.
+7. **`inputTokens: None`** (NIT-6): reported tokens are summed in `inputTokens`; calls without a
+   count are counted in `inputTokensUnreported`, never estimated.
+8. **Unreachable reasons kept:** `KEY_IN_TWO_INDEXES` (each subject maps to one index, so a
+   validated unit cannot reach two) and `WINDOW_INVALID` (core validation rejects a bad window
+   first as `INVALID_RECORD`) are implemented but not reachable through `plan`; not tested.
+9. **Ingest rejections are final** (`KEY_TEXT_CONFLICT`, `STALE_MODEL`, `SUMMARY_DOC_CONFLICT`):
+   the batch step ends `SUCCEEDED` with its `rejected` count and is not re-leased; the attempt
+   ends `FAILED` (`UNITS_REJECTED`), and later attempts read the earlier counts, so the ingest run
+   never ends `SUCCEEDED` with a rejection (m9).
+10. **Queue `fail`:** a non-retryable failure dead-letters at once; a retryable one after
+    `maxReceives` receives. The step's `deadLettered` attribute makes it persistent. A batch is
+    retryable only if **every** failure in it is retryable (repair-01, MINOR-1). A fatal error
+    uses the port's `release` instead (item 18): no receive is counted.
+11. **Attempt end codes:** `DEAD_LETTERED`, `UNITS_REJECTED`, `UNITS_NOT_COMPLETED`, `FAIL_FAST`,
+    `OCCUPANT_LOST`, `EMBEDDER_MISMATCH` (embedder descriptor ≠ header), `OFFLINE_EMBEDDER_REFUSED`,
+    plus the §16.5 refusals; since repair-01 also `INVALID_MANIFEST` (inconsistent header),
+    `HASH_MISMATCH` (a part, when it is reached), `HISTORY_READ_FAILED`, `LEDGER_READ_FAILED`,
+    `LEDGER_FINISH_FAILED` and `OCCUPANT_TRANSITION_FAILED`. A refusal after the manifest header
+    was read still writes the attempt report.
+12. **Binding:** read-only check before any write; the binding is created (`bind`) after the
+    occupant claims, then the ingest run is appended.
+13. **`--verify` is read-only:** no ledger, registry, document, embedding or put; a unit not in
+    the index is `FAILED` `NOT_INGESTED`. Every batch is checked: no `FAIL_FAST` after
+    consecutive failed batches in verify mode, so every missing unit is listed (NIT-8).
+14. **Counters** on the ledger header also include `unitsResumed`, `pending`, `describeCalls`,
+    `putRequestBytes`, `inputTokensUnreported` and `batchMillis` (sum over batches); since
+    repair-01 also `earlierRejected`, `batchesDeadLetteredEarlier`, `unitsDeadLetteredEarlier`,
+    `parentChecks`, `ledgerFinishFailed`, `occupantTransitionsFailed` and (when counted)
+    `dynamodbRequests`. Per-batch embed/get/put timings are **not** recorded separately (open).
+15. **`costAndObjects` price keys:** `embedding.input-tokens.per-million`,
+    `s3.put-requests.per-thousand`, `s3vectors.put.per-gib`, `s3vectors.get-requests.per-thousand`,
+    `dynamodb.requests.per-million`. Since repair-01 (MINOR-4) a line whose quantity was not
+    measured has status `NOT_COUNTED` and no quantity (never a zero); `notCountedLines` counts
+    them. DynamoDB requests are counted by `repo.CountingKeyValueTable` (every `get`, `put`,
+    `update`, `query` page and `batchPut` sent, retries included) on the tables of
+    `EmbeddingStores`, passed as `IngestConfig.dynamoDbRequests`; a runner built without it reports
+    `dynamodbRequests: "NOT_COUNTED"`. `manifestHeader` bytes are the header read; `planRejected`
+    bytes come from a `HeadObject` (`bytesStatus: NOT_COUNTED` when it fails). `queryCalls` is the
+    runner's own count (it never calls `QueryVectors`, so 0 is measured, not assumed); retrieval
+    queries are measured by `SemanticRetrieval` (item 21). Prices and retrieval bindings are passed
+    as values (`IngestConfig.prices`, `RetrievalBinding`); the `scholarchain.store.cost.*` and
+    `scholarchain.store.vectors.indexes.*` configuration keys are **not** parsed by
+    `StorageSettings` yet (open).
+16. **CLI:** `embedding-status` also requires `--graph-run` (the registration key is
+    `RUN#<graphRunId>`). `EmbeddingCommands.plan(request, units, stores, profile, confirmRun)` and
+    `.ingest(manifestUri, embedder, stores, verify, attemptRunId, profile, confirmRun, prices)`;
+    `EmbeddingStores.live` selects the refusals. Since repair-01, `ingest` reads the header once
+    for the live checks and hands it to `EmbeddingIngestRunner.ingestManifest` (not read again);
+    `verify-embedding-manifest` streams the parts one at a time.
+17. **Not built:** S3 exact-search fallback (§16.8, O4); `SqsWorkQueue`; a 20 MiB put-cut test in
+    the runner (the Phase 7 `VectorBatcher` test covers the cut); `S3VectorsIT` additions for list
+    filters and `GetVectors` metadata.
+
+**Repair-01 (review R-P8, storage side).**
+
+18. **Fatal errors fail fast (MAJOR-1).** `EmbedError(code, message, errorClass)` with
+    `EmbedErrorClass` `TRANSIENT | FATAL | INVALID`; `retryable` is derived, and the three-argument
+    `EmbedError(code, message, retryable: Boolean)` still compiles (`true` → `TRANSIENT`, `false` →
+    `INVALID`). rag classifies authorization, missing model or resource, quota exhausted and a
+    missing API key as `FATAL`. A `FATAL` embedding error, and a store error of class
+    `AUTHORIZATION`, `MISSING_RESOURCE` or `QUOTA`, stops the attempt with `FAIL_FAST` **before
+    any dead letter**: the units being embedded are `FAILED` with reason
+    `EMBEDDING_FATAL:<code>` (store: `STORE_FATAL:<code>`), the step ends `FAILED` with that
+    `lastError`, `fatal = true` and `deadLettered = false`, the queue `release`s the batch, the
+    report's `fatalError` holds the reason, and the earlier-attempt history does **not** count
+    the step as a receive, so the batch stays receivable. `<code>` is `EmbedError.safeCode`:
+    `[A-Za-z0-9_.-]` only, at most 64 characters, never the message. `INVALID` keeps per-unit
+    rejection (`EMBEDDING_REJECTED:<code>`, the batch dead-lettered).
+19. **Bounded manifest residency (MAJOR-2, H8-1).** `ReadManifest` is the header only
+    (`uri`, `sha256`, `header`, `headerBytes`); `ManifestReading.readUri` checks the header's
+    consistency (part and index unit sums equal `unitCount`, distinct indexes; `INVALID_MANIFEST`).
+    Batches (`BatchSpec`: number, index, unit range) come from the header alone
+    (`ManifestWorkQueue.specs`). `ManifestParts` loads a part only when a leased batch needs it,
+    verifies it then (`HASH_MISMATCH` stops the attempt when that part is reached; earlier parts'
+    batches are already done and stay valid), drops it before loading the next, and keeps only
+    its own slice of the earlier part when a batch crosses a part boundary. So each part is read
+    once per attempt and at most one part plus one batch's slice is resident
+    (`peakResidentUnits ≤ unitsPerPart + putBatchSize − 1`, tested). Units never reached after a
+    stop are reported by range (`unreachedBatches`, counter `pending`), and batches dead-lettered
+    by earlier attempts by range (`deadLetteredEarlierBatches`), not per unit, so no part is read
+    for them. Earlier rejections come from the same history read (the `rejected` count of each
+    resumed batch's `SUCCEEDED` step). The planner's `earlierSlots` streams the earlier manifest
+    and keeps only slot and key. **Heap:** the runner's resident manifest data is bounded by one
+    part (`unitsPerPart`, default 5,000 units) plus one batch, independent of `maxUnitsPerRun`;
+    per-unit outcomes (key, status, reason) stay in memory for the attempt report. The planner
+    itself still receives the whole corpus as a `Vector[CorpusUnit]` and returns
+    `PlanResult.units` (the caller's memory, rag's `LocalPipeline`), and the in-memory fakes used
+    by rag's dry run hold every object they store. The 6 GB dry-run heap note in RAG.md is
+    rag-owned; it is to be re-measured with the dry run after repair-02, not assumed.
+20. **Fail-closed reads (MINOR-2).** Any error reading earlier attempts (registry, ledger headers,
+    steps, a malformed batch step key or `rejected` attribute) stops before any write with
+    `HISTORY_READ_FAILED`. At the end, the attempt's own ledger header must be read
+    (`LEDGER_READ_FAILED`), every claimed occupant marked (`OCCUPANT_TRANSITION_FAILED`) and the
+    header finished (`LEDGER_FINISH_FAILED`), or the result is not `succeeded`. Residual: when
+    occupants were marked `LOADED` and only the final ledger write fails, the occupant says
+    `LOADED` while the header stays `STARTED` and the result is `FAILED`; a rerun resumes.
+21. **Retrieval measurements (MINOR-4).** `SemanticRetrieval.searchMeasured(req)` returns
+    `SearchResult(hits, QueryMeasurement(index, millis, queryCalls, ok, code))`; `search` records
+    the same measurement. Wall-clock millis cover validation, `QueryVectors` and the hit checks
+    (clock injectable, `clockNanos`); `queryCalls` counts the `QueryVectors` calls sent. Failed
+    searches are measured too. `measurements` keeps the latest 10,000; `totals` counts all.
+22. **NIT-6, NIT-7.** `VectorStore.getVectorMetadata` (default: `getVectors`); the S3 Vectors
+    adapter sends `returnData(false)` and the runner's unchanged pre-check uses it. Batch step
+    keys are parsed with `^STEP#S3_VECTORS#BATCH#[0-9]{1,9}$`
+    (`EmbeddingIngestRunner.batchNumber`); anything else fails closed (`CORRUPT_STEP_KEY`).
+23. **Tests:** `EmbeddingRepairSuite` (16) plus updated `EmbeddingIngestRunnerSuite`,
+    `EmbeddingPlannerSuite`, `EmbeddingCommandsSuite` and `S3VectorsStoreSuite`.
+
+**Repair-04 (review R-P8-2, storage side).**
+
+24. **Credential-provider failures are fatal (N-MINOR-1).** SDK 2.x has no dedicated credential
+    exception type: the providers throw a plain `SdkClientException`. `AwsErrors.fromThrowable`
+    maps such an error to class `AUTHORIZATION`, code `CREDENTIALS_UNAVAILABLE` (so the runner
+    reason is `STORE_FATAL:CREDENTIALS_UNAVAILABLE`: `FAIL_FAST`, batch released, no dead letter)
+    when any throwable in its cause chain (at most 10 deep) either (a) has a class in, or one of
+    its first 16 stack frames raised by, a credential package (`AwsErrors.CredentialPackages`:
+    `auth.credentials`, `auth.token`, `services.sso`, `services.ssooidc`, `services.sts.auth`,
+    `profiles`), or (b) has a message whose first 512 characters, lower-cased, contain one of the
+    fixed markers in `AwsErrors.CredentialMessageMarkers` (for example "unable to load
+    credentials", "contained no credentials for profile", "sso session associated with this
+    profile has expired", "token is expired"). The message is only matched; the `StoreError`
+    message is the fixed text `credential provider failure (not retried): <exception class>`.
+    The check runs **before** the I/O rule, because a credential chain whose instance-metadata
+    step could not connect carries an I/O cause. A genuine I/O error (no credential frame or
+    marker) stays `TIMEOUT`/`IO_ERROR` (retried), and SDK timeouts stay `TIMEOUT`. Other SDK
+    client errors stay `VALIDATION`/`CLIENT_ERROR`. Residual: a provider message outside the
+    marker list that is also raised outside the listed packages is still `CLIENT_ERROR`
+    (dead-lettered, not fatal); the list is to be extended from live evidence. The Bedrock side
+    is rag's (`Providers.scala`).
+25. **Store-side fatal path tested end to end (N-MINOR-6).** For an `AccessDeniedException` and a
+    credential-provider failure on `PutVectors`: unit reason `STORE_FATAL:<code>`, one put call
+    and no retry, step `FAILED` with `fatal = true` and `deadLettered = false`, nothing
+    dead-lettered or written, the report's `fatalError`; a later attempt with a working store
+    leases the released batch (`receiveCount` 1) and completes it.
+26. **Scaling procedure (N-MINOR-2, H8-1) and its known limit.** A corpus larger than one ingest
+    run is loaded without a format change:
+    - **Per run:** `maxUnitsPerRun` (default 10,000, allowed 1..100,000; above it planning fails
+      `MANIFEST_BOUND_EXCEEDED` and writes nothing; raising it is a human decision with a cost
+      estimate). Within a run, `unitsPerPart` (default 5,000, ≥ 1) sets the part size and so the
+      runner's resident manifest data (one part plus one batch, item 19); a smaller value lowers
+      the heap per part at the cost of more part objects. Both are `PlanBounds` values recorded in
+      the header; which of them a CLI exposes is rag's (RAG.md).
+    - **Across runs (shards):** split the corpus into disjoint shards (each subject's units in
+      exactly one shard) and plan each shard as a **separate ingest run** of the same graph run,
+      bound to the same index names. Each run is planned, ingested and verified on its own; the
+      binding (`IndexBindings`) appends each ingest run ID to the index's `ingestRunIds`, so one
+      index holds several ingest runs. Run the shards one after another (one occupant per index
+      at a time, §4.5).
+    - **Known limit:** `SLOT_KEY_CHANGED` is checked only against the **newest** earlier manifest
+      of the binding (last of `ingestRunIds`, O9 cut). With shards, a slot planned in an older
+      shard's manifest is not compared, so a changed key for that slot in a later shard is not
+      detected at planning. Mitigation by procedure: keep shards disjoint by subject and do not
+      re-plan an older shard's subjects in a new shard; a template or evidence change goes to a
+      new index version (§16.6). The runner's `KEY_TEXT_CONFLICT` and `STALE_MODEL` checks still
+      apply per vector key at ingest. Not built: a check over all earlier manifests, a test with
+      two ingest runs on one index, and a measured planner heap at 100,000 units.
+27. **Measures (N-NIT-1, N-NIT-6).** `ManifestParts.maxResidentParts` was removed: it was set to 1
+    by construction and measured nothing (public signature change; no other module used it).
+    `peakResidentUnits` is the residency measure (tested with a literal value). The
+    `s3PutRequests` cost line counts every `PutObject` request the runner sends: the
+    `s3PutRequests` counter (each document PUT attempt, whether it created the object, found the
+    same content already present (412), conflicted or was retried) plus
+    `costAndObjects.reportPutRequests` (one request per report object, 4; a retry of a report PUT
+    happens after the report is built and is not in it). Item 28 says why the report PUTs are not
+    in the counter. `s3Objects` still lists **created** objects by kind. Manifest header, parts and
+    `plan-rejected` are written by the planner and are not runner PUTs.
+28. **Ledger header counters equal the result counters (repair-06).** `RunLedger.finishRun`
+    stores the counter snapshot, and the attempt result carries the same snapshot, for every key
+    (test-engineer's T8 suite and the `EmbeddingIngestRunnerSuite` "repair-06" test assert this;
+    the storage test asserts map equality). So no counter changes after the ledger header is
+    finished: `s3PutRequests` holds only the PUT attempts before the finish (documents, including
+    retries and already-present objects); the 4 report-object PUTs, sent later, are
+    `costAndObjects.reportPutRequests` only. Likewise the `dynamodbRequests` counter is measured
+    just before `finishRun`; the finish's own requests are `costAndObjects.dynamodbFinishRequests`
+    (`NOT_COUNTED` when no request counter is wired). The priced cost lines `s3PutRequests` and
+    `dynamodbRequests` use the sum of the counter and the separate quantity. Exception:
+    `ledgerFinishFailed` is set only when the finish failed, so that ledger header holds no final
+    counters anyway. In verify mode there is no ledger.
+
+### 16.1 Embedding port (H8-2, Q3, A5; package `scholarchain.storage.embedding`)
+
+- `EmbeddingProvider` wire values `bedrock`, `voyage`, `offline-test`; `EmbedPurpose`: `DOCUMENT`
+  (corpus units) or `QUERY`.
+- `EmbeddingModelDescriptor(provider, modelId, dimension, normalization, metric, maxBatchSize,
+  maxInputChars, inputTransform)`. `normalization`: `l2` (provider-normalized), `l2c`
+  (client-side L2), `none`; `inputTransform`: `identity` (text embedded exactly) or `voyage-rt`
+  (Voyage `input_type` prepends a retrieval prompt: `document` for corpus, `query` for queries).
+  Validation: `modelId` charset `[A-Za-z0-9._:-]`; `dimension` 1..4,096 `[V9]`; `maxBatchSize`,
+  `maxInputChars` ≥ 1; `metric` = `cosine` (project choice, no provider recommends a metric
+  `[NF]`). rag supplies the values (RAG.md §4):
+  - Titan V2: `amazon.titan-embed-text-v2:0` `[VB]`, 1,024 (the default) `[VB]`, `l2`
+    (`normalize` defaults to true `[VB]`; rag sends it explicitly), `identity`, **`maxBatchSize` 1**
+    (one `inputText` per `InvokeModel` `[VB]`), `maxInputChars` 50,000 (8,192 tokens or 50,000
+    characters `[VB]`); quota 6,000 requests per minute `[VB]`.
+  - Voyage `voyage-4-lite` `[VB]`: 1,024 `[VB]`, `l2c` (normalization not documented `[NF]`),
+    `voyage-rt`, `maxBatchSize` ≤ 1,000 inputs `[VB]` (rag's configured value).
+- **Canonical version string** (`descriptor.version`, metadata `embeddingModel`; one function in
+  storage): `emb1;<provider>;<modelId>;d<dimension>;<normalization>;<metric>;in=<inputTransform>`,
+  for example `emb1;bedrock;amazon.titan-embed-text-v2:0;d1024;l2;cosine;in=identity` (69
+  characters, R-D8-2 NIT-2). At most 96 characters (`MODEL_VERSION_TOO_LONG`). Any field change changes the
+  string, so a model is never reused silently (Q3).
+- `trait Embedder { def descriptor; def embed(texts: Vector[String], purpose: EmbedPurpose):
+  Either[EmbedError, EmbedResult] }`, `texts.size` ≤ `maxBatchSize`. `EmbedResult(vectors,
+  inputTokens: Option[Long], inputChars: Long)`: `inputTokens` when the provider reports it (Titan
+  `inputTextTokenCount`, Voyage `usage.total_tokens` `[VB]`), `inputChars` always (code points).
+  `EmbedError(code, message, retryable)`; rag classifies. The runner checks: one vector per text
+  (`EMBEDDING_COUNT_MISMATCH`), length = dimension (`DIMENSION_MISMATCH`), finite
+  (`NON_FINITE_VALUE`), and for `l2`/`l2c` |‖v‖ − 1| ≤ 1e-3 (`NOT_NORMALIZED`). A text longer than
+  `maxInputChars` is rejected at plan time (`TEXT_TOO_LONG_FOR_MODEL`; rag chunks first).
+- `testkit.FakeEmbedder` (`offline-test`, literal vectors, failure injection) is for storage tests
+  only. Every live path refuses an `offline-test` descriptor (`OFFLINE_EMBEDDER_REFUSED`).
+- **Phase 7 compatibility (M7, M8).** test-engineer's `T7StorageIntegrationSuite` uses
+  `EmbeddingSource`, `VectorLoader`, `VectorLoaderConfig` (positional, :408-417) and
+  `IndexSchema.subject` (:611). S8-1 keeps all of them: `IndexSchema.subject` stays (the index's
+  primary subject) and `subjects` is added; every new field of a public case class is a defaulted
+  trailing parameter. `VectorLoader` stays the frozen Phase 7 path (not used for Phase 8), adapted
+  only to the §16.6 metadata (`ingestRunId` = the graph run, §16.0 item 3; `sourceDatasets`
+  from provenance).
+  `load-vectors` keeps refusing (exit 2). S8-1's first step restores compilation after D8-1 (the
+  exhaustive `SummarySubjectType` match in `VectorMetadata.scala`, under `-Werror`). Migrated
+  deliberately: `VectorLoaderSuite` and `VectorSuites` metadata key sets; `IndexSchemasSuite`
+  non-filterable counts (6,6,7,6,6 → 7,7,8,7,7). Retiring `VectorLoader` needs a test-engineer
+  order for T7 (open, §16.9).
+
+### 16.2 Corpus input: the shared field list (A2-A4, H8-4, O9 M1/M3)
+
+rag produces, and storage accepts, exactly these fields (`embedding.CorpusUnit`):
+
+| Field | Content |
+|---|---|
+| `summary` | core `SemanticSummary` (`ss1:`, full `text`, `evidenceIds`, `provenance`); Phase 6 records unchanged (`p6-summary-v1`) or rag's (`rag-summary-v1`); the template version is the only origin marker |
+| `index`, `documentType` | target index and metadata value (§16.6) |
+| `extra: UnitMetadata` | optional `researcherId`, `communityId`, `topicIds` (≤ 5), `institutionIds` (≤ 3), `startResearcherId`, `endResearcherId`, `pathLength`, `workId`, `year`, `venueId`, `venueEdgeId`, `source`; required `sourceDatasets` (1..8 core `SourceType.manifestKey` values, sorted distinct) |
+| `chunks: Vector[ChunkSpec]` | empty: one vector keyed `ss1:`. Else only the chunks get vectors and the parent is stored as a document |
+| `sourceRefs` | `LoadFile.path` (as written) and `sha256` of every table read for the unit; at least one |
+
+- `ChunkSpec(chunkId (ch1:), entityId, sourceVersion, documentType: core DocumentType, ordinal,
+  startChar, endChar, text)`. **`text` is an exact substring** of the parent text,
+  `[startChar, endChar)` in Unicode code points; no prefix, no trimming; overlap allowed; ordinals
+  start at 0 and strictly increase, as do starts. Storage checks `text` equals that substring and
+  recomputes `ch1:` with `StableIds.textUnit(entityId, sourceVersion, documentType, Some(ordinal),
+  textHash(text))`.
+- Paper `source`: the `SourceType` wire value of the work's selected member record when the graph
+  has it; otherwise omitted and counted (`sourceOmitted`), never inferred.
+- The plan request carries `graphRunId` and **`corpusRunId`** (rag's corpus run, RAG.md §1.7).
+
+Validation (planner, before any write; one reason per root cause; `plan-rejected.jsonl`):
+`INVALID_RECORD` (core validator, `ss1:` recomputed); `CORPUS_RUN_MISMATCH` (`provenance.runId` is
+neither the graph run (Phase 6 records) nor `corpusRunId`, or a rag record's `upstreamSnapshots` do
+not name the graph run); `UNKNOWN_INDEX`; `SUBJECT_NOT_IN_INDEX`; `WRONG_DOCUMENT_TYPE`;
+`WINDOW_INVALID` (core `TimeWindow.parse`); `INVALID_EXTRA` (ID kinds, bounds, `researcherId` ≠
+subject); `MISSING_SOURCE_DATASETS`; `MISSING_SOURCE_REFERENCE`; `INVALID_CHUNK_ID`;
+`CHUNK_NOT_IN_PARENT` (text ≠ substring, offsets outside the parent, ordinals or starts not
+strictly increasing); `TEXT_TOO_LONG_FOR_MODEL`; every §5.3 metadata reason (the complete metadata
+is built and validated at plan time, A9).
+
+### 16.3 Work-unit manifest (H8-3, A1, A2, A4)
+
+Run IDs: the **ingest run** (`run1:`, stage `embedding-ingest`, parents: graph run and corpus run)
+is created by planning and names the manifest. Each runner invocation is an **attempt** with its
+own `run1:`, core `RunManifest` (parents: graph run, ingest run) and RunLedger key, exactly as a
+Phase 7 load invocation (§16.5). Keys (colon-free segments, §2.2; put-if-absent, never overwritten):
+
+```text
+{root}/semantic-context/type=embedding-manifest/graph-run=run-<g>/ingest=run-<i>/manifest.json
+{root}/semantic-context/type=embedding-manifest/graph-run=run-<g>/ingest=run-<i>/units/part-<nnnnn>.jsonl
+{root}/semantic-context/type=embedding-manifest/graph-run=run-<g>/ingest=run-<i>/plan-rejected.jsonl
+{root}/semantic-context/type=summary-doc/window=<w>/run=run-<r>/<ss1 hex>.json      (as §5.4)
+{root}/semantic-context/type=chunk-doc/window=<w>/run=run-<r>/<ch1 hex>.json
+{root}/reports/embedding-ingest/graph-run=run-<g>/ingest=run-<i>/attempt=run-<a>/{load-report.json,
+  unit-outcomes.jsonl, rejected-records.jsonl, run-manifest.json}
+```
+
+`<r>` is the record's `provenance.runId` (graph run for Phase 6 records, as §5.4; corpus run for
+rag records), so documents are byte-identical on every rerun of one corpus run, and a later corpus
+run writes its own objects. A vector skipped as unchanged keeps pointing at the earlier immutable
+object with the same `textHash`. The chunk document holds `text`, every `ch1:` input (`entityId`,
+`sourceVersion`, chunk `DocumentType`, `ordinal`, `textHash`), `startChar`, `endChar`,
+`parentSummaryId`, and `evidenceRef` (the parent document, which holds `evidenceIds`).
+
+- **Unit line** (canonical JSON via `Json.canonicalLine`): `unitIndex`, `vectorKey` (`ss1:` or
+  `ch1:`), `index`, `slot` (`index|subjectType|subjectId|windowLabel|documentType|ordinal or -`),
+  `documentKey` (object key under the root) and `textS3Uri` (`s3://` URI of that object, §2.5),
+  `documentSha256`, `textHash` (`sha256:<hex>` of the embedded text), `textChars`, `metadata` (the
+  complete §16.6 metadata, validated), `chunk` (the `ChunkSpec` without `text`, plus `count` and
+  `parentSummaryId`), `evidenceCount`, `templateVersion`, `sourceRefs`.
+- Units ordered by (`index`, `vectorKey`) byte-wise; `unitIndex` is the 0-based position. Parts
+  hold at most `unitsPerPart` lines (default 5,000), so a larger corpus adds parts, not a format.
+- **Header** `manifest.json`: `format = scholarchain-embedding-manifest/v1`, `ingestRunId`,
+  `graphRunId`, `corpusRunId`, `createdAt`, the descriptor and its `version`, per-index unit counts
+  and `IndexSpec`, `parts` (URI, `sha256`, `units`, `bytes`), `unitCount`, `planRejected`,
+  `duplicateSkipped`, `sourceOmitted`, the bounds, `corpusInputs` (graph load manifest URIs and
+  SHA-256, template versions), `codeVersion`. The SHA-256 of the header bytes (pinning every part)
+  is recorded in each attempt's RunLedger header (`manifestSha256`) and in the ingest-run
+  registration (§16.5). The runner verifies header and part hashes before any write
+  (`HASH_MISMATCH`).
+- **Bounds** (configuration, in the header): `maxUnitsPerRun` default 10,000 (Q1,
+  human-reported), allowed 1..100,000; above it planning fails `MANIFEST_BOUND_EXCEEDED` and writes
+  nothing (never truncated; raising it is a human decision with a cost estimate). `putBatchSize`
+  100 (1..500 `[V9]`), `embedBatchSize` 16 (capped by `maxBatchSize`), `maxReceives` 3.
+- **Duplicates in one corpus (A10, README :3099).** Same key and identical unit: once,
+  `duplicateSkipped`. Same key, any difference: every copy `DUPLICATE_KEY_CONFLICT`. Same key in two
+  indexes: `KEY_IN_TWO_INDEXES`. Two keys for one slot: both `DUPLICATE_SLOT_CONFLICT`.
+- **One document per slot across runs (O9 cut).** Planning reads only the **newest earlier**
+  manifest of the index binding (§16.5, last of `ingestRunIds`) and rejects a unit whose slot maps
+  there to another key: `SLOT_KEY_CHANGED` (a template or evidence change goes to a new index
+  version, §16.6). Each planned unit of that manifest counts, written or not.
+
+### 16.4 Queue port (H8-3; `embedding.WorkQueue`)
+
+```scala
+trait WorkQueue {
+  def lease(max: Int): Either[StoreError, Vector[Lease]]   // Lease(batch: UnitBatch, receiveCount)
+  def ack(lease: Lease, outcomes: Vector[UnitOutcome]): Either[StoreError, Unit]
+  def fail(lease: Lease, error: String, retryable: Boolean): Either[StoreError, LeaseResult]
+}                                                           // LeaseResult: Requeued | DeadLettered
+```
+
+- `ManifestWorkQueue` (now): batch `n` = ≤ `putBatchSize` consecutive units of one index, fixed by
+  the header, so identical in every attempt. Single consumer: the index occupant (§4.5) is the lock.
+  On construction it reads the earlier attempts of the same ingest run (§16.5) and their
+  `BATCH` steps. `receiveCount` = 1 + the number of earlier attempts in which batch `n` ended
+  `FAILED`. A batch `SUCCEEDED` in an earlier attempt is not leased (`batchesResumed`). A batch that
+  has failed in `maxReceives` attempts is **dead-lettered**: never leased again in this ingest run,
+  its units counted `deadLettered`. A new ingest run re-plans it cheaply (completed units skip).
+- **Resume state** lives in the earlier attempts' RunLedger steps and, authoritatively, in the index
+  (the `getVectors` check, §16.5). S3 holds only immutable manifests and per-attempt outcome logs.
+- A later `SqsWorkQueue`: lease → `ReceiveMessage` with a visibility timeout, ack →
+  `DeleteMessage`, `receiveCount` → `ApproximateReceiveCount`, dead letter → redrive policy `[U]`;
+  messages carry (manifest URI, header SHA-256, batch number). Not built (Experiment C open).
+
+### 16.5 Runner (`embedding.EmbeddingIngestRunner`; A3-A15, G1-G3)
+
+Per attempt, in order: verify the manifest (§16.3) → `describeIndex` each index against its
+`IndexSpec` (`INDEX_SPEC_MISMATCH`, `INDEX_NOT_FOUND`, §5.2) → index binding check →
+**register the ingest run** (m11) → claim each index occupant (§4.5; `loadRunId` = the attempt;
+`graphRunId` = the manifest's graph run, so an ingest is a same-run load: transitions 1-3,
+`INDEX_HOLDS_OTHER_RUN` and `OCCUPANT_BUSY` unchanged) → `appendLoadRun` of the attempt → append
+the ingest run to each binding's `ingestRunIds` → batches → final occupant transition.
+
+- **Ingest-run registration** (existing `ArtifactRegistry.registerRun`, as entity links do, §4.2):
+  store instance `S3_VECTORS#<vector bucket>#ingest=run-<ingest uuid>`, sk `RUN#<graphRunId>`,
+  `manifestUri` and `manifestSha256` = the header, `fileCount` = parts, `records` = `unitCount`.
+  `putIdempotent`, so every attempt of one ingest run finds the same content; ingest runs never
+  conflict. Its `loadRunIds` is the list of attempts that `ManifestWorkQueue` reads for resume
+  (each attempt's ledger header must carry the same `manifestSha256`, else ignored).
+- **Index binding** (new item, pk `S3_VECTORS#<bucket>`, sk `INDEX#<index>`): `graphRunId`,
+  `embeddingModel`, `dimension`, `metric`, `ingestRunIds` (append only), `version`. Created
+  create-only by the first ingest; another model or dimension refuses the whole index before any
+  write (`INDEX_MODEL_MISMATCH`). This is how the stored model is known (§16.7).
+- **Per batch, in this order (m6):**
+  1. `getVectors(keys)` (calls of ≤ `getBatchSize`, default 100; per-call limit `[U]`). Found with
+     equal `textHash` and `embeddingModel`: `SKIPPED_UNCHANGED`, no document write, no embedding
+     (A7). Equal key, other `textHash`: `KEY_TEXT_CONFLICT`, never overwritten (G1, A8; keys hash
+     the text, so this signals a forged or corrupted vector). Equal key and text, other
+     `embeddingModel`: `STALE_MODEL`; the index must be rebuilt as a new index (README :3099).
+  2. Documents of the remaining units: `putIfAbsent` (§2.4); same bytes `documentsUnchanged`, other
+     bytes `SUMMARY_DOC_CONFLICT` (unit rejected). Documents precede their vectors, so every stored
+     `textS3Uri` resolves (G3).
+  3. Embedding (`DOCUMENT`) in sub-batches of ≤ `min(embedBatchSize, maxBatchSize)` (Titan: 1);
+     §16.1 checks. A non-retryable error fails every unit of its sub-batch `EMBEDDING_REJECTED` (no
+     splitting, O9 cut).
+  4. Occupant re-check (§4.5, `OCCUPANT_LOST`), then `PutVectors` cut at `putBatchSize` and at 20
+     MiB estimated payload (§5.5; 100 vectors of 1,024 floats with metadata ≈ 0.7 MiB). A failed
+     call counts as nothing written (§5.5).
+- **Retries** (A11): `Retrier` (§7), injected sleeper and seeded jitter. Embedding policy: 5
+  attempts, base 200 ms, max delay 20 s, 120 s total; `GetVectors`/`PutVectors`: §7 default.
+  Exhausted: units `FAILED` `RETRIES_EXHAUSTED`, the lease `fail`ed retryable. Authorization,
+  missing resource, quota and validation errors stop the attempt (`FAIL_FAST`); so do three
+  consecutive failed batches.
+- **Unit outcomes** (A13): `COMPLETED`, `SKIPPED_UNCHANGED`, `REJECTED(reason)`, `FAILED(reason)`,
+  `DEAD_LETTERED`, `PENDING` (not reached), each with `retries` (call retries of its batch) and
+  `attempt`; one canonical line per unit in the attempt's `unit-outcomes.jsonl`; rejected and failed
+  units also in `rejected-records.jsonl` (§5.3 form).
+- **RunLedger (M5, option (b), O9; A6, A14): the Phase 7 contract is unchanged.** pk = the attempt
+  run; `RUN` header written by `RunLedger.start` with `manifestUri`/`manifestSha256` of the ingest
+  manifest and `stage = embedding-ingest`; header `STARTED → SUCCEEDED | FAILED` once, never
+  reopened, no new run state. New **step kind** `StepRef.Batch(S3_VECTORS, n)`, sk
+  `STEP#S3_VECTORS#BATCH#<nnnnn>`, with the existing step states and transitions (§4.1): written
+  `PENDING` when leased, `RUNNING`, then `SUCCEEDED` or `FAILED` (`lastError` mapped, §7.1);
+  attributes `index`, `firstUnit`, `lastUnit`, `receiveCount`, `retries` and the batch's outcome
+  counts. Dead-lettered batches get no step in later attempts. `counters` on the header (M of N):
+  `unitsPlanned`, `completed`, `skippedUnchanged`, `rejected`, `failed`, `deadLettered`,
+  `batchesResumed`, `documentsCreated`, `documentsUnchanged`, `embedCalls`, `embedRetries`,
+  `inputTokens`, `inputChars`, `getCalls`, `putCalls`, `putRetries`, `vectorsWritten`. **End
+  state (m9):** `SUCCEEDED` only when every unit of the manifest is `COMPLETED` or
+  `SKIPPED_UNCHANGED` (in this or an earlier attempt) with no rejection; otherwise `FAILED`, with
+  `deadLettered` > 0 when batches were dead-lettered. A crashed attempt stays `STARTED` (a record);
+  the human's `abandon-load` releases the occupant, which is the lock.
+- **Idempotency** (A12, A15): a rerun of the same manifest is a new attempt; batches `SUCCEEDED`
+  earlier are not leased; others go through step 1, so units written before a crash are skipped,
+  not re-embedded. `--verify` leases every batch regardless and must report all units
+  `SKIPPED_UNCHANGED` with zero embedding and put calls.
+- **Load report**: §15 report with the counters, the descriptor, per-index counts, timings (embed,
+  get, put milliseconds per batch: README :1478 throughput), rejected-record count, `role =
+  DESCRIPTIVE_CONTEXT` for the documents, and **`costAndObjects` (G6, M4)**: S3 objects written by
+  kind (summary documents, chunk documents, manifest header, parts, plan-rejected, report objects)
+  with bytes; vectors written per index; embedding calls, `inputTokens`, `inputChars`;
+  `PutVectors` calls and request bytes; `GetVectors` and query calls. A cost estimate multiplies
+  them by configured unit prices (`scholarchain.store.cost.*`, each `{value, status: VERIFIED |
+  ASSUMPTION, source}`); every line shows its status, an unconfigured price is `UNPRICED`, and the
+  total is labelled an estimate. Known now: Voyage $0.02 per million tokens `[VB]`; S3 Vectors PUT,
+  storage and query prices `[V10]` (N. Virginia, §11); Titan price `[NF]` (ASSUMPTION only); S3
+  and DynamoDB request prices `[U]`.
+
+### 16.6 The five index schemas for Phase 8 (A20, §4.3, README :1454, :2299-2324)
+
+Filterable keys need no declaration at index creation; only the non-filterable set, name,
+dimension and metric are immutable `[V9]`. Terraform has not created the indexes (Phase 7 ran
+`fmt`/`validate` only), so **`embeddingModel` becomes filterable now** at no migration cost, and
+every query filters on it (§16.7). Non-filterable keys of every index (7; `paper-abstract-v1` 8
+with `venueEdgeId`; limit 10 `[V9]`): `chunkCount`, `evidenceCount`, `evidenceRef`, `ingestRunId`,
+`templateVersion`, `textHash`, `textS3Uri`. Dimension 1,024 `[VB]`; infra-engineer copies the
+`IndexSpec` values into Terraform.
+
+Common filterable keys: `documentType`, `subjectId`, `windowLabel`, `windowStartYear`,
+`windowEndYear` (N), `runId` (graph run), `embeddingModel`, `sourceDatasets` (list ≤ 8), and on
+chunk units `parentSummaryId` and `ordinal` (N). Required on every vector (A9): `documentType`,
+`subjectId`, `windowLabel`, `windowStartYear`, `windowEndYear`, `runId`, `embeddingModel`,
+`sourceDatasets`, `textS3Uri`, `textHash`, `evidenceRef`, `evidenceCount`, `templateVersion`,
+`ingestRunId` (the ingest run that wrote the vector; documents carry no ingest run, so reruns stay
+byte-identical). Vector keys: `ss1:` (68 characters) or `ch1:` (68).
+
+| Index | Subjects (`subject` is the first), `documentType` | Extra filterable keys |
+|---|---|---|
+| `researcher-profile-v1` | `RESEARCHER`, every window; `researcher-profile` | `researcherId`, `communityId`, `topicIds` (≤ 5), `institutionIds` (≤ 3) |
+| `collaboration-community-v1` | `COMMUNITY` (≥ 5 members in every window, O7); `collaboration-community` | `communityId` (no dominant topic: gap kept, O7) |
+| `paper-abstract-v1` | `WORK`; `paper-abstract` (Phase 7 value; holds the compact summaries, H8-4) | `workId`, `year`, `venueId`, `topicIds`, `source` |
+| `collaboration-path-v1` | `PATH`; `collaboration-path` | `startResearcherId`, `endResearcherId`, `pathLength` |
+| `topic-institution-summary-v1` | `TOPIC` (`topic-summary`), `INSTITUTION` (`institution-summary`, D8-1) | `topicIds` (topic: the subject), `institutionIds` (institution: the subject) |
+
+Each `documentType` maps to exactly one subject type. README metadata coverage: vector key,
+researcher or community ID, window, topic or institution IDs, document type, source dataset
+(`sourceDatasets`), model version (`embeddingModel`), text hash, run ID (`runId`, `ingestRunId`).
+
+**CLASSIC filterable budget, worst case** (compact JSON, keys sorted, the validator's measure; the
+service's own measure is `[U]`). Assumed lengths: single IDs 68 characters (`sr1:`, `ss1:`), list
+elements 69 (`tpf1:`, `inf1:` hashed forms), `run1:` 41, 8 datasets of the longest name
+(`semantic_scholar`, an upper bound), a 96-character model string, `ordinal` 999. Bytes per entry:
+`communityId` 85, `documentType` 36, `embeddingModel` 116, `institutionIds` 235, `ordinal` 14,
+`parentSummaryId` 89, `researcherId` 86, `runId` 52, `sourceDatasets` 171, `subjectId` 83,
+`topicIds` 373, `windowEndYear` 21, `windowLabel` 27, `windowStartYear` 23 (each entry counted with its comma,
+R-D8-2 NIT-3; sum 1,411), less the last entry's comma, plus the 2 braces: **1,412 bytes ≤ 2,048**, recomputed and pinned
+by S8-1 (`VectorValidationSuite` "S8-1 worst case"); the validator still measures every vector.
+
+**Migration.** A change of model, dimension, metric or non-filterable keys, or a
+`SLOT_KEY_CHANGED`, means a new index name (`-v2`: new `IndexSchemas` entry and Terraform resource)
+or a new bucket; the old binding is never rewritten, and deleting the old index is the human's
+(B-25). Configuration maps each logical index to its physical name.
+
+### 16.7 Retrieval port for Phase 9 (§4.4, A16-A19, G3, G5; `embedding.SemanticRetrieval`)
+
+- `search(SearchRequest(index, queryVector, queryModel: EmbeddingModelDescriptor, filters, topK))`.
+  `SearchFilters` (names shared with rag, O9): `subjectId`, `researcherId`, `communityId`,
+  `windowLabel` or a year range (overlap on `windowStartYear`/`windowEndYear`), `topicIds` and
+  `institutionIds` (lists; any-of via `$in`), `documentType`, `sourceDataset` (on
+  `sourceDatasets`). Each is accepted only if filterable on that index (`FILTER_NOT_SUPPORTED`).
+  `topK` 1..100 (`TOPK_OUT_OF_RANGE`). That `$in` on a list-valued key matches elements is `[U]`
+  (the fake implements "contains"; `S3VectorsIT` checks it).
+- **Model compatibility.** The stored model comes from configuration
+  (`scholarchain.store.vectors.indexes.<index>.embedding-model`, `graph-run-id`), checked at start
+  against the index binding (§16.5) when the registry is reachable. `queryModel.version` ≠ bound
+  version: `MODEL_MISMATCH` before any call; wrong length: `DIMENSION_MISMATCH`. The query text is
+  embedded with purpose `QUERY` (rag). Every query adds `embeddingModel $eq <version>` and
+  `runId $eq <graph run>`; every hit is checked again (`STALE_MODEL_IN_RESULT` fails the search).
+- `SearchHit(index, key, distance, score = 1 − distance (cosine; definition `[U]`), subjectId,
+  subjectType (derived from `documentType`), documentType, window, typed filter metadata,
+  textS3Uri, textHash, evidenceRef, evidenceCount, embeddingModel, graphRunId, role =
+  DESCRIPTIVE_CONTEXT)`, ordered by distance, then key.
+- `fetchText(hit)`: `S3Uri.parse`, `getObject` with a size bound (1 MiB, `DOCUMENT_TOO_LARGE`),
+  decode, recompute the text hash (`TEXT_HASH_MISMATCH`), recompute `ss1:` or `ch1:` from the
+  document's stored inputs and compare with the key (`DOCUMENT_KEY_MISMATCH`); absent:
+  `DOCUMENT_NOT_FOUND`. Returns `SemanticDocument(key, text, evidenceIds, templateVersion,
+  graphRunId, subject, window, role = DESCRIPTIVE_CONTEXT)`; a chunk returns its parent's evidence
+  IDs (read through `evidenceRef`).
+- **No exact metric leaves this port as authoritative** (G5): `metricsUsed` values are not
+  returned; scores are similarity, never evidence of an edge, count, path, component or bridge.
+  Document text is untrusted descriptive text (titles come from sources; printed numbers are not
+  citable as metrics, m10). Phase 9 reads metrics from DynamoDB or Neptune.
+
+### 16.8 S3 exact-search fallback (Q2, ruling O4)
+
+An `S3ExactVectorStore` would implement `VectorStore` over ordinary S3: per index, vectors and
+metadata in run-scoped shard objects under `{root}/semantic-context/type=exact-index/index=<name>/`
+(put-if-absent), `query` a brute-force cosine scan with the same filters, `topK` and ordering, and
+`describeIndex` the spec stored with the shards. Selected only by
+`scholarchain.store.vectors.mode = s3-exact` (default `s3vectors`); the mode is recorded in the
+manifest header, every ledger header, every report and every hit (`backend`), and the retriever
+refuses a mode that differs from the binding. Never chosen automatically. Not built in S8-1 unless
+the order finishes early or a restriction is observed (O4).
+
+### 16.9 Phase 7 deferred NITs (human-gate §5a; all local, all fixed in S8-1 after compilation)
+
+| NIT | S8-1 change (done) | Test |
+|---|---|---|
+| R-P7-2 NIT-1 | Service code sanitised (`IssueCodes.clean`: `[A-Za-z0-9._:-]`, ≤ 128) wherever it enters `StoreError.message` (`AwsErrors`, `S3VectorsStore`, `Retrier`); §7.1 wording corrected. | `AwsErrorsSuite`, `RetryPolicySuite` "NIT-1 (S8-1)" |
+| R-P7-2 NIT-2 | No code change (the filter was already right); tests pin the negative cases at `priorLoads` level. | `NeptuneLoaderSuite` two "NIT-2 (S8-1)" cases |
+| R-P7-2 NIT-3 | A running or completed recorded load whose status has no `sourceUri` is never adopted and never resubmitted over: `AMBIGUOUS_LOAD` (as reconciliation, §14 item 22). | `NeptuneLoaderSuite` "NIT-3 (S8-1)" |
+| R-P7-3 NIT-4 | Edge decode errors kept; while any edge failed to decode, a mention without a decoded edge is not also rejected `MENTION_WITHOUT_RESOLVES_TO` (its edge may be the undecodable one; the row has no readable `fromId`); counted `mentionEdgeCheckDeferred`. | `EntityLinkLoaderSuite` "NIT-4 (S8-1)" |
+| R-P7-3 NIT-6 | Entity-link items written with `schemaVersion` 2; readers accept 1 and 2, other values `CORRUPT_ITEM`. | `EntityLinkCacheSuite` "NIT-6 (S8-1)" |
+| R-P7-3 NIT-7 | `status --store dynamodb --graph-run <g>` prints the entity-link `RUN#` state, load count and version. | `StorageLoadMainSuite` "NIT-7 (S8-1)" |
+| R-P7-4 NIT-A | `INVALID_ENTITY_LINK` detail names an off-contract evidence ID by `sha256=<16 hex>`, never the ID. | `EntityLinkLoaderSuite` (`INVALID_ENTITY_LINK` case) |
+| R-P7-4 NIT-B | "Nothing written" asserted for `MANIFEST_NOT_FOUND`. | `EntityLinkLoaderSuite` (absent manifest case) |
+
+Stays open: retiring `VectorLoader` (needs test-engineer to migrate T7, §16.1); none of the eight.
+
+### 16.10 CLI (A1, H8-5, m5)
+
+`StorageLoadMain` subcommands after S8-1, exactly: `verify`, `status`, `load-dynamodb`,
+`load-entity-links`, `load-neptune`, `load-vectors` (still refuses, exit 2), `abandon-load`
+(Phase 7), plus two new read-only ones: `embedding-status --ingest-run <i> --graph-run <g>`
+(registration, attempts, ledger counters, bindings) and `verify-embedding-manifest --manifest
+<uri>` (header and part hashes, bounds, counts); both require `--config` and `--profile`, as
+`status`. Planning and ingestion need rag's corpus and embedder, so they are
+**library entry points**, not `StorageLoadMain` subcommands: `cli.EmbeddingCommands.plan(request,
+units, stores, profile, confirmRun)` and `.ingest(manifestUri, embedder, stores, verify,
+attemptRunId, profile, confirmRun, prices)` (§16.0 item 16; rag's `--manifest`, `--verify`,
+`--confirm-run` = graph run, `--profile`, R-D8-2 MINOR-3), called by rag's
+`RagCorpusMain` (`build-corpus`, `dry-run`, `ingest`, RAG.md §9). `EmbeddingCommands` holds the
+refusals: any AWS-writing call requires a profile and a `confirmRun` equal to the graph run (exit 2
+otherwise, as Phase 7), and refuses an `offline-test` descriptor with a profile. Tests use a wiring
+that fails if a client is built. No command creates, resizes or deletes an index or bucket.
+**Storage has no dry run** (O9 cut): rag's `dry-run` calls the same entry points with storage's
+in-memory fakes and its own local file reader.
+
+### 16.11 Test plan for S8-1 (prompt §6 cases owned by storage)
+
+Fakes and hand-checkable literals only; `RequiresAws` suites written, not run (H8-5).
+
+**As built (S8-1).** The planned suites were merged: `CorpusUnitValidationSuite`,
+`EmbeddingManifestSuite` and `EmbeddingPlannerSuite` are one `EmbeddingPlannerSuite`;
+`ManifestWorkQueueSuite` is the first case of `EmbeddingIngestRunnerSuite`; the `EmbeddingCommands`
+refusals and the two subcommands are `EmbeddingCommandsSuite`. Not written: the canonical
+header SHA-256 as a literal (the suite checks byte-identical parts and header SHA-256 across two
+plans instead), the 20 MiB put cut in the runner (§16.0 item 17), `KEY_IN_TWO_INDEXES` (item 8),
+"attempts with another `manifestSha256` ignored" in the queue (covered by the runner's history
+filter, untested), `FakeVectorStoreSuite` list `$in` (the retrieval suite exercises it), and the
+`S3VectorsIT` additions. `IndexSchemasSuite` and `VectorSuites` were migrated deliberately: 7/8
+non-filterable keys, `sourceDatasets` and `ingestRunId` in the researcher key set, 34 extra keys
+for the 51-key case; `VectorLoaderSuite` needed no change (ingestRunId = graph run).
+
+- `EmbeddingDescriptorSuite`: Titan and Voyage version strings as literals; each validation
+  failure; 96/97 characters; `EmbedResult` token and character counts.
+- `CorpusUnitValidationSuite`: every §16.2 reason; chunk substring in code points (a non-BMP
+  character before the chunk), overlap accepted, trimmed or prefixed text rejected; missing
+  institution, abstract, venue or `source` omit keys and are counted, not rejected; missing source
+  references rejected.
+- `EmbeddingManifestSuite`: canonical lines and header SHA-256 as literals (`corpusRunId` present);
+  part split; `MANIFEST_BOUND_EXCEEDED` writes nothing; keys never overwritten; round trips;
+  `textS3Uri` → `S3Uri.parse` → same object; chunk document holds every `ch1:` input.
+- `EmbeddingPlannerSuite`: duplicates (once; conflict both; two indexes; slot); `SLOT_KEY_CHANGED`
+  against the newest earlier manifest only; malformed metadata before any write; vector-key
+  stability (same corpus twice, byte-identical parts); worst-case filterable size 1,412.
+- `ManifestWorkQueueSuite`: lease order, fixed composition, `receiveCount` from earlier attempts,
+  `batchesResumed`, dead letter after `maxReceives` failed attempts, attempts with another
+  `manifestSha256` ignored.
+- `EmbeddingIngestRunnerSuite`: first run counters literal; rerun with zero embed and put calls;
+  `--verify` all skipped; skipped units write no document; changed content (new key, old kept);
+  `KEY_TEXT_CONFLICT`; `STALE_MODEL`; `INDEX_MODEL_MISMATCH`; `INDEX_SPEC_MISMATCH`; other-run
+  occupant; `OCCUPANT_LOST`; registration before `appendLoadRun`; `SUMMARY_DOC_CONFLICT`; put
+  batches at 500 and at 20 MiB; retry limits with zero real sleep and recorded retry counts;
+  non-retryable embed error fails its sub-batch; crash after batch 2, then a second attempt with a
+  literal embed-call count; one ledger key per attempt, header never reopened, `BATCH` steps with
+  existing states; `FAILED` with `deadLettered` > 0; `FAIL_FAST`; each §16.1 embedding check;
+  `costAndObjects` counts literal, `UNPRICED` and `ASSUMPTION` labels.
+- `SemanticRetrievalSuite`: `MODEL_MISMATCH`, `DIMENSION_MISMATCH`, `STALE_MODEL_IN_RESULT`; every
+  `SearchFilters` field per index and `FILTER_NOT_SUPPORTED`; `topK` 0, 1, 100, 101; mandatory model
+  and run filters present; fetch round trip for a summary and a chunk, tampered text
+  `TEXT_HASH_MISMATCH`, missing document, key mismatch, size bound; no `metricsUsed` value in any
+  result; `subjectType` derived; `role = DESCRIPTIVE_CONTEXT`.
+- Updated: `RunLedgerSuite` (`BATCH` step kind), `IndexSchemasSuite`, `VectorSuites`,
+  `FakeVectorStoreSuite` (list `$in`), `VectorLoaderSuite` (§16.1 list), `StorageLoadMainSuite`
+  (the two new subcommands; `EmbeddingCommands` refusals), and the §16.9 NIT suites. `S3VectorsIT`
+  gains list-filter and `GetVectors` metadata checks (not run). Cross-module integration is
+  test-engineer's (`tests/**`).

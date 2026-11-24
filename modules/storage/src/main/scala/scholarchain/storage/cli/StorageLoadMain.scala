@@ -66,6 +66,7 @@ object AwsCliWiring extends CliWiring {
  * {{{
  * verify        --config <file> --profile <p> --manifest <uri>
  * status        --config <file> --profile <p> --store neptune|s3-vectors|dynamodb [--neptune-cluster-id <id>]
+ *               [--graph-run <graphRunId>] (dynamodb: also the entity-link RUN# entry, NIT-7)
  * load-dynamodb --config <file> --profile <p> --manifest <uri> --confirm-run <graphRunId>
  * load-entity-links --config <file> --profile <p> --manifest <S3 load manifest uri>
  *               --confirm-run <graphRunId>
@@ -74,7 +75,12 @@ object AwsCliWiring extends CliWiring {
  * load-vectors  --config <file> --profile <p> --manifest <uri> --confirm-run <graphRunId> --dimension <n>
  * abandon-load  --config <file> --profile <p> --store neptune|s3-vectors --load-run <id>
  *               --confirm-run <graphRunId> (--neptune-cluster-id <id> | --index <name>)
+ * embedding-status          --config <file> --profile <p> --ingest-run <id> --graph-run <id>
+ * verify-embedding-manifest --config <file> --profile <p> --manifest <uri>
  * }}}
+ *
+ * The two `embedding-*` subcommands (S8-1, section 16.10) are read-only. Planning and ingestion are
+ * library entry points ([[EmbeddingCommands]]) called by rag's CLI.
  *
  * Every subcommand that writes to AWS (`load-*`, `abandon-load`) requires `--profile` and
  * `--confirm-run <graphRunId>` and refuses without them (exit 2) before any client is built; a load
@@ -94,7 +100,9 @@ object StorageLoadMain {
       "load-entity-links",
       "load-neptune",
       "load-vectors",
-      "abandon-load"
+      "abandon-load",
+      "embedding-status",
+      "verify-embedding-manifest"
     )
 
   /** Subcommands that write to AWS: `--profile` and `--confirm-run` are required. */
@@ -206,6 +214,8 @@ object StorageLoadMain {
         case "load-vectors" => Vector("config", "manifest", "dimension")
         case "status" => Vector("config", "store")
         case "abandon-load" => Vector("config", "store", "load-run")
+        case "embedding-status" => Vector("config", "ingest-run", "graph-run")
+        case "verify-embedding-manifest" => Vector("config", "manifest")
         case _ => Vector()
       }
       required.filterNot(o.contains) match {
@@ -228,6 +238,9 @@ object StorageLoadMain {
           case Some(Left(m)) => refuse(io, s"--dimension: $m")
           case None => refuse(io, s"--dimension '${o("dimension")}' is not an integer")
         }
+      case "embedding-status"
+          if !RunIds.isValid(o("ingest-run")) || !RunIds.isValid(o("graph-run")) =>
+        refuse(io, "--ingest-run and --graph-run must be run1: IDs")
       case "abandon-load" if !RunIds.isValid(o("load-run")) =>
         refuse(io, s"--load-run '${o("load-run")}' is not a run1: load run ID")
       case "abandon-load" | "status"
@@ -240,6 +253,8 @@ object StorageLoadMain {
       case "abandon-load"
           if o("store") == "s3-vectors" && !o.get("index").exists(IndexSpec.isValidName) =>
         refuse(io, "abandon-load --store s3-vectors requires a valid --index")
+      case "status" if o.get("graph-run").exists(g => !RunIds.isValid(g)) =>
+        refuse(io, s"--graph-run '${o("graph-run")}' is not a run1: graph run ID")
       case "status" if o("store") == "neptune" && !o.contains("neptune-cluster-id") =>
         refuse(io, "status --store neptune requires --neptune-cluster-id")
       case _ =>
@@ -324,12 +339,46 @@ object StorageLoadMain {
             IndexSchemas.all(1).fold(_ => Vector.empty, _.map(x => OccupantSlot.Index(x.name)))
         case _ => StoreInstance(LoadTarget.DynamoDb, s.tablePrefix) -> Vector.empty
       }
-      val lines = slots.map { slot =>
+      val occupantLines = slots.map { slot =>
         reg.occupant(store, slot).map(oc => s"${slot.sk}: ${oc.fold("absent")(x => s"${x.graphRunId} ${x.state.wire} ${x.loadRunId} v${x.version}")}")
       } :+ reg.active(store).map(a => s"ACTIVE: ${a.getOrElse("none")}")
+      // R-P7-3 NIT-7 (S8-1): the entity-link RUN# entry of a graph run (section 4.2).
+      val runLines = o.get("graph-run").filter(_ => o("store") == "dynamodb").toVector.map { g =>
+        val links = StoreInstance(LoadTarget.DynamoDb, s.tableName("entity-link-cache"))
+        reg
+          .registryRun(links, g)
+          .map(r =>
+            s"ENTITY_LINKS RUN#$g: ${r
+                .fold("absent")(x => s"${x.state} loads=${x.loadRunIds.size} v${x.version}")}"
+          )
+      }
+      val lines = occupantLines ++ runLines
       lines.collectFirst { case Left(e) => e } match {
         case Some(e) => io.err(s"FAILED: ${e.code} ${e.message}"); 1
         case None => lines.collect { case Right(l) => l }.foreach(io.out); 0
+      }
+    case "verify-embedding-manifest" =>
+      EmbeddingCommands.verifyManifest(svc.objects, svc.retrier, o("manifest")) match {
+        case Left(m) => io.err(s"FAILED: $m"); 1
+        case Right(lines) => lines.foreach(io.out); 0
+      }
+    case "embedding-status" =>
+      val reg = registry(svc, io)
+      val bindings =
+        new scholarchain.storage.embedding.IndexBindings(
+          KeyValueOps(svc.table("artifact-registry"), svc.dynamoDbRetrier)
+        )
+      EmbeddingCommands.status(
+        reg,
+        ledger(s, svc),
+        bindings,
+        StoreInstance(LoadTarget.S3Vectors, s.vectorBucket),
+        o("graph-run"),
+        o("ingest-run"),
+        IndexSchemas.all(1).fold(_ => Vector.empty, _.map(_.name))
+      ) match {
+        case Left(m) => io.err(s"FAILED: $m"); 1
+        case Right(lines) => lines.foreach(io.out); 0
       }
     case "abandon-load" =>
       val (store, slot) =

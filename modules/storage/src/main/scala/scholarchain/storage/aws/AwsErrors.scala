@@ -10,6 +10,7 @@ import software.amazon.awssdk.core.exception.{
   ApiCallTimeoutException,
   SdkClientException
 }
+import scholarchain.storage.load.IssueCodes
 import scholarchain.storage.ports.StoreError
 import scholarchain.storage.retry.ErrorClass
 
@@ -100,11 +101,19 @@ object AwsErrors {
       StoreError(
         classify(status, code, conditionalPut),
         code.getOrElse(s"HTTP_$status"),
-        s"service error ${code.getOrElse("(no code)")} with HTTP status $status",
+        s"service error ${code.fold("(no code)")(IssueCodes.clean)} with HTTP status $status",
         Some(status)
       )
     case _: ApiCallAttemptTimeoutException | _: ApiCallTimeoutException =>
       StoreError(ErrorClass.Timeout, "API_CALL_TIMEOUT", "the API call timed out")
+    // Checked before I/O: a credential chain whose instance-metadata step failed to connect
+    // carries an I/O cause, but no retry can repair missing or expired credentials.
+    case e: SdkClientException if credentialFailure(e) =>
+      StoreError(
+        ErrorClass.Authorization,
+        CredentialsUnavailable,
+        s"credential provider failure (not retried): ${e.getClass.getSimpleName}"
+      )
     case e: SdkClientException if causedByIo(e) =>
       StoreError(ErrorClass.Timeout, "IO_ERROR", s"I/O error: ${e.getClass.getSimpleName}")
     case e: SdkClientException =>
@@ -116,6 +125,61 @@ object AwsErrors {
     case e =>
       StoreError(ErrorClass.Validation, "UNEXPECTED_ERROR", e.getClass.getSimpleName)
   }
+
+  /** The code of a credential-provider failure (review R-P8-2 N-MINOR-1). */
+  val CredentialsUnavailable: String = "CREDENTIALS_UNAVAILABLE"
+
+  /**
+   * Packages whose classes resolve credentials or SSO tokens. SDK 2.x exposes no dedicated
+   * credential exception type: the providers throw a plain `SdkClientException`. A throwable in the
+   * cause chain whose own class is in one of these packages, or whose first [[MaxFrames]] stack
+   * frames were raised by one, is a credential failure.
+   */
+  val CredentialPackages: Vector[String] = Vector(
+    "software.amazon.awssdk.auth.credentials.",
+    "software.amazon.awssdk.auth.token.",
+    "software.amazon.awssdk.services.sso.",
+    "software.amazon.awssdk.services.ssooidc.",
+    "software.amazon.awssdk.services.sts.auth.",
+    "software.amazon.awssdk.profiles."
+  )
+
+  /**
+   * Bounded, documented message check (lower-cased, first [[MaxMessageChars]] characters of each
+   * message in the cause chain), used when no frame identifies the provider. The message is only
+   * matched, never copied into the [[StoreError]].
+   */
+  val CredentialMessageMarkers: Vector[String] = Vector(
+    "unable to load credentials",
+    "failed to load credentials",
+    "unable to load aws credentials",
+    "contained no credentials for profile",
+    "profile file contained no credentials",
+    "sso session associated with this profile has expired",
+    "unable to load sso token",
+    "token is expired",
+    "the security token included in the request is expired",
+    "access key id cannot be blank",
+    "secret access key cannot be blank"
+  )
+
+  val MaxFrames: Int = 16
+  val MaxMessageChars: Int = 512
+  private val MaxCauseDepth = 10
+
+  private def causeChain(t: Throwable): Vector[Throwable] =
+    Iterator.iterate(t)(_.getCause).takeWhile(_ != null).take(MaxCauseDepth).toVector
+
+  /** True when an SDK client error comes from the credential provider chain (N-MINOR-1). */
+  def credentialFailure(t: Throwable): Boolean =
+    causeChain(t).exists { c =>
+      def inPackage(name: String) = CredentialPackages.exists(p => name.startsWith(p))
+      val msg =
+        Option(c.getMessage).fold("")(_.take(MaxMessageChars).toLowerCase(java.util.Locale.ROOT))
+      inPackage(c.getClass.getName) ||
+      c.getStackTrace.iterator.take(MaxFrames).exists(f => inPackage(f.getClassName)) ||
+      CredentialMessageMarkers.exists(msg.contains)
+    }
 
   private def causedByIo(t: Throwable): Boolean = {
     var c = t.getCause

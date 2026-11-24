@@ -521,6 +521,10 @@ class EntityLinkLoaderSuite extends FunSuite {
     )
     assert(r.rejected.head.recordId.startsWith("name:sha256="), r.rejected.head.recordId)
     assert(r.rejected.head.detail.contains("is not a stable ID"), r.rejected.head.detail)
+    // R-P7-4 NIT-A (S8-1): the off-contract ID is named by a hash prefix, never echoed.
+    val h = scholarchain.core.ids.IdEncoding.sha256Hex("journals/x/Other23".getBytes("UTF-8"))
+    assert(!r.rejected.head.detail.contains("Other23"), r.rejected.head.detail)
+    assert(r.rejected.head.detail.contains(s"sha256=${h.take(16)}"), r.rejected.head.detail)
   }
 
   // Failures: each one writes a valid report.
@@ -533,6 +537,16 @@ class EntityLinkLoaderSuite extends FunSuite {
       Vector(Right(n1), Right(n2), Left(RowError(m3, "ROW_DECODE_FAILED", "bad row")))
     )
     assertRejected(e, e.load(), Vector("ROW_COUNT_MISMATCH", "ROW_DECODE_FAILED"))
+  }
+
+  test("NIT-4 (S8-1): an undecodable edge is one reason; its mention is not also rejected") {
+    val e = new Env
+    e.edgeRows =
+      edgeSource(Vector(Right(e1), Right(e2), Left(RowError(e3.edgeId, "ROW_DECODE_FAILED", "x"))))
+    val r = e.load()
+    assertRejected(e, r, Vector("ROW_DECODE_FAILED"))
+    assertEquals(r.rejected.map(_.recordId), Vector(e3.edgeId))
+    assertEquals(r.counter("mentionEdgeCheckDeferred"), 1L)
   }
 
   test("a missing file, a hash mismatch and a size mismatch fail verification with a report") {
@@ -651,6 +665,9 @@ class EntityLinkLoaderSuite extends FunSuite {
     val e = new Env
     val wrong = e.load(manifest = ManifestUri) // the NEPTUNE fixture manifest is not in this store
     assertEquals(wrong.code, Some("MANIFEST_NOT_FOUND"))
+    // R-P7-4 NIT-B (S8-1): nothing written for MANIFEST_NOT_FOUND either.
+    assertEquals(e.table.snapshot, Vector())
+    assertEquals(e.ledgerState(), None)
     val n = new Env
     n.objects.seed(S3Location(Bucket, ManifestKey), utf8(manifestLine), Map.empty)
     assertEquals(n.load(manifest = ManifestUri).code, Some("TARGET_MISMATCH"))

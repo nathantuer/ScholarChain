@@ -3,13 +3,13 @@ package scholarchain.storage.vectors
 import munit.FunSuite
 import scholarchain.core.model.SummarySubjectType
 import scholarchain.storage.fixtures.LoaderFixtures.*
-import scholarchain.storage.fixtures.StorageFixtures.{GraphRunId, researcherA, workId}
+import scholarchain.storage.fixtures.StorageFixtures.{GraphRunId, LoadRunA, researcherA, workId}
 import scholarchain.storage.testkit.FakeVectorStore
 
 /** Shared builders of the vector suites. */
 object VectorTestData {
   val Doc = "s3://example-store-bucket/scholarchain/semantic-context/doc.json"
-  val ctx: VectorContext = VectorContext(Doc, "fixture-embedding-v0")
+  val ctx: VectorContext = VectorContext(Doc, "fixture-embedding-v0", ingestRunId = Some(LoadRunA))
   val researcher: IndexSchema = schema(IndexSchemas.ResearcherProfile)
   val paper: IndexSchema = schema(IndexSchemas.PaperAbstract)
 
@@ -29,7 +29,7 @@ object VectorTestData {
 
 class IndexSchemasSuite extends FunSuite {
 
-  test("the five README indexes: names, cosine, float32, 6 non-filterable keys (7 for paper)") {
+  test("the five indexes: names, cosine, float32, 7 non-filterable keys (8 for paper), S8-1") {
     val all = IndexSchemas.all(1024).toOption.get
     assertEquals(
       all.map(_.name),
@@ -43,7 +43,43 @@ class IndexSchemasSuite extends FunSuite {
     )
     assert(all.forall(s => IndexSpec.errors(s.spec).isEmpty))
     assert(all.forall(s => s.spec.metric == DistanceMetric.Cosine && s.spec.dataType == "float32"))
-    assertEquals(all.map(_.spec.nonFilterableKeys.size), Vector(6, 6, 7, 6, 6))
+    // Migrated deliberately in S8-1 (section 16.6): 6,6,7,6,6 -> 7,7,8,7,7; embeddingModel is
+    // filterable now, chunkCount and ingestRunId are new non-filterable keys.
+    assertEquals(all.map(_.spec.nonFilterableKeys.size), Vector(7, 7, 8, 7, 7))
+    assertEquals(
+      all.head.spec.nonFilterableKeys,
+      Vector(
+        "chunkCount",
+        "evidenceCount",
+        "evidenceRef",
+        "ingestRunId",
+        "templateVersion",
+        "textHash",
+        "textS3Uri"
+      )
+    )
+    assert(all.forall(_.filterableKeys.contains("embeddingModel")))
+    val ti = all.last
+    assertEquals(
+      ti.subjectDocumentTypes,
+      Vector(
+        SummarySubjectType.Topic -> "topic-summary",
+        SummarySubjectType.Institution -> "institution-summary"
+      )
+    )
+    assertEquals(ti.subject, SummarySubjectType.Topic) // T7 compatibility (M7)
+    assertEquals(
+      SummarySubjectType.values.toVector.map(st => IndexSchemas.forSubject(all, st).map(_.name)),
+      Vector(
+        Some("researcher-profile-v1"),
+        Some("collaboration-community-v1"),
+        Some("collaboration-path-v1"),
+        Some("paper-abstract-v1"),
+        Some("topic-institution-summary-v1"),
+        Some("topic-institution-summary-v1")
+      )
+    )
+    assertEquals(all.flatMap(_.documentTypes).distinct.size, 6)
     assertEquals(all.map(_.spec.dimension).distinct, Vector(1024))
     assert(
       all.find(_.name == "paper-abstract-v1").get.spec.nonFilterableKeys.contains("venueEdgeId")
@@ -97,10 +133,17 @@ class VectorMetadataCodecSuite extends FunSuite {
         "evidenceCount",
         "embeddingModel",
         "templateVersion",
+        "sourceDatasets",
+        "ingestRunId",
         "researcherId",
         "communityId",
         "topicIds"
       )
+    )
+    assertEquals(m("ingestRunId"), MetadataValue.Str(LoadRunA))
+    assertEquals(
+      m("sourceDatasets"),
+      MetadataValue.StrList(Vector(researcherSummary.provenance.sourceType.manifestKey))
     )
     assertEquals(m("documentType"), MetadataValue.Str("researcher-profile"))
     assertEquals(m("researcherId"), MetadataValue.Str(researcherA))
@@ -195,7 +238,7 @@ class VectorValidationSuite extends FunSuite {
   }
 
   test("TOO_MANY_METADATA_KEYS (51 keys) and METADATA_KEY_TOO_LONG (64 characters)") {
-    val many = md() ++ (1 to 36).map(i => f"k$i%02d" -> MetadataValue.Str("x"))
+    val many = md() ++ (1 to 34).map(i => f"k$i%02d" -> MetadataValue.Str("x"))
     assertEquals(many.size, 51)
     assertEquals(reason(rec(many)), Left("TOO_MANY_METADATA_KEYS"))
     assertEquals(
@@ -262,6 +305,95 @@ class VectorValidationSuite extends FunSuite {
     )
     assert(VectorValidator.filterableBytes(researcher, m) < 2048)
     assertEquals(reason(rec(m)), Right(()))
+  }
+
+  test("S8-1 worst case (section 16.6): the CLASSIC filterable measure is exactly 1,412 bytes") {
+    val m = Map(
+      "communityId" -> MetadataValue.Str("c" * 68),
+      "documentType" -> MetadataValue.Str("researcher-profile"),
+      "embeddingModel" -> MetadataValue.Str("m" * 96),
+      "institutionIds" -> MetadataValue.StrList(Vector.fill(3)("i" * 69)),
+      "ordinal" -> MetadataValue.Num(999),
+      "parentSummaryId" -> MetadataValue.Str("p" * 68),
+      "researcherId" -> MetadataValue.Str("r" * 68),
+      "runId" -> MetadataValue.Str("u" * 41),
+      "sourceDatasets" -> MetadataValue.StrList(Vector.fill(8)("semantic_scholar")),
+      "subjectId" -> MetadataValue.Str("s" * 68),
+      "topicIds" -> MetadataValue.StrList(Vector.fill(5)("t" * 69)),
+      "windowEndYear" -> MetadataValue.Num(2026),
+      "windowLabel" -> MetadataValue.Str("w1985-2026"),
+      "windowStartYear" -> MetadataValue.Num(1985),
+      // Non-filterable keys do not count.
+      "textS3Uri" -> MetadataValue.Str("x" * 400),
+      "chunkCount" -> MetadataValue.Num(12)
+    )
+    assertEquals(VectorValidator.filterableBytes(researcher, m), 1412)
+    assert(1412 <= VectorValidator().filterableBudget)
+  }
+
+  test(
+    "S8-1: a ch1: chunk key needs parentSummaryId and ordinal; an ss1: key must not carry them"
+  ) {
+    val chunkKey = scholarchain.core.ids.StableIds
+      .textUnit(
+        researcherSummary.summaryId,
+        "p6-summary-v1",
+        scholarchain.core.model.DocumentType.ResearcherProfile,
+        Some(0),
+        "a" * 64
+      )
+      .toOption
+      .get
+    val chunkMd = md() ++ Map(
+      "parentSummaryId" -> MetadataValue.Str(researcherSummary.summaryId),
+      "ordinal" -> MetadataValue.Num(0),
+      "chunkCount" -> MetadataValue.Num(2)
+    )
+    assertEquals(reason(rec(chunkMd, key = chunkKey)), Right(()))
+    assertEquals(reason(rec(md(), key = chunkKey)), Left("MISSING_REQUIRED_METADATA"))
+    assertEquals(reason(rec(chunkMd)), Left("MALFORMED_METADATA"))
+    assertEquals(
+      reason(rec(chunkMd + ("ordinal" -> MetadataValue.Num(1.5)), key = chunkKey)),
+      Left("MALFORMED_METADATA")
+    )
+    assertEquals(
+      reason(rec(chunkMd + ("parentSummaryId" -> MetadataValue.Str("x")), key = chunkKey)),
+      Left("MALFORMED_METADATA")
+    )
+  }
+
+  test("S8-1: sourceDatasets 1..8 sorted distinct manifest keys; ingestRunId a run ID") {
+    def sd(xs: String*) = md() + ("sourceDatasets" -> MetadataValue.StrList(xs.toVector))
+    assertEquals(reason(rec(sd("dblp", "openalex"))), Right(()))
+    Vector(sd(), sd("openalex", "dblp"), sd("dblp", "dblp"), sd("DBLP"), sd("wikipedia")).foreach {
+      m => assertEquals(reason(rec(m)), Left("MALFORMED_METADATA"), m("sourceDatasets").toString)
+    }
+    assertEquals(
+      reason(rec(md() + ("ingestRunId" -> MetadataValue.Str("run-x")))),
+      Left("MALFORMED_METADATA")
+    )
+  }
+
+  test("S8-1: institution summaries go to topic-institution-summary-v1 with institutionIds") {
+    val inst = topicSummary.copy(subjectType = SummarySubjectType.Institution)
+    val ti = schema(IndexSchemas.TopicInstitutionSummary)
+    val m = VectorMetadataBuilder.build(ti, inst, ctx).toOption.get
+    assertEquals(m("documentType"), MetadataValue.Str("institution-summary"))
+    assertEquals(m("institutionIds"), MetadataValue.StrList(Vector(inst.subjectId)))
+    assert(!m.contains("topicIds"))
+    val t = VectorMetadataBuilder.build(ti, topicSummary, ctx).toOption.get
+    assertEquals(t("documentType"), MetadataValue.Str("topic-summary"))
+    assertEquals(
+      VectorValidator().validate(ti, rec(t, key = topicSummary.summaryId), None),
+      Right(())
+    )
+    assertEquals(
+      VectorValidator()
+        .validate(ti, rec(t + ("documentType" -> MetadataValue.Str("paper-abstract"))), None)
+        .left
+        .map(_.reason),
+      Left("MALFORMED_METADATA")
+    )
   }
 
   test("TEXT_HASH_MISMATCH when the document text differs from the hashed text") {

@@ -233,4 +233,52 @@ class RunLedgerSuite extends FunSuite {
       Left("INVALID_TASK_NAME")
     )
   }
+
+  test(
+    "S8-1: BATCH step kind: STEP#S3_VECTORS#BATCH#<n>, create-only, the existing state machine"
+  ) {
+    val (_, l) = ledger()
+    val ref = StepRef.Batch(LoadTarget.S3Vectors, 7)
+    assertEquals(ref.sk, "STEP#S3_VECTORS#BATCH#00007")
+    val attrs =
+      Map("index" -> AttrValue.S("researcher-profile-v1"), "receiveCount" -> ItemCodec.num(1))
+    assertEquals(
+      l.recordBatchStep(LoadRunA, GraphRunId, LoadTarget.S3Vectors, 7, attrs).map(_.value),
+      Right(IdempotentOutcome.Created)
+    )
+    assertEquals(
+      l.recordBatchStep(LoadRunA, GraphRunId, LoadTarget.S3Vectors, 7, attrs).map(_.value),
+      Right(IdempotentOutcome.Unchanged)
+    )
+    val s = l.step(LoadRunA, ref).toOption.flatten.get
+    assertEquals(
+      (s.state, s.version, s.item.get("index")),
+      (StepState.Pending, 1L, Some(AttrValue.S("researcher-profile-v1")))
+    )
+    assert(l.advanceStep(LoadRunA, ref, StepState.Pending, StepState.Running, 1L).isRight)
+    assertEquals(
+      l.advanceStep(LoadRunA, ref, StepState.Running, StepState.Pending, 2L).left.map(_.code),
+      Left("ILLEGAL_TRANSITION")
+    )
+    assert(l.advanceStep(LoadRunA, ref, StepState.Running, StepState.Failed, 2L).isRight)
+    assertEquals(
+      l.steps(LoadRunA, LoadTarget.S3Vectors, 10).map(_.map(_.sk)),
+      Right(Vector(ref.sk))
+    )
+    assertEquals(
+      l.recordBatchStep(LoadRunA, GraphRunId, LoadTarget.S3Vectors, 100000, Map()).left.map(_.code),
+      Left("INVALID_BATCH_NUMBER")
+    )
+    assertEquals(
+      l.recordBatchStep(
+        LoadRunA,
+        GraphRunId,
+        LoadTarget.S3Vectors,
+        1,
+        Map("state" -> AttrValue.S("x"))
+      ).left
+        .map(_.code),
+      Left("RESERVED_ATTRIBUTE")
+    )
+  }
 }

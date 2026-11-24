@@ -724,6 +724,8 @@ object StableIds {
     case SummarySubjectType.Path => Set(IdKind.PathEvidence)
     case SummarySubjectType.Work => WorkKinds
     case SummarySubjectType.Topic => TopicKinds
+    // Phase 8, human decision H8-4: the ss1: formula is unchanged; only its input domain grows.
+    case SummarySubjectType.Institution => InstitutionKinds
   }
 
   /**

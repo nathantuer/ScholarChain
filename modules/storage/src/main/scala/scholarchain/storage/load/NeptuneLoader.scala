@@ -447,10 +447,21 @@ final class NeptuneLoader(
         case None => submit(fr)
         case Some(id) =>
           store(retrier(bulk.loadStatus(id, 1))) match {
-            case Right(st) if st.sourceUri.forall(_ == fr.p.source) =>
-              LoaderStatus.classify(st) match {
-                case StatusClass.Succeeded | StatusClass.Continue =>
+            // R-P7-2 NIT-3 (S8-1): a load is adopted only when Neptune names its source and it is
+            // this file; a running or completed load whose source cannot be read is never adopted
+            // and never resubmitted over (AMBIGUOUS_LOAD, as reconciliation, section 14 item 22).
+            case Right(st) =>
+              val adoptable = LoaderStatus.classify(st) match {
+                case StatusClass.Succeeded | StatusClass.Continue => true
+                case _ => false
+              }
+              st.sourceUri match {
+                case Some(src) if src == fr.p.source && adoptable =>
                   recordStart(fr, id, adopted = true)
+                case None if adoptable =>
+                  Left(
+                    Stop("AMBIGUOUS_LOAD", s"the source URI of recorded load $id cannot be read")
+                  )
                 case _ => submit(fr)
               }
             case _ => submit(fr)

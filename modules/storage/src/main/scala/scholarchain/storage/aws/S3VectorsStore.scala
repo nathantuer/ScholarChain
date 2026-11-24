@@ -15,6 +15,7 @@ import software.amazon.awssdk.services.s3vectors.model.{
   VectorData
 }
 import scholarchain.core.ids.IdEncoding
+import scholarchain.storage.load.IssueCodes
 import scholarchain.storage.ports.{StoreError, VectorStore}
 import scholarchain.storage.retry.ErrorClass
 import scholarchain.storage.vectors.*
@@ -56,7 +57,7 @@ final class S3VectorsStore(client: S3VectorsClient, vectorBucket: String) extend
       .left
       .map(e =>
         if (e.errorClass == ErrorClass.MissingResource)
-          StoreError.missing("INDEX_NOT_FOUND", s"no index $name (${e.code})")
+          StoreError.missing("INDEX_NOT_FOUND", s"no index $name (${IssueCodes.clean(e.code)})")
         else e
       )
       .flatMap { r =>
@@ -99,6 +100,18 @@ final class S3VectorsStore(client: S3VectorsClient, vectorBucket: String) extend
   override def getVectors(
       index: String,
       keys: Vector[String]
+  ): Either[StoreError, Vector[VectorRecord]] = get(index, keys, withData = true)
+
+  /** `GetVectors` with `returnData(false)`: records carry empty `data` (NIT-6). */
+  override def getVectorMetadata(
+      index: String,
+      keys: Vector[String]
+  ): Either[StoreError, Vector[VectorRecord]] = get(index, keys, withData = false)
+
+  private def get(
+      index: String,
+      keys: Vector[String],
+      withData: Boolean
   ): Either[StoreError, Vector[VectorRecord]] =
     if (keys.isEmpty) Right(Vector.empty)
     else
@@ -110,14 +123,20 @@ final class S3VectorsStore(client: S3VectorsClient, vectorBucket: String) extend
               .vectorBucketName(vectorBucket)
               .indexName(index)
               .keys(keys.distinct.asJava)
-              .returnData(true)
+              .returnData(withData)
               .returnMetadata(true)
               .build()
           )
         )
         .flatMap { r =>
           val out = r.vectors().asScala.toVector.map { v =>
-            metadataFrom(v.metadata()).map(md => VectorRecord(v.key(), floats(v.data()), md))
+            metadataFrom(v.metadata()).map(md =>
+              VectorRecord(
+                v.key(),
+                if (withData && v.data() != null) floats(v.data()) else Vector.empty,
+                md
+              )
+            )
           }
           out.collectFirst { case Left(e) => e } match {
             case Some(e) => Left(e)

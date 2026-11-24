@@ -1,8 +1,11 @@
 // ScholarChain sbt multi-project build (build-engineer).
 //
 // Environment input surface. No setting or task in this build reads an environment variable or
-// a system property itself (no sys.env, sys.props, or getenv). These inputs still affect what
-// the build does, through the tools and launcher it runs:
+// a system property itself (no sys.env, sys.props, or getenv). The single exception is the opt-in
+// command awsIntegrationTest (project/AwsIntegrationTest.scala), which reads SCHOLARCHAIN_AWS_IT,
+// SCHOLARCHAIN_AWS_IT_PROFILE and SCHOLARCHAIN_AWS_IT_REGION only when it is invoked; no default
+// task depends on them. These inputs still affect what the build does, through the tools and
+// launcher it runs:
 //   - git (markTestRun's inputs-sha256 file set): GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, and
 //     git's global and per-repository excludes (core.excludesFile, .git/info/exclude). The Stop
 //     hook (.claude/hooks/verify-tests-ran.sh) runs the same `git ls-files` and shares these
@@ -43,6 +46,8 @@
 //             `sbt markTestRun` alone writes a marker only when `check` would pass.
 // packageJobs assemble batch job jars (Hadoop and Spark are Provided, so excluded).
 // dockerLocal assemble the services jar and build a local image from docker/services.
+// awsIntegrationTest [--dry-run] [storage|rag] [Suite ...]
+//             opt-in live RequiresAws run (see RequiresAwsTag below); not part of check.
 addCommandAlias("fmt", "; scalafmtSbt ; scalafmtAll")
 addCommandAlias(
   "check",
@@ -83,8 +88,15 @@ ThisBuild / javacOptions ++= Seq("--release", Versions.javaRelease, "-encoding",
 
 // MUnit tag name for tests that need live AWS. `check` never runs them: every project passes
 // --exclude-tags to MUnit. Tests declare it with `munit.Tag("RequiresAws")`.
-// There is no run path for RequiresAws tests yet; adding one needs a human-approved work order.
+// The only run path is the explicit opt-in command `awsIntegrationTest` (human decision H8-6,
+// project/AwsIntegrationTest.scala). Each live run needs a recorded human approval. The command
+// refuses unless SCHOLARCHAIN_AWS_IT=1, SCHOLARCHAIN_AWS_IT_PROFILE (a named profile, not
+// `default`) and SCHOLARCHAIN_AWS_IT_REGION are set; it runs only RequiresAws-tagged suites
+// (storage and rag) in a transient state, keeps instance metadata disabled and every credential
+// variable blank, and never writes the test marker. `check`, `test`, and every default task are
+// unchanged, and verifyBuildPolicy asserts the exclusion and the isolation floor.
 val RequiresAwsTag = "RequiresAws"
+commands += AwsIntegrationTest.command(RequiresAwsTag)
 
 // Defence in depth for every forked test JVM (review finding L2): an untagged test must not reach
 // real AWS credentials or instance metadata. sbt starts the forked JVM with the caller's
@@ -205,8 +217,23 @@ lazy val awsSdkStorage = Seq("s3", "dynamodb", "s3vectors", "neptunedata", "apac
     ("software.amazon.awssdk" % artifact % Versions.awsSdkV2)
       .exclude("software.amazon.awssdk", "netty-nio-client")
 }
-// parquet-mr reader for Phase 6 Parquet outputs (storage, Optional scope; ruling O9).
+// rag (work order B8-1): the Bedrock runtime client (InvokeModel for Amazon Titan Text Embeddings
+// V2, RAG.md section 5.1) and the same synchronous Apache HTTP client as storage, both at
+// Versions.awsSdkV2 (one literal for every SDK module), Netty excluded as for storage. No Secrets
+// Manager module (ruling O7 O-5: the Voyage key comes from an environment variable only).
+lazy val awsSdkRag = Seq("bedrockruntime", "apache-client").map { artifact =>
+  ("software.amazon.awssdk" % artifact % Versions.awsSdkV2)
+    .exclude("software.amazon.awssdk", "netty-nio-client")
+}
+// parquet-mr reader for Phase 6 Parquet outputs (storage and rag, Optional scope; ruling O9).
 lazy val parquetHadoop = "org.apache.parquet" % "parquet-hadoop" % Versions.parquet
+// rag's Optional Parquet/Hadoop set (work order B8-1): the same three modules, scope, and versions
+// as storage's Optional set (storage's settings are written out in its project and not changed).
+lazy val parquetOptional = Seq(
+  parquetHadoop % Optional,
+  hadoopClientApi % Optional,
+  hadoopClientRuntime % Optional
+)
 
 // ---------------------------------------------------------------------------------------------
 // Packaging
@@ -305,8 +332,11 @@ lazy val storage = project
     // Optional (ruling O9, finding m5): parquet-hadoop and the shaded Hadoop client pair. sbt puts
     // the Optional configuration on storage's own compile, runtime, and test classpaths
     // (CompileInternal, RuntimeInternal, TestInternal), but dependsOn(storage) maps compile->compile
-    // only, so rag, services, and their assemblies never receive these jars. Only
-    // scholarchain.storage.parquet may reference their classes (STORAGE.md section 1).
+    // only, so these jars do not flow to dependants. rag declares the same set itself, in the same
+    // Optional scope (work order B8-1), because it reads Phase 6 Parquet through storage's
+    // ParquetRows; services and every assembly still never receive them (Optional does not flow
+    // through rag either). Only scholarchain.storage.parquet may reference their classes
+    // (STORAGE.md section 1).
     libraryDependencies ++= Seq(slf4jApi) ++ awsSdkStorage ++ Seq(
       parquetHadoop % Optional,
       hadoopClientApi % Optional,
@@ -314,13 +344,20 @@ lazy val storage = project
     )
   )
 
+// rag (work order B8-1): Bedrock runtime and Apache HTTP client (awsSdkRag); the Optional
+// Parquet/Hadoop set (parquetOptional), so rag's compile, test, and run classpaths can call
+// storage's ParquetRows on a file:// graph root. Tests stay offline: commonSettings forks and
+// applies awsIsolationEnv (every AWS credential source blanked, including
+// AWS_BEARER_TOKEN_BEDROCK); VOYAGE_API_KEY, the default Voyage key variable, is blanked too.
+// RequiresAws-tagged tests are excluded by commonSettings.
 lazy val rag = project
   .in(file("modules/rag"))
   .dependsOn(core, storage)
   .settings(
     commonSettings,
     name := "scholarchain-rag",
-    libraryDependencies += slf4jApi
+    libraryDependencies ++= Seq(slf4jApi) ++ awsSdkRag ++ parquetOptional,
+    Test / envVars ++= Map("VOYAGE_API_KEY" -> "")
   )
 
 lazy val services = project
@@ -394,6 +431,10 @@ lazy val scholarchain = project
         )
         .all(ScopeFilter(inAnyProject))
         .value
+      val testTags = Def
+        .task((thisProject.value.id, (Test / testOptions).value))
+        .all(ScopeFilter(inAnyProject))
+        .value
       val problems =
         BuildPolicy.checkGraph(graph) ++
           BuildPolicy.checkRevisions(allDeps) ++
@@ -405,14 +446,17 @@ lazy val scholarchain = project
           BuildPolicy.checkImagePin("Versions.javaRuntimeImage", Versions.javaRuntimeImage) ++
           BuildPolicy.checkExactPin("Versions.pyyaml", Versions.pyyaml) ++
           BuildPolicy.checkScalafmtMirror(root, Versions.scalafmt) ++
-          BuildPolicy.checkTestIsolation(testIsolation, awsIsolationEnv, Set("scholarchain"))
+          BuildPolicy.checkTestIsolation(testIsolation, awsIsolationEnv, Set("scholarchain")) ++
+          BuildPolicy.checkTagExclusion(testTags, RequiresAwsTag, Set("scholarchain")) ++
+          AwsIntegrationTest.checkPolicy(awsIsolationEnv)
       problems.foreach(p => log.error(s"verifyBuildPolicy: $p"))
       if (problems.nonEmpty)
         throw new MessageOnlyException(s"verifyBuildPolicy: ${problems.size} violation(s)")
       log.info(
         s"verifyBuildPolicy: module graph, ${allDeps.distinct.size} pinned dependencies, " +
           s"${overrides.distinct.size} pinned overrides, plugin and sbt pins, meta-build files, " +
-          "image digest, PyYAML pin, scalafmt mirror, and forked AWS-isolated tests OK"
+          "image digest, PyYAML pin, scalafmt mirror, forked AWS-isolated tests, " +
+          s"$RequiresAwsTag excluded by default, and the awsIntegrationTest opt-in gate OK"
       )
     },
     // markTestRun: load-time hash, policy and format checks, hash before tests (must equal the

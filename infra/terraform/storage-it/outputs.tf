@@ -66,3 +66,25 @@ output "runtime_role_arn" {
   description = "ARN of the read-only runtime role."
   value       = aws_iam_role.runtime.arn
 }
+
+# Phase 8 (embedding.tf). Null while the corresponding resources do not exist.
+
+output "production_index_arns" {
+  description = "ARNs of the five Phase 8 indexes, keyed by index name (empty while production_index_dimension is null)."
+  value       = { for k, i in aws_s3vectors_index.production : k => i.index_arn }
+}
+
+output "embedding_model_arn" {
+  description = "The one Bedrock foundation model the Phase 8 roles may invoke (Titan Text Embeddings V2, us-east-2)."
+  value       = local.embedding_model_arn
+}
+
+output "embedding_ingest_role_arn" {
+  description = "ARN of the Phase 8 embedding-ingest role (null unless embedding_ingest_enabled = true and production_index_dimension is set)."
+  value       = one(aws_iam_role.embedding_ingest[*].arn)
+}
+
+output "semantic_retrieval_role_arn" {
+  description = "ARN of the read-only semantic-retrieval role for Phase 9 (null while production_index_dimension is null)."
+  value       = one(aws_iam_role.semantic_retrieval[*].arn)
+}
