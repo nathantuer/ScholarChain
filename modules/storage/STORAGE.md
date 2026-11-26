@@ -16,7 +16,8 @@ not run). S7-4 implements `vectors` (index schemas, metadata builder and validat
 duplicate detection, query), `aws.S3VectorsStore`, `parquet.ParquetRows`, `load.MetricCacheLoader`
 and `load.VectorLoader`, `cli.StorageLoadMain`, and the `RequiresAws` suite `S3VectorsIT` (written,
 not run); §15 lists what is implemented, tested only on fakes, and unverified, and the facts that
-differ from the design. Build-engineer, infra-engineer and test-engineer follow this file.
+differ from the design. Phase 9 (S9-1) adds the runtime reads, exact rankings and the query
+audit store, as built in §17. Build-engineer, infra-engineer and test-engineer follow this file.
 Owner: storage-engineer.
 
 Scope sources: README :1350-1433 (Phase 7 and gate), :640-668 (graph model), :2295-2349 (S3
@@ -103,6 +104,9 @@ and no Ohio or other Region selector.
   `load-vectors`, `status`, `abandon-load` (§4.5) subcommands. Every subcommand that writes to AWS
   requires `--profile` and `--confirm-run <runId>` and refuses without them. No subcommand creates
   or deletes a store, an index or a registry occupant.
+- `scholarchain.storage.runtime` (Phase 9, S9-1, §17): `ExactRankings`, `GraphAnalyticsReads`,
+  `GraphTableReader`; read-only runtime reads over the ports, with no Parquet type (the Parquet row
+  readers are `parquet.ParquetGraphTables`).
 
 Rules applied everywhere: loaders depend on ports only; core records, codecs (`Json.canonical`,
 `Json.canonicalLine`), validators and stable IDs are reused; no researcher, work, edge or summary
@@ -945,6 +949,9 @@ Attributes: `record` (core `QueryPlan` or `AnswerResponse`), `queryId`, `created
 Access patterns: save a plan or answer: `putIdempotent` (the IDs are content-derived); read a
 session: `Query pk = :run`, paged, item bound 100; read one plan or answer: `GetItem`.
 
+Phase 9 (S9-1, §17.8): the same table also holds one query audit item per query, `pk`
+`AUDIT#<qp1:…>`, `sk` `AUDIT` (core `QueryAuditRecord`, `putIdempotent`, no TTL).
+
 Assumption to confirm with service-engineer: a "session" is one runtime request run (`run1:`). A
 multi-request conversation needs a session ID kind that core does not have (gap §10).
 
@@ -1086,7 +1093,9 @@ operations return in `UnprocessedItems`; the whole request is rejected for two o
 same item `[V7]`) is faster but cannot carry conditions `[V7]`, so it cannot detect a conflicting
 item; it is not used. Top-N questions ("most coauthors in a window") are answered from the
 Parquet / Spark outputs or rag, not by a scan or an index here; if the runtime needs them later, a
-GSI is a reviewed design change.
+GSI is a reviewed design change. Phase 9 (S9-1) implements them as exact rankings over the
+window's Parquet table (unfiltered) or over the Neptune-eligible set with one `GetItem` per
+candidate (filtered); no index was added (§17.2, §17.7).
 
 ### 4.7 Errors
 
@@ -1748,6 +1757,36 @@ Phase 8 gate (README :1476-1482; S8-1, all on fakes, no AWS call, H8-5):
 - **G6 cost and object counts are reported:** the load report's `costAndObjects` section with
   `VERIFIED`/`ASSUMPTION`/`UNPRICED` lines and an `ESTIMATE` total. Runner suite.
 
+Phase 9 storage side (S9-1, §17; all on fakes, no AWS call):
+
+- **Exact rankings over the complete eligible set (human-retained safeguard 1, decision S3):**
+  `runtime.ExactRankings`; never a filter over a truncated top-K; total order, ties at the cut,
+  candidate cap with `complete = false` and no rows. `ExactRankingSuite` ("filtered by topic:
+  exact over the complete eligible set, outside the global top-K", ties, both cap cases).
+- **Metrics are whole-window values:** `RankingRecord.metricScope` is always `WHOLE_WINDOW`; a
+  filter is a core `EligibilityFilter` and only selects eligibility. Same suite.
+- **New templates follow §3.6:** `RuntimeCypherSuite` (literal parameter encodings, literal
+  `LIMIT`, `runId` on every matched vertex and edge of every text, injection-shaped values stay
+  data).
+- **Audit persistence is idempotent:** `QueryAuditsSuite` (created, unchanged, conflict).
+
+Phase 9 repair round 1 (S9-2, review R-C9; all on fakes):
+
+- **M1:** an eligible researcher without a metric record makes the ranking incomplete
+  (`MISSING_METRICS`, no rows, `MISSING_METRIC_RECORD` exclusions); a record without the ranked
+  value is a carried `NO_METRIC_VALUE` exclusion in a complete ranking. `ExactRankingSuite`
+  ("R-C9 M1" cases; the first fails on the S9-1 behaviour, which returned `complete = true`).
+- **M2 (storage side):** `ExactRankings.rank` returns the core `RankingRecord`, checked with the
+  core `rankingRecord` validator for every rankable metric; `ExactRankings.evidence` builds the
+  `RANKING` item (`RankingEvidence.item`) and the core `EvidenceItem` validator accepts it.
+- **m8:** order and ties on the canonical value; two bridge scores 0.50001 and 0.50004 tie at
+  `0.5000` and are ordered by ID ("R-C9 m8").
+- **m2:** `pathEvidence` returns `PathEvidenceRead` with `reversed` ("R-C9 m2").
+- **m6:** E1-E3 filter `runId` on Topic, Venue and Institution; the template test checks every
+  matched element, and a filter vertex of another run makes no researcher eligible ("R-C9 m6").
+- **n1, n2:** `RuntimeCypher.MaxCrossCommunityEdges`; the fixture answer passes
+  `answerAgainstBundle` with a `COAUTHOR_EDGE` item ("R-C9 n2").
+
 ## 13. Implementation order (proposal)
 
 S7-1 `uri`, `config`, `retry`, ports, `testkit` fakes, contract suites (no new dependencies). S7-2
@@ -1879,6 +1918,33 @@ Added by S8-1 (review R-D8-2 MINOR-6; Phase 8, §16):
 35. **S3 and DynamoDB request prices** (§16.5 `costAndObjects`): not verified; configured prices
     carry `ASSUMPTION` until verified, and unconfigured lines are `UNPRICED`.
 36. **Titan V2 price** (§16.5): not found `[NF]`; only an `ASSUMPTION` price may be configured.
+
+Added by S9-1 (Phase 9, §17; none looked up, the session had no aws-docs tool call):
+
+37. **openCypher `toLower`** in Neptune, and whether it lower-cases beyond ASCII as
+    `Locale.ROOT` does (§17.4, N1-N3). `FakeCypher` uses `Locale.ROOT`. Page:
+    `feature-opencypher-compliance.md`. To be checked by `NeptuneIT` before live use.
+38. **openCypher comparison of an `:Int` property with an integer parameter** (`w.year >=
+    $windowStartYear`, E1-E3, W1) and **multi-hop patterns with `RETURN DISTINCT … ORDER BY`**
+    over `AUTHORED`, `HAS_TOPIC`, `PUBLISHED_IN`, `AFFILIATED_WITH` (§17.3). Same page; `NeptuneIT`.
+39. **Latency of the eligibility queries** at full DBLP scale (a topic with many works): not
+    measured; the query timeout is the SDK call timeout (§3.6), and a timeout is
+    `QUERY_BOUND_EXCEEDED`, never a partial set.
+40. **`GetItem` cost and latency of a batch metric read** (§17.7): N sequential eventually
+    consistent `GetItem` calls (half a read request unit each for an item up to 4 KB, as
+    remembered, not verified). `BatchGetItem` (up to 100 keys per
+    call, unprocessed keys) is not used; its limits are not verified.
+
+Added by S9-2 (review R-C9 repairs; none looked up, no aws-docs tool call):
+
+41. **Filter-vertex `runId` predicates in E1-E3** (`t.runId`, `v.runId`, `i.runId`, §17.3):
+    `FakeCypher` now requires the filter vertex to be in the run; the effect on Neptune query
+    plans and latency is not measured (item 39). `NeptuneIT` before live use.
+42. **The bridge measure of every Phase 6 bridge score is `PARTICIPATION_COEFFICIENT`**
+    (`ExactRankings.DefaultBridgeMeasure`, §17.2): taken from the Spark source
+    (`ResearcherMetricsJob.BridgeScoreMeasure`, recorded as `metrics.bridge-score-measure`), not
+    from a run's stored parameters. It is used only when no evaluated record carries a measure; a
+    run with another measure gives its own on any ranking that read a bridge score.
 
 ## 15. Implementation status (S7-4, S7-5)
 
@@ -2677,3 +2743,246 @@ for the 51-key case; `VectorLoaderSuite` needed no change (ingestRunId = graph r
   (the two new subcommands; `EmbeddingCommands` refusals), and the §16.9 NIT suites. `S3VectorsIT`
   gains list-filter and `GetVectors` metadata checks (not run). Cross-module integration is
   test-engineer's (`tests/**`).
+
+## 17. Phase 9 runtime reads (S9-1, repaired by S9-2; design as built)
+
+Status: implemented and tested on the `testkit` fakes only (no AWS call, no network, no
+Terraform). Sources: work order S9-1 (decision register S1, S3; human-retained safeguard 1), README
+Phase 9, CONTRACTS.md §5.14, §5.15, §5.17 (D9-1, D9-2). Storage adds only reads and the audit store
+that the runtime needs; no answer synthesis, no verification logic, no HTTP. Work order S9-2
+repairs review R-C9 (M1, storage side of M2, m2, m6, m7, m8, n1, n2) and adapts to the D9-2 core
+contracts; each change is marked "S9-2" below.
+
+### 17.1 What was added (package and entry points)
+
+- `graph.RuntimeCypher`: the Phase 9 openCypher templates E1-E3, N1-N3, A1, W1, W2 (§17.3) with
+  `CandidateCap` variants and decoders; `testkit.FakeCypher.registerRuntime` evaluates each of them
+  on `FakeGraph` (called by `FakeCypher.register`).
+- `runtime.GraphTableReader` and `runtime.GraphTableSources`: per-window Phase 6 tables read from
+  the graph run's `S3` load manifest (§17.6); `parquet.ParquetGraphTables.sources` is the
+  production row reader.
+- `runtime.ExactRankings` (`RankingRequest` → core `RankingRecord`, since S9-2; `evidence` →
+  `RANKING` `EvidenceItem`), `runtime.ActiveGraphRun` (§17.2).
+- `runtime.GraphAnalyticsReads` (§17.4-§17.6); `pathEvidence` returns `PathEvidenceRead` (S9-2).
+- `repo.ResearcherMetricCache.getMany` (`MetricBatch`, `MetricHit`) (§17.7).
+- `repo.QueryAudits` (§17.8).
+- `testkit.RuntimeFixture` (builder) and `testkit.FakeGraph.seedVertex`/`seedEdge` (§17.9).
+- D9-1 repair: `StorageFixtures.answerResponse` now uses `VerificationStatus.Verified` with one
+  `DIRECT_COLLABORATION` `ClaimAssertion` (a `VERIFIED` claim needs one, CONTRACTS.md §7.3).
+- D9-2 repair (S9-2): the fixture answer sets `reasonCodes` and `abstained` (required on read), and
+  its bundle (`StorageFixtures.answerBundle`) holds a `COAUTHOR_EDGE` item
+  (`coauthorEdgeEvidence`, the canonical researcher pair as `graphPath`) that the
+  `DIRECT_COLLABORATION` assertion cites (R-C9 n2), so `answerAgainstBundle` accepts it.
+
+### 17.2 Exact rankings (safeguard 1, decision S3)
+
+`ExactRankings(tables, graph: Option[GraphQuery], metricCache, metricTableName, candidateCap)`;
+`rank(RankingRequest(metric, windowLabel, filter: Option[EligibilityFilter], limit))`. The graph
+run is the reader's (`tables.graphRunId`); the runtime takes it from the registry's `ACTIVE` item
+(`ActiveGraphRun.of(registry, store)`, `NO_ACTIVE_RUN` when absent; §15.2: nothing sets `ACTIVE`
+yet).
+
+- **Unfiltered:** the candidates are every `ResearcherMetricsV2` row of the window, read from the
+  run's `metrics/type=researcher-collaboration/window=<w>/` files listed in the `S3` load manifest.
+  The manifest's `records` counts give the eligible-set size before any download; above the cap
+  the result is `complete = false`, `evaluated = 0`, no rows.
+- **Filtered (topic, venue, institution):** the filter is a core `EligibilityFilter` whose
+  `resolvedId` must be set (`FILTER_NOT_RESOLVED`; resolution and its ambiguity are §17.4). The
+  complete eligible set comes from E1-E3 (one row beyond the cap shows overflow: `complete =
+  false`, `eligibleSetSize = None`, `evaluated = 0`, no rows); every eligible researcher's metrics
+  are then read with `getMany` (§17.7). Without a graph: `GRAPH_UNAVAILABLE`.
+- **Excluded researchers (S9-2, review R-C9 M1; core `RankingExclusion`).** Every eligible
+  researcher without a row is listed in `excluded` (sorted by ID) with its reason, and a consumer
+  must disclose it:
+  - `MISSING_METRIC_RECORD`: eligible but without a metric record for the run and window. The
+    researcher was not evaluated, so the ranking is **incomplete**: `complete = false`,
+    `incompleteReason = MISSING_METRICS`, no rows and no ties (rag maps it to
+    `RANKING_INCOMPLETE`). S9-1 returned `complete = true` and silently dropped them.
+  - `NO_METRIC_VALUE`: the record exists but has no value for the ranked metric (no coreness, no
+    bridge score). The researcher was evaluated and is not rankable under this metric; the
+    ranking stays **complete** over every researcher that has a value and carries the exclusion
+    (the "explicit, carried exclusion" option of the work order; core allows it in a complete
+    ranking, CONTRACTS.md §5.17).
+  - The unfiltered source has no missing records by construction (the candidates are the table's
+    rows); its manifest count must equal the rows read (`RECORD_COUNT_MISMATCH`).
+- **Order and ties (S9-2, R-C9 m8):** each value is first rendered to its canonical `valueText`
+  (core `Rankings.render`: `DECIMAL` with 4 decimals or `INTEGER`), then ordered by that value as a
+  `BigDecimal` descending, then researcher ID ascending (byte-wise UTF-8): a total order. Two raw
+  values that differ only below the rendered scale (0.50001 and 0.50004 → `0.5000`) tie and are
+  ordered by ID; the raw double never decides. `position` is the place in the order, `rank` the
+  competition rank (1 + the number of strictly greater canonical values). `tiesAtCut` lists the
+  researchers beyond `limit` (1..100) whose canonical value equals the last row's (positions
+  continue).
+- **Result type (S9-2, R-C9 M2):** `rank` returns the core `RankingRecord` (schema version 1),
+  never a storage-only shape; the S9-1 types `ExactRanking`, `RankedResearcher` and
+  `SourceRecordRef` are removed. Before returning, the record is checked with the core
+  `RuntimeValidators.rankingRecord` (`INVALID_RANKING_RECORD` otherwise).
+  `ExactRankings.evidence(record, provenance)` wraps it with core `RankingEvidence.item` (text = the
+  canonical line JSON, `sourceUri` = its content address) and checks the item with the core
+  `EvidenceItem` validator (`INVALID_RANKING_EVIDENCE`).
+- **Recorded:** metric, window label, graph run ID, metric policy version (all candidates must
+  share one: `POLICY_MISMATCH`), for `BRIDGE_SCORE` the `bridgeMeasure` (`MEASURE_MISMATCH` when
+  records disagree; `ExactRankings.DefaultBridgeMeasure` = `PARTICIPATION_COEFFICIENT`, the Phase 6
+  `metrics.bridge-score-measure`, when no evaluated record carries a bridge score, because core
+  requires the field on every `BRIDGE_SCORE` ranking), `eligibilityFilter` (kind, the user's text,
+  the resolved ID), source (`S3_WINDOW_TABLE` or `NEPTUNE_ELIGIBILITY_DYNAMODB_METRICS`), cap,
+  limit, eligible-set size, evaluated count, completeness and reason (`CANDIDATE_CAP_EXCEEDED`,
+  `MISSING_METRICS`), `excluded`, and per row a core `RankingSourceRef` (store, location, key,
+  SHA-256: the manifest file path and its SHA-256, or the DynamoDB table, key and
+  `contentSha256`) plus the record's provenance `sourceRecordIds`. A candidate repeated for one
+  researcher is `DUPLICATE_RECORD`.
+- **Whole-window only:** `metricScope` is always `WHOLE_WINDOW`; nothing in the port can label a
+  value filter-restricted. A topic-selected researcher's breadth counts all their window works
+  (tested).
+- **Rankable metrics:** exactly core `Rankings.RankableMetrics` (S9-2: storage checks membership
+  first): P, C, T, A, M, W, `BRIDGE_SCORE` (the metric record's bridge score, one name per ranking;
+  the measure is in `bridgeMeasure`), coreness. `JOINT_PUBLICATION_COUNT`, `SHORTEST_PATH_LENGTH`,
+  `COMPONENT_ID`, `COMMUNITY_ID` are refused (`UNSUPPORTED_RANKING_METRIC`). `valueText` is
+  `Rankings.render` (`DECIMAL` for A and the bridge score, `INTEGER` otherwise).
+- **Cap:** configurable 1..5,000 (`ExactRankings.DefaultCandidateCap` 5,000). An incomplete result
+  never carries rows, so it cannot be presented as a ranking; rag maps it to
+  `RANKING_INCOMPLETE`.
+- **Limitation: the cap bounds every exact ranking (S9-2, review R-C9 m7; behaviour unchanged).**
+  With the maximum cap of 5,000, an unfiltered ranking of a window with more than 5,000
+  researchers, or a filtered ranking whose eligible set (a broad topic, venue or institution) has
+  more than 5,000 researchers, is always `complete = false` (`CANDIDATE_CAP_EXCEEDED`) and has no
+  rows. e301 stays below the cap (at most 2,105 researchers per window `[P6]`), but a full-dataset
+  graph run would not: full-dataset unfiltered rankings and broad filtered rankings would be
+  incomplete and unanswerable as rankings. Raising the cap means reading more than 5,000 metric
+  records per question (S3 rows, or that many `GetItem` calls for a filtered ranking); a
+  precomputed per-window ranking table (a Spark output) or a DynamoDB window partition (above)
+  would remove the limit. Neither is designed or approved; this is recorded, not fixed.
+
+**Source choice and cost (no `Scan`).** `ResearcherMetricCache` is keyed by researcher, so "every
+row of a window" would need a `Scan` or a new index; neither is used. The unfiltered ranking reads
+the window's Parquet table instead: e301 has at most 2,105 researchers per window and 5,483 rows
+in 40 files (2.46 MB) over five windows `[P6]`, so one window is at most a few files of well under
+1 MB, read once per reader and cached (the run is immutable). Cost: S3 `GET` requests per file
+plus transfer inside the Region; no DynamoDB reads. A filtered ranking reads only the eligible
+researchers: one Neptune query (E1-E3) and at most `cap` eventually consistent `GetItem` calls
+(§14 item 40), so a topic with 50 eligible researchers costs 50 small reads. Alternatives not
+taken: a DynamoDB window partition (`WINDOW#<run>#<w>` items written by `MetricCacheLoader`; a
+loader and table-design change with twice the items) and computing filtered eligibility from the
+S3 `edges/` tables (every `AUTHORED` and `HAS_TOPIC` row of the run per question). Neptune absent
+or stopped: unfiltered rankings still work; filtered ones return `GRAPH_UNAVAILABLE`.
+
+### 17.3 Templates (§3.6 rules)
+
+Constants in `RuntimeCypher`; values only as parameters (strings, integers, lists of strings),
+one canonical JSON line; every element that carries `runId` is filtered by it; literal `LIMIT`
+only, one row beyond each bound; no `SKIP`. Window years are integer parameters from the parsed
+window label (`TimeWindow.parse`), compared with the `Work.year` property.
+
+- E1 `EligibleByTopic(cap)`: researchers with an `AUTHORED` work in the window that `HAS_TOPIC` one
+  of `$topicIds`. E2 `EligibleByVenue(cap)`: the same over `PUBLISHED_IN` `$venueIds`. E3
+  `EligibleByInstitution(cap)`: researchers `AFFILIATED_WITH` one of `$institutionIds` that have an
+  `AUTHORED` work in the window (Phase 6 affiliations are undated: SPARK.md, `AFFILIATED_WITH`
+  has no `year`). `RETURN DISTINCT id(r) … ORDER BY researcherId LIMIT cap+1`, caps 100, 1,000,
+  5,000; at most 20 filter IDs, each of the filter's ID kinds (core `RuntimeValidators.filterKinds`).
+  Every matched vertex and edge carries `runId = $runId`, including the filter vertex (`t`, `v`,
+  `i`: Topic, Venue, Institution; S9-2, review R-C9 m6), so a filter entity of another graph run
+  never selects anyone. `RuntimeCypherSuite` checks each `(x:Label)` and `[x:TYPE]` of every
+  template's `MATCH` line for its own `x.runId = $runId`, not only the substring.
+- N1-N3 `TopicsByName`, `VenuesByName`, `InstitutionsByName`: `toLower(n.name) = $name`, `LIMIT 26`
+  (bound 25).
+- A1 `ResearcherAffiliations`: institutions of a researcher with the `AFFILIATED_WITH` edge ID,
+  `LIMIT 51` (bound 50).
+- W1 `ResearcherWorks`: works of a researcher in the window with `w.teamSize AS authorCount`,
+  `LIMIT 101` (bound 100). W2 `WorksById`: up to 20 work IDs (`maxTeamWorkIds`), `LIMIT 20`.
+- Researcher candidates by normalized name: **not added**; the `EntityLinkCache` `name:` keys
+  (§4.2) serve them (`EntityLinkCache.lookup(EntityLink.nameKey(raw), run)`).
+- Errors: invalid IDs, run, window, cap, name (`INVALID_*`); a bound passed
+  (`RESULT_BOUND_EXCEEDED`); a service query bound is `QUERY_BOUND_EXCEEDED` from the adapter, never
+  retried (§3.6).
+
+### 17.4 Filter-name resolution
+
+`GraphAnalyticsReads.resolveFilter(kind, text)`: the lookup form (`RuntimeCypher.nameKey`: NFC,
+trimmed, inner whitespace collapsed to one space, `Locale.ROOT` lower case; blank, longer than 200
+characters or with a control character is `INVALID_FILTER_NAME`) is compared with
+`toLower(n.name)`. Every match is returned with its ID, in ID order: one is `RESOLVED`, two or more
+`AMBIGUOUS` (never resolved silently; `eligibilityFilter` is then `None`), none `NOT_FOUND`. More
+than 25 matches is `RESULT_BOUND_EXCEEDED`. A stored name with a double space does not match its
+collapsed form (the server does not normalize); this is deliberate and tested.
+
+### 17.5 Identity disambiguation
+
+`affiliations(researcherId)` (A1). Candidates by name come from the `EntityLinkCache` (§4.2).
+
+### 17.6 Graph analytics reads (`GraphAnalyticsReads`) and their sources
+
+- S3 Phase 6 tables (`GraphTableReader`, cached per table and window): `community` (core
+  `CommunityMembership`, with `communitySize`), `component` (`ComponentMembership`, with
+  `componentSize`), `coreness` (`Coreness`), `bridges` (every `BridgeMetric` of the researcher: the
+  measure name and `definitionRef`), `crossCommunityEdges(communityId, window, limit 1..100)` (rows
+  ordered by joint publication count descending, then the other community; `total` and `complete`;
+  the bound is its own constant `RuntimeCypher.MaxCrossCommunityEdges`, S9-2 n1),
+  `pathEvidence(source, target, window)` (the precomputed `pe1:` record of the pair, or of the
+  reversed pair; `None` when Phase 6 computed neither). Since S9-2 (review R-C9 m2) it returns
+  `PathEvidenceRead(requestedSourceId, requestedTargetId, row, reversed)`: `row` is the stored
+  record unchanged (its source, target, `researcherIds` and `pathId` keep the stored direction,
+  which is the direction of any `GRAPH_PATH` evidence and of `PATH_LENGTH`/`PATH_HOP` hop indices,
+  core §5.17), and `reversed = true` says the stored record is for the reversed pair.
+  `researcherIdsFromRequestedSource` gives the path in the asked order for display only. Hop
+  indices are never silently reversed. Every row is returned as a `TableRow` with
+  its manifest file and SHA-256. Why S3: these records exist only as Phase 6 Parquet; neither
+  DynamoDB nor Neptune holds them (§3.3, §4.6), and loading them into a store needs a new loader
+  and table design.
+- Neptune: `researcherWorks` (W1) and `works` (W2) give the **total author count** of each work
+  (`Work.teamSize`, the number of author positions), kept distinct from M_r = authors − 1;
+  `affiliations` (A1); `resolveFilter` (N1-N3).
+- `GraphTableReader` checks: the table's files are the manifest files under core
+  `GraphLayout.dir(root, family, type, window, run)`; more rows than `maxRows` (default 50,000, from
+  the manifest counts) is `RESULT_BOUND_EXCEEDED` before any download; every row decodes with the
+  core codec and passes the core validator (`INVALID_RECORD`), carries the manifest's run
+  (`GRAPH_RUN_MISMATCH`) and the requested window (`WINDOW_MISMATCH`); row count per file equals
+  `LoadFile.records` (`ROW_COUNT_MISMATCH`). Production rows go through `ParquetRows.downloader`,
+  which re-checks each file's SHA-256 against the manifest. The caller reads and verifies the
+  manifest first (`ManifestReader`, marker and hashes, §2.4).
+
+### 17.7 Batch metric read
+
+`ResearcherMetricCache.getMany(researcherIds, graphRunId, windowLabel, bound = 1000)`: distinct
+IDs in byte-wise order, one eventually consistent `GetItem` each (retried by the `Retrier`), refused
+before any read above `bound` (1..5,000, `RESULT_BOUND_EXCEEDED`); invalid ID, run or window are
+`INVALID_*`. Each item is hash-checked (`CONTENT_HASH_MISMATCH`) and must hold the requested
+researcher, window and run (`CORRUPT_ITEM`). Researchers without an item are in `missing`.
+`BatchGetItem` is not used (§14 item 40), so the `KeyValueTable` port is unchanged (an abstract
+method would break the implementations outside storage, for example in `tests/**`).
+
+### 17.8 Audit persistence
+
+`QueryAudits` stores core `QueryAuditRecord` as an item type of the existing `QuerySession`
+table (§4.3): `pk` `AUDIT#<qp1:…>`, `sk` `AUDIT`, attributes `record`, `contentSha256`,
+`schemaVersion`, `runId` (the runtime request run), `provenanceIds`, `itemType` `QUERY_AUDIT`,
+`queryId`, `answerId`, `graphRunId`, `answerSha256`, `recordedAt`. `put` validates with the core
+validator and uses `putIdempotent` (§4, the DynamoDB form of §2.4): same record `Unchanged`, a
+different record for the same query `Conflict(CONTENT_CONFLICT)`, never overwritten. `get(queryId)`
+is one strongly consistent `GetItem`, hash-checked and validated. No TTL. No new table; the runtime
+role needs `dynamodb:PutItem` and `dynamodb:GetItem` on the `QuerySession` table, which the plan and
+answer items already need; if the Terraform policy restricts leading keys, the `AUDIT#` prefix must
+be allowed. Runtime IAM is deferred to the AWS window with AG-10 (decision S2); no Terraform was
+edited.
+
+### 17.9 Offline wiring (`testkit.RuntimeFixture`)
+
+`RuntimeFixture.builder()` declares researchers, works (title, year, author list, topics, venue),
+topics, venues, institutions, affiliations, windows, optional community groups and the path pairs;
+`build()` derives per window the coauthor edges, every `ResearcherMetricsV2` (P, C, T, A, M, W,
+`maxTeamWorkIds`), components, communities (default: the components), cross-community edges, the
+three bridge measures, coreness (peeling) and `PathEvidence` (shortest path within 3 hops, smallest
+researcher-ID list), validates each record with its core validator, and loads them into a
+`FakeGraph` with `FakeCypher`, a `FakeKeyValueTable` metric cache, an in-memory `S3` manifest with
+`GraphTableSources`, and a `QuerySession` fake. The fixture gives `tables()`, `metricCache`,
+`rankings(cap, withGraph)`, `analytics(withGraph)`, `audits`, `metric(r, w)`. Placeholder IDs:
+`researcherId(n)`, `workId(n)`, `topicId(n)`, `venueId(n)`, `institutionId(n)`. The scenario in
+`RuntimeReadsSuites.scala` builds a window whose global top 3 by coauthor breadth holds no
+researcher of the filtered topic.
+
+### 17.10 Verified only on fakes
+
+Everything in §17: the templates have run only on `FakeCypher` (its semantics are the design's
+assumptions, §14 items 37-39), the S3 tables only through in-memory `RecordSource`s (no Parquet
+file was read by `ParquetGraphTables`), and `getMany` and `QueryAudits` only on
+`FakeKeyValueTable`. `NeptuneIT` does not yet run E1-E3, N1-N3, A1, W1 or W2; adding them is a
+follow-up before any live use.

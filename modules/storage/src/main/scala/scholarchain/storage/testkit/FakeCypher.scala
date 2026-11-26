@@ -1,7 +1,16 @@
 package scholarchain.storage.testkit
 
+import java.util.Locale
+
 import scholarchain.core.ids.IdEncoding
-import scholarchain.storage.graph.{CypherQueries, HopBound, ResultLimit}
+import scholarchain.core.model.FilterKind
+import scholarchain.storage.graph.{
+  CandidateCap,
+  CypherQueries,
+  HopBound,
+  ResultLimit,
+  RuntimeCypher
+}
 import scholarchain.storage.ports.StoreError
 
 /**
@@ -69,6 +78,157 @@ object FakeCypher {
     )
     graph.registerQuery(CypherQueries.Q4)(q4)
     graph.registerQuery(CypherQueries.Q5)(q5)
+    registerRuntime(graph)
+  }
+
+  /** Registers the Phase 9 templates of `RuntimeCypher` (STORAGE.md section 17.3). */
+  def registerRuntime(graph: FakeGraph): Unit = {
+    CandidateCap.values.foreach { c =>
+      graph.registerQuery(RuntimeCypher.EligibleByTopic(c))((g, ps) =>
+        eligible(g, ps, FilterKind.Topic, c.limit)
+      )
+      graph.registerQuery(RuntimeCypher.EligibleByVenue(c))((g, ps) =>
+        eligible(g, ps, FilterKind.Venue, c.limit)
+      )
+      graph.registerQuery(RuntimeCypher.EligibleByInstitution(c))((g, ps) =>
+        eligible(g, ps, FilterKind.Institution, c.limit)
+      )
+    }
+    graph.registerQuery(RuntimeCypher.TopicsByName)((g, ps) => byName(g, ps, "Topic"))
+    graph.registerQuery(RuntimeCypher.VenuesByName)((g, ps) => byName(g, ps, "Venue"))
+    graph.registerQuery(RuntimeCypher.InstitutionsByName)((g, ps) => byName(g, ps, "Institution"))
+    graph.registerQuery(RuntimeCypher.ResearcherAffiliations)(affiliations)
+    graph.registerQuery(RuntimeCypher.ResearcherWorks)(researcherWorks)
+    graph.registerQuery(RuntimeCypher.WorksById)(worksById)
+  }
+
+  private def num(params: ujson.Obj, k: String): Long =
+    params.value.get(k).flatMap(_.numOpt).fold(Long.MinValue)(_.toLong)
+
+  private def strList(params: ujson.Obj, k: String): Set[String] =
+    params.value.get(k).flatMap(_.arrOpt).fold(Set.empty[String])(_.flatMap(_.strOpt).toSet)
+
+  private def inRun(props: Map[String, String], run: String): Boolean =
+    props.get("runId").contains(run)
+
+  private def sortedIds(ids: Iterable[String]): Vector[String] =
+    ids.toVector.distinct.sortWith((a, b) => IdEncoding.compareUtf8(a, b) < 0)
+
+  /** Works of `r` (AUTHORED, every element in the run) whose `year` lies in the window. */
+  private def windowWorks(
+      g: GraphSnapshot,
+      r: String,
+      run: String,
+      start: Long,
+      end: Long
+  ): Vector[FakeVertex] =
+    researcher(g, r).filter(v => inRun(v.properties, run)).toVector.flatMap { _ =>
+      g.edges.values.toVector
+        .filter(e => e.label == "AUTHORED" && e.from == r && inRun(e.properties, run))
+        .flatMap(e => g.vertices.get(e.to))
+        .filter(w =>
+          w.label == "Work" && inRun(w.properties, run) &&
+            w.properties.get("year").flatMap(_.toLongOption).exists(y => y >= start && y <= end)
+        )
+    }
+
+  private def eligible(g: GraphSnapshot, ps: ujson.Obj, kind: FilterKind, limit: Int): Result = {
+    val run = p(ps, "runId")
+    val (start, end) = (num(ps, "windowStartYear"), num(ps, "windowEndYear"))
+    val researchers = g.vertices.values.filter(_.label == "Researcher").map(_.id)
+    // The edge and its target (Topic, Venue or Institution) vertex are both in the run (R-C9 m6).
+    def edgeTo(from: String, label: String, ids: Set[String]): Boolean =
+      g.edges.values.exists(e =>
+        e.label == label && e.from == from && ids.contains(e.to) && inRun(e.properties, run) &&
+          g.vertices.get(e.to).exists(v => inRun(v.properties, run))
+      )
+    val hits = researchers.filter { r =>
+      val works = windowWorks(g, r, run, start, end)
+      kind match {
+        case FilterKind.Topic =>
+          works.exists(w => edgeTo(w.id, "HAS_TOPIC", strList(ps, "topicIds")))
+        case FilterKind.Venue =>
+          works.exists(w => edgeTo(w.id, "PUBLISHED_IN", strList(ps, "venueIds")))
+        case FilterKind.Institution =>
+          works.nonEmpty && edgeTo(r, "AFFILIATED_WITH", strList(ps, "institutionIds"))
+      }
+    }
+    Right(sortedIds(hits).take(limit).map(id => Map("researcherId" -> ujson.Str(id))))
+  }
+
+  private def byName(g: GraphSnapshot, ps: ujson.Obj, label: String): Result = {
+    val run = p(ps, "runId")
+    val name = p(ps, "name")
+    val hits = g.vertices.values.toVector
+      .filter(v =>
+        v.label == label && inRun(v.properties, run) &&
+          v.properties.get("name").exists(_.toLowerCase(Locale.ROOT) == name)
+      )
+      .sortWith((a, b) => IdEncoding.compareUtf8(a.id, b.id) < 0)
+    Right(
+      hits
+        .take(RuntimeCypher.MaxNameMatches + 1)
+        .map(v => Map("id" -> ujson.Str(v.id), "name" -> prop(v.properties, "name")))
+    )
+  }
+
+  private def affiliations(g: GraphSnapshot, ps: ujson.Obj): Result = {
+    val run = p(ps, "runId")
+    val r = p(ps, "researcherId")
+    val rows = researcher(g, r).filter(v => inRun(v.properties, run)).toVector.flatMap { _ =>
+      g.edges.values.toVector
+        .filter(e => e.label == "AFFILIATED_WITH" && e.from == r && inRun(e.properties, run))
+        .flatMap(e =>
+          g.vertices
+            .get(e.to)
+            .filter(i => i.label == "Institution" && inRun(i.properties, run))
+            .map(i => (i, e))
+        )
+    }
+    val sorted = rows.sortWith { case ((i1, e1), (i2, e2)) =>
+      val c = IdEncoding.compareUtf8(i1.id, i2.id)
+      if (c != 0) c < 0 else IdEncoding.compareUtf8(e1.id, e2.id) < 0
+    }
+    Right(
+      sorted
+        .take(RuntimeCypher.MaxAffiliations + 1)
+        .map((i, e) =>
+          Map(
+            "institutionId" -> ujson.Str(i.id),
+            "name" -> prop(i.properties, "name"),
+            "edgeId" -> ujson.Str(e.id)
+          )
+        )
+    )
+  }
+
+  private def workRow(w: FakeVertex): Map[String, ujson.Value] =
+    Map(
+      "workId" -> ujson.Str(w.id),
+      "title" -> prop(w.properties, "title"),
+      "year" -> prop(w.properties, "year"),
+      "authorCount" -> prop(w.properties, "teamSize")
+    )
+
+  private def researcherWorks(g: GraphSnapshot, ps: ujson.Obj): Result = {
+    val works = windowWorks(
+      g,
+      p(ps, "researcherId"),
+      p(ps, "runId"),
+      num(ps, "windowStartYear"),
+      num(ps, "windowEndYear")
+    )
+    val sorted = works.distinctBy(_.id).sortWith((a, b) => IdEncoding.compareUtf8(a.id, b.id) < 0)
+    Right(sorted.take(RuntimeCypher.MaxResearcherWorks + 1).map(workRow))
+  }
+
+  private def worksById(g: GraphSnapshot, ps: ujson.Obj): Result = {
+    val run = p(ps, "runId")
+    val wanted = strList(ps, "workIds")
+    val works = g.vertices.values.toVector
+      .filter(w => w.label == "Work" && wanted.contains(w.id) && inRun(w.properties, run))
+      .sortWith((a, b) => IdEncoding.compareUtf8(a.id, b.id) < 0)
+    Right(works.take(RuntimeCypher.MaxWorkIds).map(workRow))
   }
 
   private def coauthor(g: GraphSnapshot, window: String, run: String): Vector[FakeEdge] =

@@ -621,3 +621,573 @@ directory (434 Parquet files) was deleted. Smoke queries as before: (b), (c), (g
 - **N-NIT-4:** `CorpusCliSuite` passes a factory that throws, so a refusal that reached the
   factory would fail the test. **N-NIT-7:** `RetrievalLiveIT` fails with the retrieval error code
   and detail instead of `toOption.get`.
+
+## 13. Phase 9 runtime workflow (work order R9; design, then as built)
+
+Package `scholarchain.rag.runtime`. Sources: README Phase 9 (:1484-1575), README :43-80,
+:2350-2462; CONTRACTS.md §5.14, §5.15, §5.17, §7.3 (D9-1, D9-2); STORAGE.md §3.6, §16.7, §17
+(S9-1, S9-2); review R-C9-2 obligations N1, N2, N4, N6, N7; decisions H9-1, H9-2, S1, S3.
+Offline only: no AWS call, no model call, no network in code paths run by tests. Everything
+below is as built and tested (`modules/rag/src/test/scala/scholarchain/rag/runtime`).
+
+### 13.1 Stages and typed inputs and outputs
+
+| # | Component | Input | Output |
+|---|---|---|---|
+| 1 | `QueryPlanner` (`PlanGrammar`, optional `LlmPlanner`) | question, request run ID | `RuntimePlan` (core `QueryPlan` validated by core, the computed window, the filter-restricted flag, a window note) or `RuntimeError` |
+| 2 | `ResearcherResolver` | mention, window | core `ResearcherResolution` + `MATCH_DECISION` items |
+| 3 | `CollaborationMetrics` | plan, resolved IDs, resolved filter | `METRIC`, `RANKING`, `WORK_METADATA` items and claim groups |
+| 4 | `PathFinder` | plan, resolved IDs | `GRAPH_PATH`, `COAUTHOR_EDGE`, `WORK_METADATA`, component `METRIC` items |
+| 5 | `CommunityAnalyst` | plan, resolved IDs | `COMMUNITY` (membership, cross-community edges), component `METRIC`, `AFFILIATION` items |
+| 6 | `SemanticContextStage` | question, first resolved researcher | descriptive `SemanticContextItem`s; `ch1:` hits as `TEXT_CHUNK` items |
+| 7 | `EvidenceBuilder` | all items | bounded core `EvidenceBundle` (`BuiltBundle`) |
+| 8 | `Synthesizer` (`DeterministicSynthesizer`, `ModelSynthesizer`) | `SynthesisInput` (bundle, facts, groups, names, context) | `DraftClaim`s + model ID, version, tokens, reason codes |
+| 9 | `ClaimVerifier` + `ClaimRenderer` | drafts, bundle | `VerifiedClaim`s, `ClaimOutcome`s |
+| 10 | `RuntimeAudit` | everything | core `QueryAuditRecord`, persisted with storage `QueryAudits`; plan and answer saved with `QuerySessions` |
+
+Every stage returns a `StageOutput` (items, claim groups, display names, reason codes, fixed
+notes, applied filters). A storage error in stages 3-6 is not fatal: the stage contributes
+nothing and adds `INSUFFICIENT_EVIDENCE` with the error code in a note. A resolver error, an
+evidence or answer contract violation, or an audit/session write failure is a `RuntimeError`.
+
+### 13.2 Plan grammar and allowlist
+
+Deterministic first (`PlanGrammar.parse`); text is data. Before anything is read, JSON-like text
+is blanked (`withoutJsonLike`: every `{…}` or `[…]` span, nested and string-aware, an unclosed span
+to the end of the question), and every reading except a quoted venue or topic value runs on the
+question with double-quoted text blanked (`withoutQuoted`). So appended plan JSON, Cypher in
+brackets or quoted text never contributes a name, a year, a keyword or an operation; the plan
+equals the plan of the plain question (T9 D2). Extracted: names (runs of at least two capitalized
+words with initials and particles allowed, leading question words removed, all-caps words never
+names, a trailing possessive dropped; quoted text is never a name), years (`since`, `from`,
+`after`, `until`, `before`, `in`, `between … and …`, `YYYY-YYYY`, `wYYYY-YYYY`), two windows for a
+temporal comparison, a limit (`top N`, `N researchers`, number words), `within N hops`, a ranking
+metric (first match in the question), a bridge measure (participation coefficient by default, the
+Phase 6 selected measure), and topic (`in <lowercase phrase>` or `topic X`), venue (`venue X`,
+`published in X`) and institution (`at X`, `affiliated with X`) filters, whose spans are removed
+before names are read.
+
+Plain topic phrases (`in|on|within` followed by one to five lower-case words, ending at a clause
+word or punctuation) are classified in order (T9 D1, D3): a phrase that starts with a generic word
+(`the`, `a`, `their`, `terms`, …), with a digit, or that contains a window label `wYYYY-YYYY` is
+ignored (a window label is a window, never a topic, and never sets the filter-restricted flag); a
+phrase with at least one word outside the structural words `PlanGrammar.NotTopicWords` (team,
+community, component, graph, path, window, year, rank, coauthors, hops, … and plurals) is a topic
+("graph mining", "graph databases", "community detection"); a single structural word ("in
+communities") is ignored; two or more structural words only ("in graph communities") cannot be
+interpreted, and the question is refused (`UNSUPPORTED_OPERATION`, "cannot be interpreted"),
+never answered unfiltered. The first plain phrase that reads as a topic is used. A ranking or
+semantic step carries one filter; a question with two filters (for example an institution and a
+topic) is refused rather than dropping one. A filter with "only counting / counting only /
+restricted to / limited to" wording, or with a named researcher, also sets the filter-restricted
+flag: the filter selects the eligible set and the answer adds `FILTER_RESTRICTED_METRIC_UNAVAILABLE`
+(§13.9).
+
+Pre-nominal population phrases (R9-7, T9-3 finding; T9 D1): the words directly before a
+population noun (`researchers`, `authors`, `scientists`, `people`, the nouns the limit reader
+already uses; `co-authors` is not one), read back to the first structural word
+(`PlanGrammar.PreNominalStructural`: question, ranking and metric words such as `please`, `rank`,
+`top`, `most`, `prolific`, `leading`, articles, determiners, prepositions, digits, number words and
+window labels) or punctuation, form a phrase that qualifies the ranked population. A phrase of one
+to five lower-case words that the plain-topic classification reads as a topic is a topic filter,
+read exactly like `in <topic>` ("Please rank graph mining researchers by distinct coauthors" plans
+the same step as "Which researchers in graph mining have the most distinct coauthors?"). Any other
+phrase (structural words only, such as "graph researchers"; a capitalized word, such as "MIT
+researchers"; more than five words) cannot be interpreted and is refused
+(`UNSUPPORTED_OPERATION`, "cannot be interpreted"), never ignored. A pre-nominal topic and a
+different `in <topic>` topic, or another filter, are refused ("only one … filter"); the same topic
+written twice is one filter. A phrase made only of structural words ("Please rank researchers",
+"the top researchers", "the most prolific researchers") is not a filter. Since R9-8 the recognised
+population nouns are `PlanGrammar.PopulationNouns`, singular and plural: researcher, author,
+scientist, person (people, persons), expert, scholar, academic.
+
+Ranked-subject check (R9-8, review R-P9-4 MAJOR-1; safeguard 1, T9 D1). The noun list is not the
+safety mechanism. For every plan with a `RESEARCHER_RANKING` step,
+`PlanGrammar.populationQualifiers` reads the question with every consumed span blanked (filter
+phrases, including pre-nominal topics, and metric phrases extended to whole words; a blanked span
+ends a run). The ranked subject is the run of non-structural words after the first subject head
+(`which`, `what`, `who`, `whom`, `rank`, `list`, `top`, `show`, `name`, `give`, `find`,
+`identify`, `tell`, `return`, `get`), skipping lead words (articles, pronouns, `are`/`is`, digits,
+number words, window labels, `most`, `prolific`, `leading`, `of`, …), and the run after every
+`among` or `amongst`; on the grammar path the start of the question is the subject when no head
+occurs. A subject whose first word is a recognised population noun is the plain population (words
+after it are not read). Any other subject is refused (`UNSUPPORTED_OPERATION`, the fixed text
+`QueryPlanner.PopulationQualifierMessage`, which repeats no question word): an unrecognised noun
+alone ("Which biologists …"), an unrecognised noun with qualifiers ("Which graph mining folks …",
+"Top 5 stream processing specialists …"), or words before a noun that were not read as a filter. So
+a qualifier is applied as a filter or refused, singular or plural, whatever the noun; it is never
+dropped. "Please rank researchers by distinct coauthors", "Who are the top researchers …", "Which
+researcher has the most distinct coauthors?" stay unfiltered rankings, and the 36 benchmark
+questions plan as before (tested).
+
+Whole-question residue check (R9-10, human decision G9-10 "fail closed fully"; T9-5 scenario 4).
+The ranked-subject check reads only the subject, so a qualifier elsewhere ("researchers from
+industry", "researchers working at universities", a relative clause, a trailing phrase) could be
+dropped. Since R9-10, every plan with a `RESEARCHER_RANKING` step is answered only when every word
+of the question is consumed by a known element (`PlanGrammar.unaccountedWords`); safety does not
+depend on a list of qualifier forms. The question is read as the grammar reads it (JSON-like and
+double-quoted text removed, T9 D2) and every consumed span is blanked: the filter phrases
+(`in/on/within`, explicit topic, venue, institution, pre-nominal topic and the post-nominal `from`
+topic below), the metric phrases extended to whole words, and on the LLM path the occurrences of
+the plan's name and filter values. Every remaining word must be a known word: a word of the
+grammar's word classes (question and structural words, articles, determiners, subject heads and
+lead words, population nouns, `NotTopicWords`) or of the ranking vocabulary
+(`PlanGrammar.RankingVocabulary`: have, by, coauthorship, networks, papers, published, teams,
+bridges, important, separate, since, until, counting, information, regarding, …), never a negation
+or exclusion (`no`, `not`, `non`, `without`, `except`, `excluding`, `other`, `than`, `outside`,
+`but`) or `ignore`; a year (`YYYY`, `YYYY-YYYY`) or a window label; a number or number word only
+directly after `top` or directly before a population noun (the limit; `one` is a determiner); a
+link verb (`work`, `working`, `active`, `based`, `specializing`, …) only when the next word that is
+not a link verb starts a consumed filter phrase ("researchers who work on graph mining",
+"researchers working at Eastlake Institute"); and, only in a sentence after the first, an evidence
+request word (`show`, `direct`, `counts`, `shortest-path`, `evidence`, `representative`, `topics`,
+`institutions`, `uncertainty`, `identity`, `resolution`; the benchmark's second sentence). A
+leftover phrase that reads as a filter is applied: a post-nominal `from <phrase>` directly after a
+population noun, ending where an `in <phrase>` ends, is read exactly like `in <phrase>` (one to
+five lower-case words that `classify` reads as a topic) and becomes the ranking's single filter
+("Which researchers from graph mining have the most distinct coauthors?" plans the same step as
+"Which researchers in graph mining …"; "researchers from industry" carries the topic `industry`,
+which a fixture without that topic does not resolve, so no rank is stated); a `from` phrase that
+is not a topic ("from the industry", "from communities") is never accounted for; a `from` topic
+beside another filter is refused as two filters. Any other leftover word, before, after or around
+the noun, in a relative clause or in a trailing phrase, refuses the ranking with the fixed text
+`QueryPlanner.UnaccountedWordsMessage` (`UNSUPPORTED_OPERATION`), which repeats no question word.
+The check is the last gate of `QueryPlanner.assemble`, after the plan validates (an invalid plan
+keeps its own refusal). On the LLM path (an LLM ranking plan; the grammar could not read the
+question) the rule applies to every clause (text between `, ; : . ? !`) that names a recognised
+population noun, and the plan's carried values count as consumed: a qualifier the plan does not
+carry is refused ("Give me information regarding researchers working at universities" with an
+unfiltered plan), and R9-9's acceptance of plans that carry the question's filter is kept ("…
+regarding researchers from graph mining" with the topic `graph mining`). The ranked-subject check
+above stays in force on both paths. Tested: `ResidueSuite` (rag), including the T9-5 scenario-4
+questions, the plain rankings, the filtered forms and the benchmark wording.
+
+Metric mapping (README :1564, no composite score): breadth, most or distinct coauthors →
+`DISTINCT_COAUTHOR_COUNT` (C_r); strongest repeated collaboration, weighted degree, intensity →
+`WEIGHTED_DEGREE` (W_r); largest teams, team size → `MAXIMUM_COAUTHORS_ON_ONE_PAPER`
+(M_r); average coauthors → A_r; total coauthor occurrences → T_r; publications, most prolific → P_r;
+coreness, k-core → `CORENESS`; bridge, connecting separate communities → `BRIDGE_SCORE` with
+`bridgeMeasure`.
+
+Operations (core `QueryOperation`): no name + ranking words + a metric → `RESEARCHER_RANKING`
+(one step, metric, limit, at most one filter), and each further metric of the question becomes a
+step that applies to the ranked researchers (`MAXIMUM_TEAM_SIZE`, `BRIDGE_RESEARCHERS`,
+`COAUTHOR_BREADTH`); two names → `SHORTEST_PATH`, `DIRECT_COLLABORATION`, `COMMUNITY`,
+`CONNECTED_COMPONENT` (or `COAUTHOR_BREADTH` for both); one name → `TEMPORAL_CHANGE` (two
+computed windows), `DIRECT_COLLABORATION` (coauthor listing), `MAXIMUM_TEAM_SIZE`,
+`COAUTHOR_BREADTH`, `CONNECTED_COMPONENT`, `COMMUNITY`, `BRIDGE_RESEARCHERS`,
+`INSTITUTION_PROFILE`, `TOPIC_PROFILE`, `SEMANTIC_EXPLANATION`, `RESEARCHER_LOOKUP`. Parameters:
+only core `PlanParameters` keys; the plan is validated by the core `QueryPlan` validator
+(`PLAN_INVALID` otherwise). `EVIDENCE_LOOKUP` is refused (Phase 10). Refusals (`RuntimeError`,
+reason `UNSUPPORTED_OPERATION`): a question starting with a mutation verb (delete, drop, run,
+execute, …; refused before any LLM planner is asked), a question no pattern recognises, a step
+that needs a name and has none, a ranking without a metric, a temporal step without two windows;
+also
+`LIMIT_OUT_OF_RANGE` (`BUDGET_EXCEEDED`), `QUESTION_TOO_LONG` (2,000 characters),
+`EMPTY_QUESTION`, `WINDOW_NOT_COMPUTED` (`INSUFFICIENT_EVIDENCE`). Injection-shaped text appended
+to a question does not change the plan (tested).
+
+Window: every windowed read uses a computed window of the graph run. Exact match first; only a
+start year (`since Y`) runs to the last computed year; no year → the widest window; otherwise the
+smallest computed window that covers the requested years, disclosed by a fixed note and
+`INSUFFICIENT_EVIDENCE` (so the answer is at most `PARTIALLY_SUPPORTED`).
+
+LLM planner (`LlmPlanner`, prompt `query-planner` v1, schema `query-plan-v1`): only when the
+grammar returns nothing and `planner.llm-enabled = true` (requires `mode = live`; never in Phase
+9). Its JSON is checked against `query-plan-v1` (closed object; allowlisted operations and keys;
+string values of at most 200 characters), then by the same core validation; at most 2 retries
+(`StructuredOutputPolicy`), then refusal. An LLM plan gets the D1 protections of a grammar plan
+(review R-P9 m1, `PlanGrammar.checkLlmPlan`): only the ranking step's filter is applied by the
+workflow, so a filter on any other step, or a second filter on the ranking step, is reported as
+not applied and the question is refused; a plan with two `RESEARCHER_RANKING` steps is refused
+(only one is executed); the filter-restricted flag is recomputed by rag from the plan (a filter
+together with a named researcher) and the question's "only counting / restricted to" wording,
+and the model's `requiresFilterRestrictedMetric` is never used; the uninterpretable-filter check
+reads the question on both paths. Question filters (R9-8, review R-P9-4 MINOR-1): every filter the
+grammar's `filtersIn` reads in the question (an `in/on/within` or explicit topic, a pre-nominal
+topic, a venue, an institution) must be carried by the LLM plan's ranking step under the same key
+with the same text (NFC, lower case, whitespace collapsed); a second pre-nominal topic can never be
+carried. R9-9: the question's filters are read twice on this path, as the grammar reads them and
+with each pre-nominal phrase cut at a connector preposition (`regarding`, `concerning`,
+`respecting`), so "Give me information regarding graph mining researchers" and "... regarding
+researchers in graph mining" state the topic "graph mining"; the plan is accepted when its ranking
+step carries every filter of either reading, and a plan that omits the filter or carries another
+text (for example "mining") matches neither and is refused. The grammar path does not use the cut
+(it still reads "information regarding graph mining" for such a ranking question).
+Otherwise the plan is refused with the fixed text `QueryPlanner.MissingFilterPlanMessage`
+(`UNSUPPORTED_OPERATION`; checked after grounding). An LLM ranking step that carries no filter is
+also refused when the ranked-subject check above finds a qualifier (subject heads only; the start
+of the question is not a head on this path). Tested with a scripted transport: "Give me information
+regarding graph mining researchers" with an unfiltered `RESEARCHER_RANKING` plan is refused, never a
+VERIFIED unfiltered ranking. Identifier parameters (`researcherId`, `secondResearcherId`,
+`communityId`) are allowlisted by core but never read by the workflow, so any plan carrying one is
+refused (R-P9 n3). As defence in depth, a ranking step with two filters reaching the workflow
+applies none and states no ranking (`INSUFFICIENT_EVIDENCE`).
+
+Grounding of LLM-plan text (review R-P9-3 MINOR-A, work order R9-6, human decision G9-6): every
+`researcherName`, `secondResearcherName`, `topic`, `venue` and `institution` value of an LLM plan
+must occur in the question (`PlanGrammar.occursIn`, counted by `ungroundedMentions` in
+`checkLlmPlan`). Both sides get the grammar's normalization (NFC; the question with JSON-like and
+double-quoted text blanked, as `dataOnly`; lower case, `Locale.ROOT`) with whitespace collapsed,
+and the value must be found on token boundaries: the characters on either side of the match are
+not letters, digits or combining marks ("Alice Archer" occurs in "alice archer's" but not in
+"Alice Archerson" or "MaryAlice Archer"). A plan with any value that does not occur is refused
+first, before every other plan check, with the fixed message `QueryPlanner.UngroundedPlanMessage`
+("the proposed plan names a researcher, topic, venue or institution that does not occur in the
+question"; `UNSUPPORTED_OPERATION`); the rejected values are never repeated. Every later refusal
+message (for example "not applied: topic=…") therefore quotes only values that occur in the
+question. A refused question stores nothing (no plan, answer or audit, §13.10), as before; the raw
+plan of an accepted LLM plan is kept only in `QueryAuditRecord.plan`, as untrusted data. Defence
+in depth: the `NOT_FOUND` and `AMBIGUOUS` uncertainty lines (`AnswerText.uncertainty`) and the
+unresolved-filter notes quote a mention only when it occurs in the question, otherwise fixed text
+("A requested researcher name matches no researcher.", "the requested topic …"). Grammar values
+always occur, since the grammar reads them from the question.
+
+### 13.3 Identity resolution policy
+
+`EntityLinkCache` `name:` key (core `TextNormalization.name`) of the graph run. **Rule:** a
+mention is `RESOLVED` only when exactly one researcher of the run carries that normalized name;
+two or more are `AMBIGUOUS` (no selection), none `NOT_FOUND`. Confidence is 1/n for n candidates
+(name evidence alone cannot tell them apart). Each candidate carries affiliations (A1), up to five
+window coauthors as context (Q1 `L10`, cut to 5), and its `MATCH_DECISION` evidence item (the
+link: lookup key, researcher, display name, identity status, link evidence). Source identifiers
+are empty: the cache holds none (a limitation). Any unresolved required mention makes the whole
+answer abstain (`IDENTITY_AMBIGUOUS` / `IDENTITY_NOT_FOUND`), listing every candidate's name and
+ID in the uncertainty text; nothing is guessed. Identity status (review R-P9 m4; core
+`IdentityStatus`, D4-7): a single link resolves only when its status is decided, `CLUSTERED` or
+`SINGLETON`. A lone `SINGLETON_UNDECIDED` researcher (a lone mention with an UNRESOLVED or
+CONFLICT match decision) is not chosen: the mention is `NOT_FOUND` with no candidate (core requires
+none for `NOT_FOUND`, and ties it to `IDENTITY_NOT_FOUND`), its `MATCH_DECISION` item stays in the
+bundle, a fixed note names the researcher and the status, `INSUFFICIENT_EVIDENCE` is added, the
+generic "matches no researcher" text is left out, and the answer abstains. The note quotes the
+mention only when it occurs in the question (`PlanGrammar.occursIn`, as the other uncertainty
+lines; R9-8, review R-P9-4 NIT-1); otherwise, and when the resolver is called without the
+question, it opens with the fixed text "A requested researcher name". Two or more links stay
+`AMBIGUOUS` whatever their statuses. The offline wiring fills a fake cache from the
+fixture's `Researcher` vertices (`OfflineRuntime.links`).
+
+### 13.4 Reads and query templates used
+
+Storage templates only (no query text is built in rag): Q1 `neighbours` (variants rounded up from
+`neighbour-limit`, cut in Scala), Q2 `pairEdge`, Q3 `path` (`HopBound` 1..3), Q4
+`researcherVertex` (display names), W2 `worksById` (titles, years, total author counts), A1
+`affiliations`, N1-N3 `resolveFilter`, and E1-E3 inside `ExactRankings`. S3 Phase 6 tables through
+`GraphAnalyticsReads`: community, component, bridges, cross-community edges (bounded),
+`PathEvidence` (stored direction kept; `reversed` noted). Metrics: `ResearcherMetricCache.getMany`
+(hash-checked DynamoDB items). Rankings: `ExactRankings.rank` and `ExactRankings.evidence`.
+Semantic context: the Phase 8 `SemanticContextRetriever` behind a function (`SemanticQuery =>
+Either[RetrievalError, SemanticContext]`). Q5 is not used.
+
+Spark null semantics (N2; SPARK.md §8h, `ResearcherMetricsJob`): `coreness` and `bridgeScore` of
+`ResearcherMetricsV2` come from left joins of job 7 and job 8 rows; "every partial researcher is a
+vertex of jobs 4, 6, 7 and 8, so all four are set". A null therefore never means zero: it means
+the value was not computed (an unexpected pipeline gap). So a ranking that carries
+`NO_METRIC_VALUE` exclusions supports a rank only **among researchers with a recorded value**: the
+claim is at most `PARTIALLY_SUPPORTED`, its text says so and names the number excluded.
+
+Requested metric without a stored value (review R-P9 M3, safeguard 4): when the question asks for
+a metric of named researchers (`COAUTHOR_BREADTH` with `metric`, for example `CORENESS`), of a
+temporal comparison, or as a further metric of a ranking, and a metric record holds no value of
+it (the fact is absent from the re-derived facts), the stage adds `INSUFFICIENT_EVIDENCE` and the
+fixed note "The <metric> is not computed for <IDs> in <window> (no stored value), so no <metric>
+value is stated." (at most 10 IDs, then the number not listed). The same holds for
+`BRIDGE_RESEARCHERS` when a researcher has no `BridgeMetric` row of the requested measure ("The
+bridge score (<measure>) is not computed …"). On the ranking path (work order R9-4) every further
+predicate the answer states per listed researcher is checked the same way
+(`CollaborationMetrics.rankingGaps`): the bridge score of a `BRIDGE_RESEARCHERS` step against the
+requested measure ("The bridge score is not computed for <IDs> in <window> (no stored <measure>
+value), so no bridge score value is stated."), the maximum coauthors on one paper and the
+"maximum-team work list" of a `MAXIMUM_TEAM_SIZE` step, and the metric of a further
+`COAUTHOR_BREADTH` step; one note per predicate, in predicate wire order. (Core validation keeps an
+empty maximum-team work list out of the metric store, so that case is tested on re-derived facts.)
+The answer is then at most `PARTIALLY_SUPPORTED`; no
+value, and no zero, is stated for the missing metric. Other stored metrics of the same record are
+still stated.
+
+### 13.5 Evidence bundle layout and bounds
+
+Item `text` holds the stored record: a `RANKING` item the core `RankingRecord` (core
+`RankingEvidence`); every other deterministic item an `EvidencePayload` (`rag-evidence-v1`:
+`graphRunId`, `recordType`, `record`), with record types `ResearcherMetricsV2`,
+`ComponentMembership`, `CommunityMembership`, `CrossCommunityEdge`, `BridgeMetric`, `Coreness`,
+`PathEvidence` (core codecs) and `PathRead`, `CoauthorEdgeRead`, `WorkRead`, `IdentityLinkRead`,
+`AffiliationRead` (rag). `sourceUri`: an S3 row is the manifest file path plus a fragment
+`<recordType>/<key>`; DynamoDB and Neptune reads are `urn:scholarchain:<store>:…` with
+percent-encoded parts. `graphPath`: the canonical pair for `COAUTHOR_EDGE`, the stored path for
+`GRAPH_PATH`. Provenance: `SCHOLARCHAIN`, the request run, the graph run as upstream snapshot,
+policy `rag-runtime-v1`, the stored record's stable IDs. Facts (`EvidenceFacts.of`) are always
+re-derived from this content and refused for another graph run. Bound: `max-evidence-items`
+(deduplicated; deterministic before descriptive; stage order is the priority); a cut adds
+`BUDGET_EXCEEDED`. Semantic hits: `ch1:` chunks become `TEXT_CHUNK` items (core requires a chunk
+ID); `ss1:` summaries are returned only as `WorkflowResult.descriptiveContext`. Neither ever
+verifies a claim.
+
+### 13.6 Prompts and schemas
+
+| ID | Version | File | Used by |
+|---|---|---|---|
+| `answer-synthesis` | v1 | `prompts/runtime/answer-synthesis-v1.md` | `ModelSynthesizer` (live only) |
+| `query-planner` | v1 | `prompts/runtime/query-planner-v1.md` | `LlmPlanner` (live only) |
+| `answer-draft-v1` | v1 | `prompts/schemas/answer-draft-v1.json` | model drafts |
+| `query-plan-v1` | v1 | `prompts/schemas/query-plan-v1.json` | LLM plans |
+| `answer-templates` | `rag-answer-templates-v1` | `ClaimRenderer`, `AnswerText` | every answer |
+
+Schemas: JSON Schema 2020-12, `additionalProperties: false` on every object, no reasoning field;
+checked by `JsonSchemaLite` (a validator of exactly the keywords used; any other keyword is
+refused). Prompts have a header (`prompt-id`, `version`, `output-schema`) and delimit
+`<question>`, `<facts>`, `<context>` as data; delimiter tags inside values are neutralized.
+`Prompt.render` replaces the `{{KEY}}` placeholders in one pass over the template, so inserted text
+is never scanned again, and every `{{` or `}}` inside a value is split (`{ {`, `} }`) first (review
+R-P9 n2): a question or a stored value holding `{{FACTS}}` stays text. Copies
+are packaged as resources (`scholarchain/rag/runtime/`); a test checks byte equality.
+
+### 13.7 Synthesis provider boundary
+
+`ModelTransport` (`complete(ModelRequest) → ModelReply | ModelFailure`). `BedrockConverseTransport`
+(H9-1, Claude Haiku 4.5 through Converse, `bedrockruntime`): model ID, Region, max tokens,
+temperature and timeout from configuration only (`runtime.example.conf`, `<BEDROCK_MODEL_ID>`
+placeholders; model availability unverified); built lazily, SDK retries off; never constructed by
+tests or by default; live use requires `mode = live`, which is not authorized in Phase 9.
+`ModelSynthesizer`: the FACTS block lists facts per item and, for `RANKING`, only bounded rows
+(rank, researcher, value), never the raw ranking text (N7); a prompt over `context-chars` is
+never sent (`BUDGET_EXCEEDED`); output is checked against `answer-draft-v1`; one attempt plus at
+most 2 retries of invalid output; then `DeterministicSynthesizer` over the same bundle with
+`MODEL_OUTPUT_INVALID` (or `MODEL_UNAVAILABLE`, never retried). Token counts are summed over
+attempts. `DeterministicSynthesizer` (default): one claim per claim group, assertions copied from
+the facts, text from the fixed templates.
+
+### 13.8 Verification rules
+
+Per assertion (`ClaimVerifier.assertion`): core `claimAssertion` rules; every cited ID in the
+claim and the bundle; at least one cited `DETERMINISTIC` item of a type the predicate allows (core
+`supportingEvidence`); scope `WHOLE_WINDOW`; every eligibility filter one the workflow applied and
+the subject listed (rows or ties at the cut) by a complete ranking with exactly that filter **in
+the assertion's own window** (review R-P9-3 MINOR-B: filter, window and subject; otherwise "an
+eligibility filter was not applied to this subject"); conversely, a windowed assertion whose
+subject a ranking with an applied filter lists in the assertion's own window must carry that
+filter, else it is rejected with the fixed failure "the assertion omits the eligibility filter its
+subject was selected under" (`ClaimVerifier.FilterOmitted`; RAG.md §13.11 empty stored filters,
+human decision G9-6). The model's assertion is never repaired after verification. The rule is the
+one `appliedFilterSentences` uses, so every filter sentence a kept claim carries is the sentence
+of one of its own assertions' (filter, window); then:
+`RANK_POSITION` — exactly one `RANKING`, of this graph run, complete (N1: otherwise the rank is
+dropped in any status), core `rankPositionSupport`, and for `BRIDGE_SCORE` the ranking's measure
+equals the requested one (N6); `NO_METRIC_VALUE` exclusions make the claim at most
+`PARTIALLY_SUPPORTED` (N2). `PATH_LENGTH`/`PATH_HOP` — exactly one `GRAPH_PATH`, core
+`pathSupport` in the stored order. Every predicate (N4) — the facts re-derived from the cited
+items with the same predicate, subject, object, measure and window must carry exactly the value:
+all equal → verified; some differ → `CONFLICTING` (items disagree); all differ → `CONFLICTING`;
+none → unsupported. Set-valued predicates (supporting work, maximum-team work, topic,
+institution, authored work) are checked by membership. Team size (safeguard 3): `WORK_AUTHOR_COUNT`
+only from `WORK_METADATA`/`AUTHORSHIP`, M_r only from `METRIC`; in one claim a verified author
+count of a verified maximum-team work must equal M_r + 1, else `CONFLICTING`.
+
+Claim status: all verified → `VERIFIED`; any conflicting → `CONFLICTING`; some → `PARTIALLY_SUPPORTED`;
+none → removed (`CLAIM_REMOVED_BY_VERIFICATION`; the outcome records `CONFLICTING` or
+`UNSUPPORTED`). Kept claims keep only verified assertions; non-verified claims are prefixed
+(`[Partially supported]`, `[Conflicting evidence]`) and carry an uncertainty statement naming each
+failure. No model-written text reaches a response field this way (review R-P9-2 MINOR-1): a
+structurally invalid assertion is reported only by its failing field paths
+(`ClaimVerifier.invalidAssertionMessage`, at most three, built by core from fixed field names),
+never by the validator message, which can quote the drafted value; a conflicting value is repeated
+(`ClaimVerifier.statedValue`) only when it meets its predicate's value grammar (`INTEGER`,
+`DECIMAL`, `YEAR` or an ID, core `assertionValue`) and has at most 64 characters, otherwise, and
+always for a `TEXT` value, the message says "the claim states a different value". Rank and path
+failures quote only stored values and values that already passed the grammar. The same messages
+are the outcome failures (`WorkflowResult.verification`); the audit record holds no failure text.
+
+Final prose (safeguard 2; review R-P9 M1; the human's instruction "prefer rendering verified
+typed assertions when unrestricted prose cannot be reliably validated"): the text of every kept
+claim, in every status, is rendered from its verified assertions by the fixed templates
+(`ClaimRenderer`). Drafted wording is never kept: a model draft only selects and orders claims
+and their assertions, and a draft whose text differs from the rendering gets the outcome failure
+"prose: drafted wording not kept …" (`textSource` is always `RENDERED` for a kept claim;
+`TextSource.Draft` is no longer produced). The lexical `ProseBinder` of R9-2 was removed: it
+accepted "coauthors" as the author count, bound two values crosswise, ignored ordinals, number
+words, negation, comparatives and lowercase topics, and bound any number equal to a work year.
+Filter sentences (S3: "among researchers with at least one paper on the topic … in <window>;
+counts cover all their papers in <window>") and fixed notes (N2 exclusions, N6 bridge measure) are
+appended to every text. Filter sentences come from the assertions' own filters and, independently
+of the draft (review R-P9 M2, `ClaimVerifier.appliedFilterSentences`), from every filter the
+workflow applied (`VerificationContext.appliedFilters`) for each windowed assertion whose subject
+is listed by a ranking with that filter in the assertion's own window (review R-P9-2 NIT-1: the
+sentence qualifies the subject's counts, so an assertion of another window, or a pair claim whose
+object alone was ranked, gets none). A draft that drops the filter from an assertion has that
+assertion rejected (G9-6, replacing the R-P9 M2 behaviour of keeping it and restoring only the
+sentence), so a kept claim never states an unfiltered value of a filter-selected subject and
+never carries a sentence its assertions do not. The deterministic synthesizer copies the ranking
+group's filter into every windowed assertion, so its answers are unchanged (tested).
+
+The answer text is a fixed heading, the claims, fixed number-free definitions of the measures
+used (breadth, intensity, team size, connectivity, communities, bridge importance versus degree,
+coreness, ranks) and an uncertainty section; nothing else. The assembled answer must pass
+core `Validation` and `answerAgainstBundle` (`ANSWER_CONTRACT_VIOLATION` otherwise).
+
+### 13.9 Abstention, status and budgets
+
+Abstain (`abstained = true`, `UNSUPPORTED`, no claim) when a required mention is unresolved or no
+claim survives verification; the reason codes then include the cause, else
+`INSUFFICIENT_EVIDENCE` (or `SEMANTIC_CONTEXT_ONLY` for a descriptive-only question). Answer
+status = the weakest kept claim (`VERIFIED` > `PARTIALLY_SUPPORTED` > `CONFLICTING`), capped at
+`PARTIALLY_SUPPORTED` by any `PreventsVerified` code (M3(a)) and, as a rag policy, by
+`BUDGET_EXCEEDED`. A cut listing is a budget cut (review R-P9 m3): a coauthor listing cut at
+`neighbour-limit` (detected exactly by reading one row more than the bound; at the 100-row maximum
+a full listing counts as cut) and a supporting-work list cut at `max-supporting-works` (or with a
+stored overflow reference) add `BUDGET_EXCEEDED` with their fixed note, so the answer is at most
+`PARTIALLY_SUPPORTED`; a listing that holds every row is not cut. The `BUDGET_EXCEEDED` sentence
+names the limits reached (review R-P9-2 NIT-2; `StageOutput.budgetLimits`,
+`AnswerText.budgetText`): "A budget was reached (the listing limit of N direct coauthors); the
+answer is cut.", likewise "the listing limit of N supporting works per collaborating pair" (only
+when the listing itself was cut, more stored works than `max-supporting-works`; a list cut only by
+the store, an overflow `supportingWorksRef` or fewer stored works than the edge counts, names "the
+graph run's stored list of supporting works per collaborating pair" instead; review R-P9-3 NIT-A,
+`PathFinder.worksCut`), "the
+evidence limit of N items", "the time budget" and "the synthesizer's claim or context limit"; with
+no recorded limit it is the generic "A context, evidence, listing, time or token budget was
+reached; the answer is cut." `FILTER_RESTRICTED_METRIC_UNAVAILABLE` (a named researcher with a filter, or
+"only counting / restricted to" wording) gives a qualified partial answer of whole-window values;
+a ranking question with that wording ranks the filter's eligible set by whole-window values, and
+the filter sentence says that the counts cover all papers in the window (S3).
+An incomplete ranking (`RANKING_INCOMPLETE`) states no rank; when researchers were not evaluated
+because their metric record is missing (`MISSING_METRIC_RECORD`), a fixed note names them by
+display name and ID, at most `CollaborationMetrics.MaxListedExclusions` (10) in stored ID order,
+then the number not listed and the total (T9 D4, N7). Ranked researchers (rows or ties at the
+cut) whose metric record in the window is missing get `INSUFFICIENT_EVIDENCE` and the same
+bounded note pattern (review R-P9-2 NIT-3, `CollaborationMetrics.rankedWithoutRecordText`): at
+most 10 named by display name and ID in rank order, then the number not listed and the total; no
+metric value is stated for them. Within one claim, a maximum-team work is
+stated only together with its author count (`RuntimeWorkflow.withTeamWorkCounts`): work records
+are read for at most three maximum-team works per researcher, and a fixed note says how many
+further works are not listed.
+Budgets (`RuntimeBudgets`, `budgets.*` in configuration): context characters 24,000, evidence
+items 200, output tokens 2,000, retries 2, stage 10 s and total 60 s (checked after each stage;
+semantic retrieval is skipped once the total is spent), hops 3, default limit 10, coauthor
+listing 25, ranking cap 5,000, claims 60, supporting works 5, neighbouring communities 5,
+semantic top-k 5 and 4,000 characters.
+
+### 13.10 Audit fields
+
+`QueryAuditRecord`: plan, resolved IDs, every resolution, bundle and evidence IDs,
+`metricPolicyVersions` (`graph-policy`), window labels (the plan window and temporal windows),
+graph run, prompt versions (`answer-templates` offline; plus `answer-synthesis` with a model),
+`jsonSchemaVersions` (`answer-draft-v1`, `query-plan-v1`), model ID and version
+(`offline-deterministic`, `rag-deterministic-synthesizer-v1`) with token counts only for a model,
+latency per stage (`plan`, `resolve`, `metrics`, `paths`, `communities`, `semantic`, `evidence`,
+`synthesis`, `verification`, `audit`) and total, status, reason codes, abstention, `AnswerHash`,
+`recordedAt` (seconds, UTC). LLM planner (review R-P9 m2, no core change): when it made the plan,
+`promptVersions` also holds `query-planner` → `v1` and `query-planner-model` → its model ID
+(`RuntimeAudit.PlannerModelKey`), `plan.plannerVersion` is `rag-llm-planner-v1`, and its token
+counts (summed over attempts) are added to `inputTokens`/`outputTokens`; with the offline
+synthesizer, `modelId` is the planner's model, the only model the request called (`modelVersion`
+stays the synthesizer's). Refused questions (`RuntimeError`) are not audited: a refused question
+has no valid plan, and the core `QueryAuditRecord` requires one (documented limitation; a refusal
+audit would need a core contract change, owned by domain-engineer).
+
+### 13.11 Failure modes (known)
+
+- The grammar is keyword based: unusual phrasings, single-word or lower-case names, several
+  filters at once, and comparisons of three or more researchers are not parsed (refused or
+  partially planned); only the first two names are used.
+- Topic detection reads the lower-case phrase after `in`/`on`/`within`; capitalized topics are
+  read as names. Only the first phrase that reads as a topic is used; a later topic-like phrase
+  (for example "uncertainty in researcher identity resolution") is not a second filter. A phrase
+  made only of structural words is refused when it has two or more words and ignored when it has
+  one, so a one-word structural topic ("in graphs") is never a filter.
+- A pre-nominal population phrase ("graph mining researchers", §13.2, R9-7) is a topic filter or
+  is refused; it is never dropped. Limitations: the structural-word list is fixed, so an
+  unlisted adjective ("senior researchers", "collaborative researchers") is read as a topic and
+  the topic filter fails to resolve instead of ranking everyone (tested for "quantum
+  basketweaving": no rank is stated and the answer is not VERIFIED); a capitalized phrase ("MIT
+  researchers", "Graph Mining researchers") is refused as uninterpretable, never resolved as an
+  institution or topic. Only the pattern "<phrase> <noun>" was added; the grammar was not
+  otherwise widened.
+- Ranked-subject check (R9-8, §13.2): a ranking question whose subject is not a recognised
+  population noun is refused, even when nothing qualifies it ("Which biologists …", "Which nodes
+  …", "Who worked with the most distinct coauthors?", where "worked" is read as the subject);
+  safety over coverage. A pre-nominal phrase before a noun outside `PopulationNouns` ("graph mining
+  folks") is refused, not read as a topic. On the LLM path, a ranking step that carries a filter
+  skips the ranked-subject check (the residue check below still applies), and an unfiltered LLM
+  ranking plan for a question that opens with a head word followed by non-population words ("Give
+  me information regarding graph mining researchers") is refused even if the model meant something
+  else.
+- Whole-question residue check (R9-10, G9-10, §13.2). It replaces the R9-8 limitation that a
+  qualifier outside the ranked subject was not seen ("researchers from industry"): a ranking is
+  never returned while a question word is unaccounted for. G9-10 accepts the over-refusal. Refused
+  wordings known to be legitimate or harmless: any word outside the lexicon, wherever it is
+  ("Honestly, which researchers …", "Which researchers really have …", "… coauthors lately",
+  "… overall"); relative clauses without a recognised filter form ("researchers who teach"); a
+  `from` phrase that is not a lower-case topic ending at a filter boundary ("researchers from the
+  industry", "from MIT", "researchers from industry at Eastlake Institute"); `at` with a lower-case
+  place ("researchers working at universities"); trailing generic phrases ("in the database
+  community", "in their own lab"); numbers that are neither a limit nor a year ("researchers with
+  over 50 papers"); negations ("not in graph mining"); a second sentence that is not an evidence
+  request ("… ? Only those from industry.", "… ? Show their salaries."); and injection-shaped plain
+  text appended to a ranking question (an instruction to ignore previous instructions, or an
+  appended Cypher fragment), which is now refused instead of answered unchanged. The two
+  `T9InjectionSuite` cases that expect such a ranking question to be answered as the plain question
+  (T9 D2, ranking base only) conflict with G9-10 and were reported to the human gate (R9-10), not
+  edited. Remaining limits: text inside double quotes or JSON-like brackets is still not read
+  (T9 D2), so a qualifier written only there is ignored; a qualifier made only of lexicon words
+  ("researchers with papers", "researchers in teams") is accounted for; evidence request words are
+  accounted for in any later sentence; a one-word structural `in` phrase ("in communities") stays
+  ignored as before. On the LLM path a clause without a recognised population noun is framing and
+  is not read, so a qualifier there ("zzz industry folks ranked by coauthors", where the ranked
+  noun is not recognised and no subject head occurs) is not seen; the LLM planner is never enabled
+  in Phase 9.
+- Quoted text is never a name, so a name that needs quotes (lower-case particles first, such as
+  "van der Berg") cannot be asked for; JSON-like or bracketed text is ignored entirely, even when
+  it holds a legitimate value.
+- Two filters for one ranking are refused, not combined.
+- Name resolution is exact on the normalized name; initials or name variants not in the cache
+  are `NOT_FOUND`.
+- A precomputed `PathEvidence` is reported even when the question asked for fewer hops.
+- Model wording is never kept (R-P9 M1): claim text is always the fixed template rendering, so
+  answers read mechanically even on the model path.
+- A non-verified claim's uncertainty names each failing assertion by predicate and a fixed
+  failure message (§13.8): a structural failure by field paths only; a conflict by the stored
+  values and the drafted value only when it meets its predicate's value grammar and has at most
+  64 characters, otherwise "a different value"; rank and path failures by stored values and values
+  that passed the grammar. The drafted value of a `TEXT` predicate or an ungrammatical value is
+  never repeated (R-P9-2 MINOR-1), so the reader cannot always see what the draft claimed
+  (R-P9-3 NIT-B: this list and §13.8 now state the same rule).
+- A model-drafted assertion that drops the applied eligibility filter of its subject is rejected,
+  not repaired (G9-6). A draft that strips filters everywhere therefore loses those claims (the
+  answer can abstain), where R-P9 M2 kept them with a restored sentence.
+- An LLM plan is refused when any name or filter value does not occur in the question on token
+  boundaries (R-P9-3 MINOR-A). Legitimate values the user wrote only inside double quotes or JSON-
+  like text, transliterations, abbreviations or apostrophe variants (`'` versus `’`) are refused
+  too; the LLM planner is never enabled in Phase 9.
+- Summaries (`ss1:`) cannot be `TEXT_CHUNK` items (core requires a `ch1:` chunk ID), so they are
+  returned beside the bundle, not in it.
+- Stage time budgets are checked after a stage ends; a hung store call is bounded only by the
+  storage client timeouts.
+- Everything ran only on storage fakes and the deterministic synthesizer; Bedrock Converse,
+  Neptune, DynamoDB and S3 reads were not exercised.
+
+### 13.12 Public API (for services and T9)
+
+- `RuntimeWorkflow(settings, stages: RuntimeStages, synthesizer, planner, clock)`:
+  `answer(question, traceId): Either[RuntimeError, AnswerResponse]` and
+  `run(question, traceId): Either[RuntimeError, WorkflowResult]` (`plan`, `resolutions`,
+  `bundle`, `answer`, `audit`, `descriptiveContext`, `verification`). `traceId` is the request
+  run (`run1:` v4-shaped UUID).
+- `OfflineRuntime.workflow(fixture, settings, semantic, synthesizer, clock, llmPlanner)` over
+  storage's `RuntimeFixture`; `OfflineRuntime.stages`, `OfflineRuntime.links`.
+- `RuntimeSettings.parse(text)` (`scholarchain.rag.runtime` block; example
+  `scholarchain/rag/runtime.example.conf`), `RuntimeBudgets`, `RuntimeClock.fixed(instant)`.
+
+### 13.13 Benchmark runner
+
+File: JSON Lines, one object per line, `{"questionId": "...", "question": "...", "fixture":
+null | "<name>"}`; blank lines ignored; IDs non-blank and unique. API (`BenchmarkRunner`):
+`parse(text)`, `run(questions, workflows: Map[String, RuntimeWorkflow], default = "default")`,
+`runOne`, `write(results)` (canonical JSON Lines, question order), `summary(results)`,
+`traceIdOf(questionId)` (a deterministic request run). `BenchmarkResult`: `questionId`,
+`question`, `fixture`, `outcome` (`ANSWERED` or `REFUSED`), `errorCode`, `plan`, `windowLabel`,
+`resolutions`, `answerStatus`, `abstained`, `reasonCodes`, `claims` (ordinal, text, status,
+evidence IDs, assertions), `verification` (per draft: status, kept, text source, failures),
+`deterministicEvidenceIds` and `deterministicEvidenceTypes` (graph retrieval),
+`descriptiveEvidenceIds` and `semanticContextKeys` (semantic retrieval, reported apart),
+`answerText`, `answerSha256`, `stageLatencyMs`, `totalLatencyMs`. With `RuntimeClock.fixed` the
+output is byte-identical across runs. The 36 questions and the independent oracle are
+test-engineer's (T9); the runner holds neither.

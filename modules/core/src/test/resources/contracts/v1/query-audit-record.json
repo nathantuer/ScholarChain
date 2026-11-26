@@ -1,0 +1,157 @@
+{
+  "abstained": false,
+  "answerId": "an1:ff44508a1bcf92fde0fb4637babc3047b244c88b33b7365880ba76d0bc55b10a",
+  "answerSha256": "e01f7b07b1e3b4bbedb84140ce2ea678c6373dcc379828797df7043fa52a735f",
+  "evidenceBundleId": "eb1:f7f7fb26d4107745fb97757afebaae3c62cfe36d80edaad9fb6d270f50fb72cb",
+  "evidenceIds": [
+    "ev1:1b4029b1657bb6a3f69892627f2adc1cbfdc609a50a7188c0f0453633452f2df",
+    "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+  ],
+  "graphRunId": "run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+  "inputTokens": null,
+  "jsonSchemaVersions": {
+    "answer-response": "1",
+    "query-plan": "1"
+  },
+  "metricPolicyVersions": {
+    "graph": "graph-policy-1"
+  },
+  "modelId": "offline-deterministic",
+  "modelVersion": "offline-deterministic-1",
+  "outputTokens": null,
+  "plan": {
+    "plannerVersion": "planner-prompt-1",
+    "provenance": {
+      "policyVersion": null,
+      "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+      "schemaVersion": 1,
+      "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+      "sourceRecordIds": [
+        "r1:orcid:0000-0002-1825-0097",
+        "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+      ],
+      "sourceType": "SCHOLARCHAIN",
+      "upstreamSnapshots": [
+        {
+          "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+          "sourceType": "SCHOLARCHAIN"
+        }
+      ]
+    },
+    "queryId": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+    "question": "Have Josiah Carberry and Alex Sample published together between 2020 and 2025?",
+    "researcherIds": [
+      "r1:orcid:0000-0002-1825-0097",
+      "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+    ],
+    "schemaVersion": 1,
+    "steps": [
+      {
+        "operation": "RESEARCHER_LOOKUP",
+        "parameters": {
+          "researcherName": "Josiah Carberry",
+          "secondResearcherName": "Alex Sample"
+        }
+      },
+      {
+        "operation": "DIRECT_COLLABORATION",
+        "parameters": {}
+      }
+    ],
+    "windowEndYear": 2025,
+    "windowStartYear": 2020
+  },
+  "promptVersions": {
+    "answer-synthesis": "1",
+    "query-planner": "1"
+  },
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "schemaVersion": 1,
+    "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "sourceRecordIds": [
+      "an1:ff44508a1bcf92fde0fb4637babc3047b244c88b33b7365880ba76d0bc55b10a"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceType": "SCHOLARCHAIN"
+      }
+    ]
+  },
+  "queryId": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+  "reasonCodes": [],
+  "recordedAt": "2026-11-24T12:00:00Z",
+  "resolutions": [
+    {
+      "candidates": [
+        {
+          "affiliationInstitutionIds": [
+            "in1:openalex:I1000000001"
+          ],
+          "coauthorContextIds": [
+            "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+          ],
+          "confidence": 0.97,
+          "displayName": "Josiah Carberry",
+          "evidenceIds": [
+            "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+          ],
+          "researcherId": "r1:orcid:0000-0002-1825-0097",
+          "sourceIdentifiers": [
+            {
+              "id": "0000-0002-1825-0097",
+              "namespace": "orcid"
+            }
+          ]
+        }
+      ],
+      "mention": "Josiah Carberry",
+      "selectedResearcherId": "r1:orcid:0000-0002-1825-0097",
+      "status": "RESOLVED"
+    },
+    {
+      "candidates": [
+        {
+          "affiliationInstitutionIds": [],
+          "coauthorContextIds": [
+            "r1:orcid:0000-0002-1825-0097"
+          ],
+          "confidence": 0.9,
+          "displayName": "Alex Sample",
+          "evidenceIds": [
+            "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+          ],
+          "researcherId": "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+          "sourceIdentifiers": [
+            {
+              "id": "00/0001",
+              "namespace": "dblp-pid"
+            }
+          ]
+        }
+      ],
+      "mention": "Alex Sample",
+      "selectedResearcherId": "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+      "status": "RESOLVED"
+    }
+  ],
+  "resolvedResearcherIds": [
+    "r1:orcid:0000-0002-1825-0097",
+    "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f"
+  ],
+  "schemaVersion": 1,
+  "stageLatencyMs": {
+    "plan": 3,
+    "resolve": 5,
+    "retrieve": 12,
+    "synthesize": 4
+  },
+  "totalLatencyMs": 30,
+  "verificationStatus": "VERIFIED",
+  "windowLabels": [
+    "w2020-2025"
+  ]
+}

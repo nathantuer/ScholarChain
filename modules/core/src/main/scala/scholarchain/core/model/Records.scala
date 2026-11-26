@@ -342,7 +342,13 @@ final case class QueryPlan(
     provenance: Provenance
 ) derives ReadWriter
 
-/** README fields with `verificationStatus` typed as the enum, plus ID inputs and provenance. */
+/**
+ * README fields with `verificationStatus` typed as the enum, plus ID inputs and provenance.
+ *
+ * Phase 9 (work order D9-1; CONTRACTS.md section 5.17): `assertions` holds the typed
+ * subject-predicate-value relationships the claim states, which the verifier checks. Like every
+ * other key it is required on read (D9-2, review R-C9 M4 option (a); CONTRACTS.md section 9.1).
+ */
 final case class AnswerClaim(
     claimId: String,
     schemaVersion: Int,
@@ -352,10 +358,17 @@ final case class AnswerClaim(
     evidenceIds: Vector[String],
     verificationStatus: VerificationStatus,
     uncertainty: Option[String],
-    provenance: Provenance
+    provenance: Provenance,
+    assertions: Vector[ClaimAssertion]
 ) derives ReadWriter
 
-/** The answer to one query plan, with its claims and the bundle they cite. */
+/**
+ * The answer to one query plan, with its claims and the bundle they cite.
+ *
+ * Phase 9 (work order D9-1; CONTRACTS.md section 5.17): `reasonCodes` (why the answer is partial or
+ * abstains) and `abstained`. Like every other key they are required on read (D9-2, review R-C9 M4
+ * option (a); CONTRACTS.md section 9.1).
+ */
 final case class AnswerResponse(
     answerId: String,
     schemaVersion: Int,
@@ -366,7 +379,9 @@ final case class AnswerResponse(
     verificationStatus: VerificationStatus,
     uncertainty: Option[String],
     modelVersion: String,
-    provenance: Provenance
+    provenance: Provenance,
+    reasonCodes: Vector[AnswerReasonCode],
+    abstained: Boolean
 ) derives ReadWriter
 
 /** One input of a run: a source snapshot and the URI read. */

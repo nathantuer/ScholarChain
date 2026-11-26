@@ -95,11 +95,53 @@ enum EvidenceType(val wire: String) {
 
   /** A topic assignment of a work or researcher. */
   case TopicAssignment extends EvidenceType("TOPIC_ASSIGNMENT")
+
+  // Phase 9 (work order D9-1): appended after the original nine, so existing wire values, ordinals
+  // and `ev1:` IDs are unchanged (the `ev1:` formula hashes the wire value; only its input domain
+  // grows).
+
+  /**
+   * A community record: membership, community size and cross-community edges of one window
+   * (`CommunityMembership`, `CrossCommunityEdge`; CONTRACTS.md section 5.15).
+   */
+  case Community extends EvidenceType("COMMUNITY")
+
+  /**
+   * An exact ranking computation: the metric, window, eligibility filter, candidate-set size and
+   * whether the ranking is complete (CONTRACTS.md section 5.17).
+   */
+  case Ranking extends EvidenceType("RANKING")
+
+  /**
+   * Whether evidence of this type is deterministic graph evidence or descriptive semantic context
+   * (README Phase 9, EvidenceBuilderAgent). Only `TEXT_CHUNK` is descriptive: vector similarity is
+   * never proof of an edge or a metric.
+   */
+  def evidenceClass: EvidenceClass =
+    if (this == EvidenceType.TextChunk) EvidenceClass.Descriptive else EvidenceClass.Deterministic
 }
 
 object EvidenceType {
   def fromWire(s: String): Option[EvidenceType] = values.find(_.wire == s)
   given ReadWriter[EvidenceType] = WireEnum.codec("EvidenceType", values.toSeq, _.wire)
+}
+
+/**
+ * Classification of [[EvidenceType]] (Phase 9, D9-1; CONTRACTS.md section 5.17): deterministic
+ * graph evidence versus descriptive semantic context. Not written on the wire by any record.
+ */
+enum EvidenceClass(val wire: String) {
+
+  /** Stored graph, metric, bibliographic or identity records; can verify a claim. */
+  case Deterministic extends EvidenceClass("DETERMINISTIC")
+
+  /** Retrieved text or profile context; describes, never proves a relationship or a number. */
+  case Descriptive extends EvidenceClass("DESCRIPTIVE")
+}
+
+object EvidenceClass {
+  def fromWire(s: String): Option[EvidenceClass] = values.find(_.wire == s)
+  given ReadWriter[EvidenceClass] = WireEnum.codec("EvidenceClass", values.toSeq, _.wire)
 }
 
 /** Collaboration measures computed by the graph stage and asked about at runtime. */
@@ -186,6 +228,15 @@ enum QueryOperation(val wire: String) {
 
   /** Retrieve stored evidence for an earlier answer or claim. */
   case EvidenceLookup extends QueryOperation("EVIDENCE_LOOKUP")
+
+  // Phase 9 (work order D9-1): README planner operations, appended last. Topic, venue and
+  // institution are plan filters (`PlanParameters`), not operations.
+
+  /** Rank researchers by one requested `CollaborationMetric` (or bridge measure). */
+  case ResearcherRanking extends QueryOperation("RESEARCHER_RANKING")
+
+  /** Descriptive semantic context only; never evidence for a relationship or a number. */
+  case SemanticExplanation extends QueryOperation("SEMANTIC_EXPLANATION")
 }
 
 object QueryOperation {
@@ -193,23 +244,23 @@ object QueryOperation {
   given ReadWriter[QueryOperation] = WireEnum.codec("QueryOperation", values.toSeq, _.wire)
 }
 
-/** Verification result of a runtime claim or answer against its cited evidence. */
+/**
+ * Verification result of a runtime claim or answer against its cited evidence: exactly the README
+ * values (README Phase 9, ClaimVerificationAgent; human decision H9-2).
+ */
 enum VerificationStatus(val wire: String, val requiresEvidence: Boolean) {
 
   /** Every part of the claim is supported by the cited evidence. */
-  case Supported extends VerificationStatus("SUPPORTED", true)
+  case Verified extends VerificationStatus("VERIFIED", true)
 
   /** Some, not all, of the claim is supported by the cited evidence. */
   case PartiallySupported extends VerificationStatus("PARTIALLY_SUPPORTED", true)
 
-  /** The cited evidence contradicts the claim. */
-  case Contradicted extends VerificationStatus("CONTRADICTED", true)
-
-  /** Evidence was checked and does not support the claim. */
+  /** No cited evidence supports the claim (including no evidence at all); it must be labeled. */
   case Unsupported extends VerificationStatus("UNSUPPORTED", false)
 
-  /** The claim cannot be verified against stored records; it must be labeled as such. */
-  case Unverifiable extends VerificationStatus("UNVERIFIABLE", false)
+  /** The cited evidence contradicts the claim, or cited evidence items disagree. */
+  case Conflicting extends VerificationStatus("CONFLICTING", true)
 }
 
 object VerificationStatus {

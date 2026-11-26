@@ -1,8 +1,24 @@
 {
+  "abstained": false,
   "answerId": "an1:ff44508a1bcf92fde0fb4637babc3047b244c88b33b7365880ba76d0bc55b10a",
   "answerText": "Yes. They coauthored 2 works in the 2020-2025 window (2023 and 2024).",
   "claims": [
     {
+      "assertions": [
+        {
+          "eligibilityFilters": [],
+          "evidenceIds": [
+            "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+          ],
+          "measure": null,
+          "metricScope": "WHOLE_WINDOW",
+          "objectId": "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+          "predicate": "DIRECT_COLLABORATION",
+          "subjectId": "r1:orcid:0000-0002-1825-0097",
+          "value": "2",
+          "windowLabel": "w2020-2025"
+        }
+      ],
       "claimId": "cl1:efdd5b9816e2d9710ad110588a499b5b118d611fe2ae0c88bd0d9f4c343cbd92",
       "evidenceIds": [
         "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
@@ -28,7 +44,7 @@
       "schemaVersion": 1,
       "text": "Josiah Carberry and Alex Sample coauthored 2 works, in 2023 and 2024.",
       "uncertainty": null,
-      "verificationStatus": "SUPPORTED"
+      "verificationStatus": "VERIFIED"
     }
   ],
   "evidenceBundleId": "eb1:f7f7fb26d4107745fb97757afebaae3c62cfe36d80edaad9fb6d270f50fb72cb",
@@ -50,7 +66,8 @@
     ]
   },
   "queryId": "qp1:936d06bec9306de95c6db3647e25c39afcd627339c84eeb04ce58dc57ec638e9",
+  "reasonCodes": [],
   "schemaVersion": 1,
   "uncertainty": null,
-  "verificationStatus": "SUPPORTED"
+  "verificationStatus": "VERIFIED"
 }

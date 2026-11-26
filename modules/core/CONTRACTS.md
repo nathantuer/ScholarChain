@@ -32,6 +32,22 @@ of every summary subject (orchestrator ruling **O3**, same register; recorded fo
 review, reversible before acceptance). Additive: no formula, tag, field order, existing wire value
 or ordinal, record, frozen example or vector changes, and **no existing stable ID changes** (§11.13).
 
+**Phase 9 (work order D9-1).** Runtime contracts (§5.17, §7.3): `VerificationStatus` aligned with
+the README values (human decision **H9-2**, a breaking wire change), metric scope and eligibility
+filters (human decision **S3**), typed claim assertions, researcher resolution, abstention reason
+codes, the query audit record and the plan-parameter allowlist. No new stable-ID formula, and no
+existing stable ID changes (§11.14).
+Repair D9-2 (review R-C9): the three Phase 9 keys are required on read (M4 option (a)), the exact
+ranking record and `RANKING` evidence, rank and path binding, answer-against-bundle and reason-code
+rules, five new predicates and `maxHops` 1..3; still no new stable-ID formula (§11.15).
+**Human closing decisions of 2026-11-25** (`docs/agent-runs/phase-09/decision-register.md`,
+"Closing decisions"; recorded in §10.4 and §11.16 by work order D9-4): Phase 9 is conditionally
+accepted as a local, offline implementation (G9-1); M4 option (a) is ratified as a narrow §9.1
+exception (G9-2); the `RANKING` content-addressed `sourceUri` as an `ev1:` input is approved with a
+pinned vector (G9-3); the five new predicates and the evidence-type policy are approved (G9-4);
+H9-2, the frozen `query-plan.json` change, the plan parameter allowlist and `maxHops` 1..3 are
+ratified (G9-5); undecided identities are an accepted open limitation (G9-7, L9-3).
+
 Owner: domain-engineer (`modules/core/**`). Shared interface: `docs/agent-runs/phase-03/shared-contract.md`
 (S1-S5, with amendments A1 in S3a and A2 in S4), which this file follows and does not change.
 Changes made in repair 01 (after code review 01) and repair 02 (after code review 02) are listed
@@ -69,6 +85,7 @@ Sources (package `scholarchain.core`):
 | Phase 6 validation | `src/main/scala/scholarchain/core/validation/GraphValidators.scala` |
 | Phase 6 layouts and run completion marker | `src/main/scala/scholarchain/core/layout/Phase6Layouts.scala`, `RunCompletion.scala` |
 | `ResearcherMetrics` reader (v1 and v2) | `src/main/scala/scholarchain/core/json/ResearcherMetricsReader.scala` |
+| Phase 9 runtime contracts (D9-1; D9-2) | `src/main/scala/scholarchain/core/model/RuntimeContracts.scala`, `validation/RuntimeValidators.scala`, `json/AnswerHash.scala`, `json/RankingEvidence.scala` |
 
 ## 1. Enums and wire values
 
@@ -78,10 +95,17 @@ All enums are written as fixed, case-sensitive strings. Any other string is reje
 |---|---|
 | `SourceType` | `DBLP`, `OPENALEX`, `ORCID`, `CROSSREF`, `SEMANTIC_SCHOLAR`, `ARXIV`, `OPENCITATIONS` (S1, with manifest keys `dblp`, `openalex`, `orcid`, `crossref`, `semantic_scholar`, `arxiv`, `opencitations`), plus core-only `SCHOLARCHAIN` (records derived by a ScholarChain run; manifest key `scholarchain` is never used in the dataset manifest) |
 | `MatchOutcome` | `ACCEPTED`, `REJECTED`, `UNRESOLVED` (includes abstention), `CONFLICT` (README "Entity linkage policy") |
-| `EvidenceType` | `WORK_METADATA` (bibliographic work record), `AUTHORSHIP` (work-to-researcher link), `COAUTHOR_EDGE` (aggregated edge), `GRAPH_PATH` (path through the graph), `TEXT_CHUNK` (retrieved text or profile), `METRIC` (researcher metric record), `MATCH_DECISION` (entity-resolution decision), `AFFILIATION`, `TOPIC_ASSIGNMENT` |
+| `EvidenceType` | `WORK_METADATA` (bibliographic work record), `AUTHORSHIP` (work-to-researcher link), `COAUTHOR_EDGE` (aggregated edge), `GRAPH_PATH` (path through the graph), `TEXT_CHUNK` (retrieved text or profile), `METRIC` (researcher metric record), `MATCH_DECISION` (entity-resolution decision), `AFFILIATION`, `TOPIC_ASSIGNMENT`; appended in Phase 9 (D9-1; §5.17): `COMMUNITY` (membership, size, cross-community edges), `RANKING` (an exact ranking computation). Classification `EvidenceType.evidenceClass`: `TEXT_CHUNK` is `DESCRIPTIVE`, every other value `DETERMINISTIC` |
 | `CollaborationMetric` | `PUBLICATION_COUNT`, `DISTINCT_COAUTHOR_COUNT` (coauthor breadth), `TOTAL_COAUTHOR_OCCURRENCES`, `AVERAGE_COAUTHORS_PER_PAPER`, `MAXIMUM_COAUTHORS_ON_ONE_PAPER` (maximum team size), `WEIGHTED_DEGREE`, `JOINT_PUBLICATION_COUNT` (direct collaboration), `SHORTEST_PATH_LENGTH`, `COMPONENT_ID`, `COMMUNITY_ID`, `BRIDGE_SCORE`, `CORENESS` |
-| `QueryOperation` | `RESEARCHER_LOOKUP`, `COAUTHOR_BREADTH`, `MAXIMUM_TEAM_SIZE`, `DIRECT_COLLABORATION`, `SHORTEST_PATH`, `CONNECTED_COMPONENT`, `COMMUNITY`, `BRIDGE_RESEARCHERS`, `TEMPORAL_CHANGE`, `TOPIC_PROFILE`, `INSTITUTION_PROFILE`, `EVIDENCE_LOOKUP` (README research questions, line 465) |
-| `VerificationStatus` | `SUPPORTED` (all of the claim supported by cited evidence), `PARTIALLY_SUPPORTED`, `CONTRADICTED` (cited evidence contradicts it), `UNSUPPORTED` (evidence checked, does not support), `UNVERIFIABLE` (no stored record can verify it; labeled per CLAUDE.md rule 6). The first three require at least one evidence ID. |
+| `QueryOperation` | `RESEARCHER_LOOKUP`, `COAUTHOR_BREADTH`, `MAXIMUM_TEAM_SIZE`, `DIRECT_COLLABORATION`, `SHORTEST_PATH`, `CONNECTED_COMPONENT`, `COMMUNITY`, `BRIDGE_RESEARCHERS`, `TEMPORAL_CHANGE`, `TOPIC_PROFILE`, `INSTITUTION_PROFILE`, `EVIDENCE_LOOKUP` (README research questions, line 465); appended in Phase 9 (D9-1; §5.17): `RESEARCHER_RANKING` (rank researchers by a requested metric), `SEMANTIC_EXPLANATION` (descriptive context only). Topic, venue and institution are plan filters, not operations |
+| `VerificationStatus` (Phase 9, human decision H9-2; README:1546) | `VERIFIED` (every part of the claim supported by the cited evidence), `PARTIALLY_SUPPORTED` (some, not all), `UNSUPPORTED` (no cited evidence supports it, including none cited; it must be labeled per CLAUDE.md rule 6), `CONFLICTING` (the cited evidence contradicts the claim, or cited evidence items disagree). `VERIFIED`, `PARTIALLY_SUPPORTED` and `CONFLICTING` require at least one evidence ID; `UNSUPPORTED` requires none. The pre-Phase-9 values `SUPPORTED`, `CONTRADICTED` and `UNVERIFIABLE` are removed and rejected on read (§11.14) |
+| `EvidenceClass` (Phase 9, D9-1; not on the wire of any record) | `DETERMINISTIC`, `DESCRIPTIVE` |
+| `ClaimPredicate` (Phase 9, D9-1; §5.17) | `PUBLICATION_COUNT`, `DISTINCT_COAUTHOR_COUNT`, `TOTAL_COAUTHOR_OCCURRENCES`, `AVERAGE_COAUTHORS_PER_PAPER`, `MAXIMUM_COAUTHORS_ON_ONE_PAPER`, `MAXIMUM_TEAM_WORK`, `WORK_AUTHOR_COUNT`, `WEIGHTED_DEGREE`, `COMPONENT_MEMBERSHIP`, `COMPONENT_SIZE`, `COMMUNITY_MEMBERSHIP`, `COMMUNITY_SIZE`, `BRIDGE_SCORE`, `CORENESS`, `DIRECT_COLLABORATION`, `PATH_LENGTH`, `PATH_HOP`, `RANK_POSITION`, `IDENTITY_RESOLUTION`, `WORK_TITLE`, `WORK_YEAR`, `TOPIC`, `INSTITUTION`; appended by D9-2 (m1): `AUTHORED_WORK`, `WORK_VENUE`, `CROSS_COMMUNITY_EDGE`, `SUPPORTING_WORK`, `IDENTITY_MATCH_CONFIDENCE` |
+| `RankingExclusionReason` (Phase 9, D9-2; §5.17) | `MISSING_METRIC_RECORD` (eligible, no metric record: the ranking is incomplete), `NO_METRIC_VALUE` (evaluated, no value for the metric: not rankable, carried) |
+| `MetricScope` (Phase 9, human decision S3; §5.17) | `WHOLE_WINDOW` (the only computed scope), `FILTER_RESTRICTED` (not computed; rejected by validation, limitation L9-1) |
+| `FilterKind` (Phase 9, S3; §5.17) | `TOPIC`, `VENUE`, `INSTITUTION` |
+| `ResolutionStatus` (Phase 9, D9-1; §5.17) | `RESOLVED`, `AMBIGUOUS`, `NOT_FOUND` |
+| `AnswerReasonCode` (Phase 9, D9-1; §5.17) | `IDENTITY_AMBIGUOUS`, `IDENTITY_NOT_FOUND`, `INSUFFICIENT_EVIDENCE`, `UNSUPPORTED_OPERATION`, `FILTER_RESTRICTED_METRIC_UNAVAILABLE`, `RANKING_INCOMPLETE` (candidate cap reached), `BUDGET_EXCEEDED`, `MODEL_OUTPUT_INVALID`, `MODEL_UNAVAILABLE` (offline fallback used), `CLAIM_REMOVED_BY_VERIFICATION`, `SEMANTIC_CONTEXT_ONLY` (no deterministic evidence) |
 | `GraphNodeType` | `Researcher`, `AuthorMention`, `Work`, `Venue`, `Institution`, `Topic`, `TextChunk`, `DatasetSnapshot` (README spelling) |
 | `GraphEdgeType` | `AUTHORED`, `RESOLVES_TO`, `COAUTHORED_WITH` (the only undirected type), `PUBLISHED_IN`, `AFFILIATED_WITH`, `HAS_TOPIC`, `DERIVED_FROM`, `SUPPORTED_BY` |
 | `DocumentType` (added; chunk/profile ID input) | `WORK_ABSTRACT`, `WORK_METADATA`, `RESEARCHER_PROFILE`, `COLLABORATION_SUMMARY`; appended in Phase 8 (ruling O3, D8-1; §3.5): `COMMUNITY_PROFILE`, `COLLABORATION_PATH`, `TOPIC_SUMMARY`, `INSTITUTION_SUMMARY` |
@@ -576,18 +600,22 @@ Every record has `schemaVersion: Int` (current 1, supported `{1}`) and a `proven
 | `EvidenceItem` | 1 | README fields; `workId: String` made `Option` (graph-path and metric evidence need not name one work); added `evidenceType` |
 | `EvidenceBundle` | 1 | Fields: `bundleId` (`eb1:`), `queryId`, `items` |
 | `QueryPlan` | 1 | Fields: `queryId` (`qp1:`), `question`, `steps: Vector[QueryStep(operation, parameters)]`, `researcherIds`, `windowStartYear`, `windowEndYear`, `plannerVersion` |
-| `AnswerClaim` | 1 | README fields; `verificationStatus` is the enum; added `queryId`, `ordinal` (ID inputs) |
-| `AnswerResponse` | 1 | Fields: `answerId` (`an1:`), `queryId`, `answerText`, `claims`, `evidenceBundleId`, `verificationStatus`, `uncertainty`, `modelVersion` |
+| `AnswerClaim` | 1 | README fields; `verificationStatus` is the enum; added `queryId`, `ordinal` (ID inputs); Phase 9 (D9-1): `assertions: Vector[ClaimAssertion]` (last field, required on read like every key, §5.17, §9.1) |
+| `AnswerResponse` | 1 | Fields: `answerId` (`an1:`), `queryId`, `answerText`, `claims`, `evidenceBundleId`, `verificationStatus`, `uncertainty`, `modelVersion`; Phase 9 (D9-1): `reasonCodes: Vector[AnswerReasonCode]` and `abstained: Boolean`, last, required on read like every key (§5.17, §9.1) |
 | `RunManifest` | 1 | Fields: `runId`, `stage`, `codeVersion`, `startedAt`, `inputs: Vector[RunInput(sourceType, snapshot, uri)]` (non-empty), `parentRunIds`, `policyVersions`, `parameters` |
 
 Phase 4 adds the pre-entity-resolution records of §5.3 and `UnsupportedIdentifier` (§5.6), and D1
 adds `ExactIdentifierOccurrence`, `PersonRecord`, `SourceWorkTopic` and `SourceMentionAttributes`
 (§5.8-§5.11). Phase 6 adds `ResolvedWork` (§5.12), `TimeWindow` (§5.13), `ResearcherMetrics`
 schema version 2 (§5.14) and the graph analytics records (§5.15), approved 2026-11-21 (G6-0,
-DP-4/DP-6).
+DP-4/DP-6). Phase 9 (D9-1) adds `QueryAuditRecord` (§5.17).
 
 Helper value types (components, not top-level records; covered by their parent's version):
-`SnapshotRef(sourceType, snapshot)`, `ExternalId(namespace, id)`, `QueryStep`, `RunInput`.
+`SnapshotRef(sourceType, snapshot)`, `ExternalId(namespace, id)`, `QueryStep`, `RunInput`; Phase 9:
+`ClaimAssertion` and `EligibilityFilter` (in `AnswerClaim`), `ResearcherResolution` and
+`ResolutionCandidate` (in `QueryAuditRecord`); D9-2: `RankingRecord` (its own `schemaVersion` 1,
+carried in the `text` of a `RANKING` `EvidenceItem`, whose provenance covers it), with `RankingRow`,
+`RankingSourceRef` and `RankingExclusion`.
 
 ### 5.1 Provenance rules
 
@@ -1263,13 +1291,360 @@ Graph edge IDs use the existing `ge1:` formula. `GraphValidators.coauthoredWithP
 the two Phase 6 `COAUTHORED_WITH` keys (`windowLabel` a window label; `ambiguousWorkCount` an integer
 in 0..`jointPublicationCount`); the v1 `GraphEdge` validator is unchanged and accepts the extra keys.
 
+### 5.17 Runtime contracts (Phase 9, work order D9-1; human decisions H9-2 and S3; ratified 2026-11-25, G9-2 to G9-5, §10.4)
+
+Shared by storage, rag, `tests/**` and (Phase 10) services. Types used only inside rag stay in rag.
+Sources: `model/RuntimeContracts.scala` (types), `validation/RuntimeValidators.scala` (rules, §7.3),
+`json/AnswerHash.scala`. **No new stable-ID formula**: claims (`cl1:`), answers (`an1:`), plans
+(`qp1:`), bundles (`eb1:`) and evidence (`ev1:`) keep their formulas; the audit record is keyed by
+the existing query and answer IDs. The `ev1:` formula hashes the `EvidenceType` wire value, so the two
+appended values only widen its input domain; no existing ID changes.
+
+**Verification status (H9-2).** `VERIFIED`, `PARTIALLY_SUPPORTED`, `UNSUPPORTED`, `CONFLICTING`
+(§1). `CONFLICTING` means the cited evidence contradicts the claim or the cited items disagree, and
+needs evidence; `UNSUPPORTED` needs none. Every status other than `VERIFIED` needs an uncertainty
+statement.
+
+**Evidence classification.** `EvidenceType.evidenceClass` is `DESCRIPTIVE` for `TEXT_CHUNK` and
+`DETERMINISTIC` for every other type, so code keeps graph evidence apart from semantic context
+(README Phase 9). Vector similarity is never proof of an edge or a metric. `COMMUNITY` evidence
+points to community records (`CommunityMembership`, `CrossCommunityEdge`, §5.15) and has the
+common `EvidenceItem` rules (§7). `RANKING` evidence carries one exact ranking record (below,
+"Exact rankings"), with the type-specific rules of §7.3.
+
+**Plan operations and parameters.** `RESEARCHER_RANKING` and `SEMANTIC_EXPLANATION` are appended to
+`QueryOperation`. `QueryStep.parameters` keys must be in the allowlist below (`PlanParameters`);
+any other key is rejected, and every value is data in the key's format, never code (no query text,
+Cypher, Gremlin or AWS operation is taken from a value). Text values follow the `TEXT` rule below,
+with at most 200 characters.
+
+| Key | Value |
+|---|---|
+| `researcherName`, `secondResearcherName` | text (a mention to resolve) |
+| `researcherId`, `secondResearcherId` | researcher ID (`r1:`, `sr1:`) |
+| `metric` | a `CollaborationMetric` wire value; in a `RESEARCHER_RANKING` step, a rankable one (`Rankings.RankableMetrics`, below; D9-2) |
+| `bridgeMeasure` | a `BridgeMeasure` wire value |
+| `limit` | integer 1..100 |
+| `windowStartYear`, `windowEndYear` | four-digit year |
+| `fromWindow`, `toWindow` | §5.13 window label (temporal comparison) |
+| `topic`, `venue`, `institution` | text (an eligibility filter, never a metric restriction) |
+| `communityId` | community ID (a researcher ID, §5.15) |
+| `maxHops` | integer 1..3 (the Phase 6 path bound and the storage path templates; D9-2, m3) |
+
+**Typed claim assertions.** `AnswerClaim.assertions: Vector[ClaimAssertion]` states what the claim
+asserts, so the verifier checks subject, predicate, value and evidence relationships rather than the
+presence of names and numbers. `ClaimAssertion` fields: `subjectId`, `predicate: ClaimPredicate`,
+`value` (canonical string), `objectId: Option`, `measure: Option`, `windowLabel: Option`,
+`metricScope: Option[MetricScope]`, `eligibilityFilters: Vector[EligibilityFilter]`, `evidenceIds`.
+
+Value formats (`ClaimValues` renders them):
+
+- `INTEGER`: `0` or `[1-9][0-9]*` (at most 18 digits, no sign, no leading zero), at least the
+  predicate's minimum.
+- `DECIMAL`: exactly 4 fraction digits; rendered as `java.math.BigDecimal.valueOf(d)` (the shortest
+  decimal string of the double) rounded HALF_UP to scale 4, plain (`4.6` gives `4.6000`, 55/12 gives
+  `4.5833`). Non-negative and finite.
+- `YEAR`: four digits, 1000..9999.
+- `ID`: a stable ID of the predicate's value role.
+- `TEXT`: non-blank, no surrounding whitespace, NFC, no ISO control character, at most 1000
+  characters.
+
+Roles: researcher (`r1:`, `sr1:`), work (`w1:`, `wf1:`), community and component (researcher IDs,
+the smallest member, §5.15), topic (`tp1:`, `tpf1:`), institution (`in1:`, `inf1:`), venue (`vn1:`,
+`vnf1:`; D9-2).
+
+| Predicate | Subject | Object | Value | Windowed | Measure | Meaning |
+|---|---|---|---|---|---|---|
+| `PUBLICATION_COUNT` | researcher | – | INTEGER | yes | – | P_r |
+| `DISTINCT_COAUTHOR_COUNT` | researcher | – | INTEGER | yes | – | C_r |
+| `TOTAL_COAUTHOR_OCCURRENCES` | researcher | – | INTEGER | yes | – | T_r |
+| `AVERAGE_COAUTHORS_PER_PAPER` | researcher | – | DECIMAL | yes | – | A_r |
+| `MAXIMUM_COAUTHORS_ON_ONE_PAPER` | researcher | – | INTEGER | yes | – | M_r: coauthors = authors − 1 |
+| `MAXIMUM_TEAM_WORK` | researcher | – | ID (work) | yes | – | one work that attains M_r (one assertion per work) |
+| `WORK_AUTHOR_COUNT` | work | – | INTEGER >= 1 | no | – | total authors of the work (not M_r) |
+| `WEIGHTED_DEGREE` | researcher | – | INTEGER | yes | – | W_r (a sum of integer counts; `ClaimValues.wholeNumber`) |
+| `COMPONENT_MEMBERSHIP` | researcher | – | ID (component) | yes | – | component of the researcher |
+| `COMPONENT_SIZE` | component | – | INTEGER >= 1 | yes | – | researchers in the component |
+| `COMMUNITY_MEMBERSHIP` | researcher | – | ID (community) | yes | – | community of the researcher |
+| `COMMUNITY_SIZE` | community | – | INTEGER >= 1 | yes | – | researchers in the community |
+| `BRIDGE_SCORE` | researcher | – | DECIMAL | yes | a `BridgeMeasure` | bridge score under that measure; integer measures render as DECIMAL too (n3) |
+| `CORENESS` | researcher | – | INTEGER | yes | – | k-core number |
+| `DIRECT_COLLABORATION` | researcher | researcher | INTEGER | yes | – | joint-publication count of the pair; subject < object (§4, never swapped) |
+| `PATH_LENGTH` | researcher | researcher | INTEGER >= 1 | yes | – | shortest-path hops from subject (source) to object (target), in the cited path's direction (m2, below) |
+| `PATH_HOP` | researcher | researcher | INTEGER >= 1 | yes | – | hop `i` (value, 1-based) of the cited path: subject = `graphPath(i-1)`, object = `graphPath(i)` (m2, below) |
+| `RANK_POSITION` | researcher | – | INTEGER >= 1 | yes | a rankable `CollaborationMetric` | competition rank in one exact ranking (M2, below); at most one eligibility filter |
+| `IDENTITY_RESOLUTION` | researcher | – | TEXT | no | – | the mention resolves to the researcher |
+| `WORK_TITLE` | work | – | TEXT | no | – | title of the work |
+| `WORK_YEAR` | work | – | YEAR | no | – | publication year |
+| `TOPIC` | researcher or work | – | ID (topic) | no | – | a topic of the subject |
+| `INSTITUTION` | researcher | – | ID (institution) | no | – | an institution of the researcher |
+| `AUTHORED_WORK` (D9-2) | researcher | – | ID (work) | no | – | the researcher is an author of the work |
+| `WORK_VENUE` (D9-2) | work | – | ID (venue) | no | – | the venue of the work |
+| `CROSS_COMMUNITY_EDGE` (D9-2) | community | community | INTEGER >= 1 | yes | – | joint-publication count between the two communities in the window (a `CrossCommunityEdge`, §5.15); subject < object (§4, never swapped) |
+| `SUPPORTING_WORK` (D9-2) | researcher | researcher | ID (work) | no | – | a work both researchers authored: a supporting work of their collaboration or of one path hop between them; the pair is undirected, subject < object (§4), also for a hop |
+| `IDENTITY_MATCH_CONFIDENCE` (D9-2) | researcher | – | DECIMAL 0.0000..1.0000 | no | – | confidence of the cited match decision linking a source record to the researcher |
+
+The object is required exactly when the table names one, and differs from the subject. `measure` is
+null unless the table names one. A windowed predicate requires `windowLabel` (§5.13) and
+`metricScope`; a predicate that is not windowed has both null. The five D9-2 predicates are appended
+after `INSTITUTION`, so existing ordinals are unchanged.
+
+**Author and coauthor counts (m4; runtime reading of accepted definitions).** M_r
+(`MAXIMUM_COAUTHORS_ON_ONE_PAPER`) is the most **coauthors** on one paper: max over the
+researcher's works of (`teamSize` − 1), where the Spark `teamSize` is the **total author count** of
+the work. A_r = T_r / P_r, where T_r counts coauthors (authors − 1 per work), not authors. The
+accepted `CollaborationMetric.MAXIMUM_COAUTHORS_ON_ONE_PAPER` doc wording ("Maximum team size") is
+unchanged (accepted contract, §1); the values have always been coauthor counts end to end, and a
+runtime answer that states an author count uses `WORK_AUTHOR_COUNT` (subject = the work), never M_r.
+
+**Value rendering of bridge measures (n3).** `BRIDGE_SCORE` values are always `DECIMAL`, including
+the integer-valued measures `CROSS_COMMUNITY_DEGREE` and `COMMUNITIES_CONNECTED` (3 renders as
+`3.0000`), so one predicate has one value format.
+
+**Evidence that can verify each predicate (M3(b), D9-2).** A `VERIFIED` assertion (an assertion of
+a `VERIFIED` claim) cites at least one `DETERMINISTIC` bundle item of a type its predicate allows
+(`ClaimPredicate.supportingEvidence`); `TEXT_CHUNK` (descriptive) never verifies.
+
+| Predicates | Allowed evidence types |
+|---|---|
+| `PUBLICATION_COUNT`, `DISTINCT_COAUTHOR_COUNT`, `TOTAL_COAUTHOR_OCCURRENCES`, `AVERAGE_COAUTHORS_PER_PAPER`, `MAXIMUM_COAUTHORS_ON_ONE_PAPER`, `MAXIMUM_TEAM_WORK`, `WEIGHTED_DEGREE`, `COMPONENT_MEMBERSHIP`, `COMPONENT_SIZE`, `BRIDGE_SCORE`, `CORENESS` | `METRIC` (metric and graph analytics records: `ResearcherMetricsV2`, `ComponentMembership`, `ComponentSummary`, `BridgeMetric`, `Coreness`) |
+| `COMMUNITY_MEMBERSHIP`, `COMMUNITY_SIZE`, `CROSS_COMMUNITY_EDGE` | `COMMUNITY` |
+| `WORK_AUTHOR_COUNT` | `WORK_METADATA`, `AUTHORSHIP` |
+| `DIRECT_COLLABORATION` | `COAUTHOR_EDGE` |
+| `PATH_LENGTH`, `PATH_HOP` | `GRAPH_PATH` (exactly one, below) |
+| `RANK_POSITION` | `RANKING` (exactly one, below) |
+| `IDENTITY_RESOLUTION` | `MATCH_DECISION`, `AUTHORSHIP` |
+| `IDENTITY_MATCH_CONFIDENCE` | `MATCH_DECISION` |
+| `WORK_TITLE`, `WORK_YEAR`, `WORK_VENUE` | `WORK_METADATA` |
+| `TOPIC` | `TOPIC_ASSIGNMENT` |
+| `INSTITUTION` | `AFFILIATION` |
+| `AUTHORED_WORK` | `AUTHORSHIP` |
+| `SUPPORTING_WORK` | `COAUTHOR_EDGE` (its representative works), `AUTHORSHIP` |
+
+**Approval and scope (G9-4, human, 2026-11-25).** The five D9-2 predicates (`AUTHORED_WORK`,
+`WORK_VENUE`, `CROSS_COMMUNITY_EDGE`, `SUPPORTING_WORK`, `IDENTITY_MATCH_CONFIDENCE`) and the
+allowed-evidence table above are approved, subject to the independent confirmation of the complete
+table in the final Phase 9 review. What core checks and what it does not:
+
+- Core validation is **structural and type-level**: value formats, roles, measure rules, and that a
+  `VERIFIED` assertion cites at least one `DETERMINISTIC` item of an allowed type
+  (`assertionAgainstEvidence`); for `PATH_LENGTH`, `PATH_HOP` and `RANK_POSITION` it also checks
+  the path and rank binding above.
+- **rag binds** each assertion's subject, predicate, value, window and evidence to the content of
+  the cited records (its verifier, RAG.md); core does not read the records behind most evidence
+  types.
+- **Evidence type alone never establishes support**: an item of an allowed type that does not state
+  the asserted fact does not support it.
+- **`TEXT_CHUNK` never verifies** a deterministic metric or graph relationship; it is descriptive
+  context only.
+
+**Path direction and binding (m2, D9-2).** A `PATH_LENGTH` or `PATH_HOP` assertion of a claim whose
+status needs evidence (`VERIFIED`, `PARTIALLY_SUPPORTED`, `CONFLICTING`) cites **exactly one**
+`GRAPH_PATH` item. Its `graphPath` is ordered source to target, and that order is canonical: for
+`PATH_LENGTH`, subject = `graphPath(0)`, object = the last element, value = length − 1; for
+`PATH_HOP` with value `i` (1..length − 1), subject = `graphPath(i-1)` and object = `graphPath(i)`.
+When `VERIFIED`, these equalities are checked (`RuntimeValidators.pathSupport`). A path for the
+reversed question is a different path item; a reader never reverses a path to fit an assertion.
+Both predicates count researcher-to-researcher hops, so the cited `graphPath` must be
+**researcher-only** (review R-C9-2 N5, work order D9-3): `pathSupport` rejects, under the
+assertion's `evidenceIds`, every node that is not a researcher ID (`r1:` or `sr1:`), one error
+per node, and rejects an empty path; the equalities above are then not evaluated. A `GRAPH_PATH`
+item through a work, venue or other node stays a valid evidence item (§7.3 accepts any node kind),
+but it never supports a `VERIFIED` `PATH_LENGTH` or `PATH_HOP`.
+
+**Exact rankings (M2, D9-2).** A ranking is a `RankingRecord` (schema version 1; mirrors storage's
+`ExactRanking`, STORAGE.md §17.2), carried by a `RANKING` `EvidenceItem`.
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | 1 |
+| `metric` | the ranking key, one of `Rankings.RankableMetrics`: `PUBLICATION_COUNT`, `DISTINCT_COAUTHOR_COUNT`, `TOTAL_COAUTHOR_OCCURRENCES`, `AVERAGE_COAUTHORS_PER_PAPER`, `MAXIMUM_COAUTHORS_ON_ONE_PAPER`, `WEIGHTED_DEGREE`, `BRIDGE_SCORE`, `CORENESS` |
+| `bridgeMeasure` | the `BridgeMeasure` of the ranked bridge scores; set exactly when `metric` is `BRIDGE_SCORE` |
+| `windowLabel`, `graphRunId` | §5.13 label; the graph run read (`run1:`) |
+| `metricPolicyVersion` | token shared by the evaluated metric records; required when there are rows |
+| `metricScope` | `WHOLE_WINDOW` (S3) |
+| `eligibilityFilter` | the one filter that selected the eligible set, with `resolvedId` set; null when unfiltered |
+| `source` | token naming how the set and values were read (storage `S3_WINDOW_TABLE` or `NEPTUNE_ELIGIBILITY_DYNAMODB_METRICS`) |
+| `candidateCap`, `limit` | >= 1; 1..100 |
+| `eligibleSetSize`, `evaluated` | complete eligible-set size when known; metric records read (including `NO_METRIC_VALUE` exclusions) |
+| `complete`, `incompleteReason` | true only when every eligible researcher was evaluated; the reason token is set exactly when false (for example `CANDIDATE_CAP_EXCEEDED`) |
+| `rows` | `RankingRow(position, rank, researcherId, valueText, source: RankingSourceRef, sourceRecordIds)`: the first `limit` researchers |
+| `tiesAtCut` | rows beyond `limit` whose value equals the last row's |
+| `excluded` | `RankingExclusion(researcherId, reason)`, sorted by researcher ID, distinct |
+
+Exactly one name per ranking: a `BridgeMeasure` is never a ranking key, and the bridge ranking is
+`BRIDGE_SCORE` with its measure in `bridgeMeasure` (`PARTICIPATION_COEFFICIENT` is not a second name
+for it). `CROSS_COMMUNITY_DEGREE` and `COMMUNITIES_CONNECTED` are not rankable (storage ranks only
+per-researcher values of `ResearcherMetricsV2`).
+
+Values and ties: `valueText` is `Rankings.render(metric, value)`: `DECIMAL` (`ClaimValues.decimal`)
+for `AVERAGE_COAUTHORS_PER_PAPER` and `BRIDGE_SCORE`, `INTEGER` (`ClaimValues.wholeNumber`) otherwise.
+Order, ties and ranks are decided on this canonical value, never on the raw double: total order =
+canonical value descending, then researcher ID ascending (byte-wise UTF-8, §4); `position` = 1-based
+place in that order (rows, then `tiesAtCut`, consecutive); `rank` = **competition rank** = 1 + the
+number of researchers with a strictly greater canonical value, so equal values share a rank and the
+next rank skips (values 7, 5, 5, 4 have ranks 1, 2, 2, 4). `tiesAtCut` is non-empty only when the
+rows fill `limit`; its rows carry the last row's value and rank.
+
+Completeness: `complete = true` requires `eligibleSetSize` set, `evaluated = eligibleSetSize <=
+candidateCap`, no `MISSING_METRIC_RECORD` exclusion, and exactly min(`limit`, `evaluated` − number
+of `NO_METRIC_VALUE` exclusions) rows. `MISSING_METRIC_RECORD` (an eligible researcher with no
+metric record) always makes the ranking incomplete. `NO_METRIC_VALUE` (a record without a value for
+the metric, for example no coreness) is a carried "not rankable" exclusion and is allowed in a
+complete ranking. `complete = false` has no rows and no ties: an incomplete ranking is never
+presented as a ranking, and it never supports `VERIFIED` (the answer carries `RANKING_INCOMPLETE`).
+
+`RANKING` evidence (`json.RankingEvidence`; **no new stable-ID formula** and no new ID kind): the
+item's `text` is `Json.canonicalLine(record)`; its `sourceUri` is
+`urn:scholarchain:ranking:sha256:<hex>`, the SHA-256 (64 lowercase hex) of the UTF-8 bytes of
+`text`; `workId`, `chunkId` and `graphPath` are null. The `ev1:` formula (§3.5) is unchanged and
+hashes `sourceUri`, so two different rankings never share an evidence ID and any change to the
+payload is detected. `RankingEvidence.item(record, provenance)` builds the item;
+`RankingEvidence.record(item)` reads it back.
+
+**The `RANKING` `sourceUri` is an identity input (review R-C9-2 N3; approved by the human,
+G9-3, 2026-11-25).** The content address is not a new ID kind and adds no stable-ID formula, but,
+unlike `answerSha256` (a content hash recorded in the audit record and never an input of any ID),
+it is the `sourceUri` input of the existing `ev1:` formula: a `RANKING` item's evidence ID is
+`ev1:` of (`RANKING`, `sourceUri`, absent `workId`, absent `chunkId`, absent `graphPath`), so the
+evidence ID is a function of the payload bytes. The human approved this use of the content address
+on 2026-11-25 (G9-3), with no new formula and no change to any existing ID.
+
+**Serialization dependencies and canonicalization limitations (N3, G9-3).** The payload bytes, and
+therefore the `sourceUri` and the evidence ID, are defined by the implementation, not by a
+tool-independent specification:
+
+- they are the output of uPickle 4.4.3 (`writeJs`) followed by `Json.canonicalLine`, which sorts
+  every object's keys by Java `String` order (UTF-16 code units; all keys are ASCII) and writes no
+  insignificant whitespace and no line terminator;
+- they depend on uPickle's encoding choices: `None` is written as `null` (the key is present), enum
+  values as their wire strings, sequences as arrays, non-ASCII text as UTF-8 (not escaped), control
+  characters escaped; integer fields (`Int`, `Long`) pass through the `ujson.Value` tree as a
+  `Double` and are rendered without a fractional part (`5`, not `5.0`), and a `Long` whose
+  magnitude exceeds 2^53 becomes a JSON string there (ujson 4.4.3 `JsVisitor.visitInt64`, read
+  from the library bytecode; no ranking count comes near that bound). A `RankingRecord` has no
+  floating-point field (metric values travel as `valueText`, rendered by `Rankings.render`), so
+  number rendering affects only these integers;
+- there is no RFC 8785 (JCS) or other tool-independent canonical form; another JSON library, a
+  uPickle upgrade or a codec change (for example omitting `null` keys, a different number or escape
+  rendering, a renamed field or enum wire value) could change the payload bytes of an equal record
+  and therefore its `sourceUri` and evidence ID, without any formula change;
+- the pinned vector below detects such a change; a failure of that test is a stable-ID change that
+  needs human sign-off (§3.4), not a test to update silently.
+
+**Pinned vector (D9-4).** `src/test/python/stable_id_vectors_p9_ranking.py` recomputes, with the
+Python standard library only and no ScholarChain code, the canonical line of the frozen sample
+`contracts/v1/ranking-record.json` (`json.dumps(sort_keys=True, separators=(',', ':'),
+ensure_ascii=False)`; the script refuses any value other than printable-ASCII text, integers,
+booleans and null, on which Python and uPickle could differ), its SHA-256, the `sourceUri` and the
+`ev1:` ID (after recomputing every `ev1` vector of `vectors-v1.json` as a self-check), and writes
+`src/test/resources/stable-ids/vectors-p9-ranking.json`. Expected values:
+
+| Field | Value |
+|---|---|
+| payload SHA-256 | `e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d` |
+| `sourceUri` | `urn:scholarchain:ranking:sha256:e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d` |
+| `evidenceId` | `ev1:af238bd67f4bbd686f7210a2e1f6582558d6990fddf36766d8cd0fd1ae5e100f` |
+
+The literal payload (1,862 bytes) is in the vector file. `Phase9RankingSuite` ("N3: the pinned
+RANKING vector ...") checks that Scala's payload equals it byte for byte, that its SHA-256,
+`sourceUri` and evidence ID equal the vector, and that `RankingEvidence.item` produces exactly that
+item.
+
+`RANK_POSITION`: value = the subject's competition rank in the one cited `RANKING` item (exactly one
+whenever the claim's status needs evidence). The assertion identifies the ranking by `measure` (=
+`metric`), `windowLabel`, `metricScope` and `eligibilityFilters` (at most one, equal to the ranking's
+`eligibilityFilter`; none for an unfiltered ranking). When `VERIFIED`,
+`RuntimeValidators.rankPositionSupport` must pass: the ranking is complete, the identity fields are
+equal, and the subject is among `rows` or `tiesAtCut` with `rank` equal to the value. A researcher
+beyond the cut that is not a tie has no supported rank.
+
+**Metric scope and eligibility filters (S3).** `MetricScope` `WHOLE_WINDOW` = the metric over every
+work of the subject in the window (the only scope Phase 6 computes). `FILTER_RESTRICTED` = computed
+only within filtered publications; it is **not computed** (limitation L9-1), so validation rejects
+it until a contract change lifts the rule. A topic, venue or institution filter that selected the
+subject is recorded in `eligibilityFilters` (`EligibilityFilter(kind: FilterKind, value: TEXT,
+resolvedId: Option)`, `resolvedId` of the kind's ID kinds: `tp1:`/`tpf1:`, `vn1:`/`vnf1:`,
+`in1:`/`inf1:`), never in the scope. A whole-window count of a topic-selected researcher therefore
+always reads `WHOLE_WINDOW` with a `TOPIC` eligibility filter, and can never be presented as a
+topic-restricted count. A question that needs a restricted metric gets a qualified partial answer or
+abstains with `FILTER_RESTRICTED_METRIC_UNAVAILABLE`.
+
+**Researcher resolution.** `ResearcherResolution(mention, status: ResolutionStatus, candidates,
+selectedResearcherId)`; `ResolutionCandidate(researcherId, displayName, sourceIdentifiers:
+Vector[ExternalId], affiliationInstitutionIds, coauthorContextIds, confidence, evidenceIds)`.
+`RESOLVED`: at least one candidate and a selection that is one of them. `AMBIGUOUS`: at least two
+candidates and no selection (the resolver abstains, never guesses). `NOT_FOUND`: no candidate and no
+selection. Candidates are ordered by confidence descending, then researcher ID byte-wise ascending,
+with distinct researcher IDs.
+
+**Open limitation L9-3: undecided identities read as "not found" (review R-P9-2 MINOR-2 and
+MINOR-3; accepted by the human as open limitations, G9-7, 2026-11-25; not resolved).** A name that
+matches exactly one researcher whose `IdentityStatus` is `SINGLETON_UNDECIDED` (§5.15) is recorded
+by the runtime as a `NOT_FOUND` resolution, so the audit record and the answer carry
+`IDENTITY_NOT_FOUND` (with `INSUFFICIENT_EVIDENCE`) under the m5 rule. The code says "no researcher
+matched", which is not what happened: one researcher matched, and the runtime declined to use an
+undecided identity. Consequences:
+
+- Machine consumers misread it: Phase 10 API clients and audit analytics that branch on
+  `reasonCodes` cannot tell an undecided identity from an unknown name, and may report or retry it
+  as a missing researcher. Until a contract change, consumers must treat `IDENTITY_NOT_FOUND` as
+  "not found or not usable (possibly undecided)", never as proof that no researcher has the name.
+- Coverage: about 111 of the 2,105 researchers of graph run e301 are `SINGLETON_UNDECIDED`
+  (reported in review R-P9-2 from SPARK.md; not recounted here). They cannot be asked about by name,
+  yet they still appear, by ID and possibly `VERIFIED`, in rankings, which resolve by ID.
+
+The conservative abstention policy is kept (G9-7): no weakening of identity resolution, no change to
+ranking completeness semantics, and no contract change now. A distinct resolution status or reason
+code would be an additive core contract change that needs a new work order and human approval.
+
+**Abstention.** `AnswerResponse.reasonCodes: Vector[AnswerReasonCode]` (distinct) and `abstained`.
+An abstained answer has status `UNSUPPORTED`, at least one reason code, an uncertainty statement,
+and no `VERIFIED` claim. A non-abstained partial answer may also carry reason codes. **M3(a)
+(D9-2):** an answer (or audit record) that carries any of `RANKING_INCOMPLETE`,
+`INSUFFICIENT_EVIDENCE`, `IDENTITY_AMBIGUOUS`, `IDENTITY_NOT_FOUND`,
+`FILTER_RESTRICTED_METRIC_UNAVAILABLE`, `SEMANTIC_CONTEXT_ONLY` or `CLAIM_REMOVED_BY_VERIFICATION`
+(`AnswerReasonCode.PreventsVerified`) is never `VERIFIED`: it is at most `PARTIALLY_SUPPORTED`, or
+abstains. `UNSUPPORTED_OPERATION`, `BUDGET_EXCEEDED`, `MODEL_OUTPUT_INVALID` and
+`MODEL_UNAVAILABLE` describe the run, not missing support, and do not restrict the status.
+
+**Answer against its bundle (M3(b), D9-2).** `RuntimeValidators.answerAgainstBundle(answer,
+bundle)` checks the relationship (validate each on its own as well): `evidenceBundleId` and
+`queryId` equal the bundle's; every claim and assertion evidence ID is an item of the bundle; every
+assertion passes `assertionAgainstEvidence` for its claim's status (the evidence-type table, path
+binding and rank binding above).
+
+**Audit record (`QueryAuditRecord`, schema version 1; README Phase 9 audit stage).**
+
+| Field | Meaning |
+|---|---|
+| `queryId`, `answerId` | the existing `qp1:` and `an1:` IDs (the record key) |
+| `plan` | the full `QueryPlan` (its `queryId` equals `queryId`; its provenance `runId` equals the audit's) |
+| `resolvedResearcherIds` | researcher IDs used, sorted, distinct; holds every `RESOLVED` selection |
+| `resolutions` | `ResearcherResolution` per mention |
+| `evidenceBundleId`, `evidenceIds` | `eb1:`; the `ev1:` IDs, sorted, distinct |
+| `metricPolicyVersions` | policy name to version (tokens) |
+| `windowLabels` | §5.13 labels used, sorted, distinct |
+| `graphRunId` | the batch graph run read (`run1:`); provenance `upstreamSnapshots` lists `SCHOLARCHAIN run-<uuid>` of it |
+| `promptVersions`, `jsonSchemaVersions` | ID to version (tokens); `jsonSchemaVersions` non-empty |
+| `modelId`, `modelVersion` | tokens; `modelId` `offline-deterministic` for the offline path |
+| `inputTokens`, `outputTokens` | `Option[Long]`, >= 0 when set; both null for `offline-deterministic` |
+| `stageLatencyMs`, `totalLatencyMs` | per-stage and total milliseconds, >= 0; each stage <= total |
+| `verificationStatus`, `reasonCodes`, `abstained` | as on the answer; same abstention and M3(a) rules. m5 (D9-2): every `AMBIGUOUS` resolution requires `IDENTITY_AMBIGUOUS`, every `NOT_FOUND` resolution requires `IDENTITY_NOT_FOUND`, and either makes the status non-`VERIFIED`. `resolutions` lists exactly the mentions the answer required; a mention the planner did not need is not recorded (this is the documented case of an unresolved subject that was not required) |
+| `answerSha256` | 64 lowercase hex: SHA-256 of the UTF-8 bytes of `Json.canonicalLine(answer)` (§6.1 line form: every object's keys sorted, no insignificant whitespace, no line terminator). A content hash, not a stable ID (`AnswerHash`) |
+| `recordedAt` | ISO-8601 UTC instant ending in `Z` |
+| `provenance` | `SCHOLARCHAIN` runtime provenance (§5.1); `sourceRecordIds` = the answer ID |
+
 ## 6. JSON wire conventions (uPickle 4.4.3)
 
 Observed and frozen by `JsonSuite` and the contract fixtures:
 
 - Field names are the Scala field names (camelCase). Compact output (`Json.compact`) keeps
   declaration order.
-- Every field is always written. Records declare no default values, so nothing is omitted.
+- Every field is always written. Records declare no default values, so nothing is omitted. (The
+  D9-1 defaults of `AnswerClaim.assertions`, `AnswerResponse.reasonCodes` and
+  `AnswerResponse.abstained`, and their `serializeDefaults` exception, were removed by D9-2, review
+  R-C9 M4 option (a): these keys are required on read like every other key; §9.1.)
 - `None` is written as `null`; `Some(x)` as `x`. An `Option` field is still a **required key**: a
   missing key is a read error; `null` reads as `None`. Readers never default a missing key to `None`
   (§9.1).
@@ -1654,13 +2029,15 @@ Per record:
   `supportingWorkIds`.
 - `EvidenceItem`: score finite; `TEXT_CHUNK` needs `chunkId` and `text`; `GRAPH_PATH` needs a
   non-empty `graphPath`; `WORK_METADATA` and `AUTHORSHIP` need `workId`; a `COAUTHOR_EDGE` `graphPath`,
-  when present, is exactly two endpoints in canonical order (never swapped).
+  when present, is exactly two endpoints in canonical order (never swapped); a `RANKING` item
+  carries a valid ranking record (§5.17, §7.3; D9-2).
 - `EvidenceBundle`: evidence IDs distinct; items valid.
-- `QueryPlan`: steps non-empty; window both set or both null, start <= end.
-- `AnswerClaim` and `AnswerResponse`: `SUPPORTED`, `PARTIALLY_SUPPORTED` and `CONTRADICTED` need
-  evidence; every status other than `SUPPORTED` needs an `uncertainty` statement; an answer is
-  `SUPPORTED` only with at least one claim and every claim `SUPPORTED`; claim ordinals 0..n-1 and
-  `queryId` equal to the answer's.
+- `QueryPlan`: steps non-empty; window both set or both null, start <= end; every step parameter key
+  allowlisted and every value in its key's format (Phase 9, §5.17, §7.3).
+- `AnswerClaim` and `AnswerResponse` (H9-2): `VERIFIED`, `PARTIALLY_SUPPORTED` and `CONFLICTING`
+  need evidence; every status other than `VERIFIED` needs an `uncertainty` statement; an answer is
+  `VERIFIED` only with at least one claim and every claim `VERIFIED`; claim ordinals 0..n-1 and
+  `queryId` equal to the answer's. Phase 9 additions in §7.3 (assertions, abstention).
 - `RunManifest`: `stage` matches `^[a-z][a-z0-9-]*$`; inputs non-empty, with valid snapshots (a
   `SCHOLARCHAIN` input is `run-<uuid>`) and absolute URIs; no run is its own parent; provenance is
   `SCHOLARCHAIN` with the same run ID, and its `sourceRecordIds` are the sorted, distinct `ds1:` IDs
@@ -1766,6 +2143,68 @@ rule are unchanged (the refactor only threads the supported set through). Every 
 case asserting its path and message in `Phase6ContractSuite` or `Phase6LayoutSuite`. The
 `TemporalMembershipChange` cases (DR6-1 option A) assert the complete error list literally, and
 each rejection fires on its own.
+
+### 7.3 Validation of the Phase 9 runtime contracts (work order D9-1; ratified 2026-11-25, G9-2 to G9-5, §10.4)
+
+`validation/RuntimeValidators.scala`. The `AnswerClaim`, `AnswerResponse` and `QueryPlan` validators
+of `Validators` call these rules, so `Validators.given` alone applies them; import
+`RuntimeValidators.given` for `QueryAuditRecord`, `ResearcherResolution`, `ResolutionCandidate`,
+`ClaimAssertion` and `RankingRecord`. Every rule has a failing case in `Phase9ContractSuite` or (D9-2)
+`Phase9RankingSuite` that asserts its path and message fragment.
+
+- `ClaimAssertion` (§5.17 table): subject of the predicate's role; value in the predicate's format
+  and at least its minimum; object required exactly when the predicate has one, of its role, and not
+  equal to the subject; `DIRECT_COLLABORATION` subject and object in canonical pair order (§4);
+  `measure` per the predicate (bridge measure, ranking key, else null); windowed predicates need a
+  §5.13 `windowLabel` and a `metricScope`, and `FILTER_RESTRICTED` is rejected (S3, L9-1); other
+  predicates have both null; eligibility filters distinct, `value` `TEXT` (at most 200), `resolvedId`
+  of the filter kind's IDs; `evidenceIds` non-empty, `ev1:`, sorted, distinct.
+- D9-2 additions to `ClaimAssertion`: `DIRECT_COLLABORATION`, `CROSS_COMMUNITY_EDGE` and
+  `SUPPORTING_WORK` subject and object in canonical pair order (`ClaimPredicate.canonicalPair`);
+  `IDENTITY_MATCH_CONFIDENCE` at most `1.0000`; `RANK_POSITION` `measure` a rankable metric
+  (`requires a ranking key (a rankable CollaborationMetric: ...)`) and at most one eligibility
+  filter.
+- `AnswerClaim`: every assertion valid; each assertion evidence ID is one of the claim's
+  `evidenceIds` (reported at `$.assertions[i].evidenceIds[j]`); a `VERIFIED` claim has at least one
+  assertion.
+- `AnswerResponse`: `reasonCodes` distinct; no `VERIFIED` status with a reason code of
+  `AnswerReasonCode.PreventsVerified` (`$.verificationStatus`, D9-2 M3(a)); when `abstained`: status
+  `UNSUPPORTED`, at least one reason code, an uncertainty statement, and no claim `VERIFIED`.
+- `QueryStep.parameters`: keys allowlisted (`'<key>' is not an allowlisted plan parameter key`),
+  values per §5.17 (`maxHops` 1..3); a `RESEARCHER_RANKING` step's `metric` is rankable
+  (`RuntimeValidators.planStep`, D9-2).
+- `RankingRecord` (D9-2; `rankingRecord`): schema version 1; metric rankable; `bridgeMeasure` set
+  exactly for `BRIDGE_SCORE`; window label, `run1:` graph run, policy token (required with rows);
+  scope `WHOLE_WINDOW`; filter valid and resolved; `source` token; `candidateCap` >= 1; `limit`
+  1..100; `evaluated` >= 0 and <= `eligibleSetSize`; the completeness, row-count, order, position,
+  competition-rank and tie rules of §5.17; value text in the metric's format; source references
+  (`store` `S3` or `DYNAMODB`, location and key tokens, 64-hex hash) and non-empty, distinct
+  `sourceRecordIds`; exclusions of researcher IDs, sorted, distinct, never also a row or tie.
+- `EvidenceItem` of type `RANKING` (`rankingEvidence`): `text` present, parses as a
+  `RankingRecord`, is valid (errors under `$.text`), and equals its canonical line JSON; `sourceUri`
+  equals `urn:scholarchain:ranking:sha256:<sha256 of text>`; `workId`, `chunkId` and `graphPath`
+  null.
+- Support rules usable by the verifier (D9-2; empty means supported): `rankPositionSupport(path,
+  assertion, ranking)`, `pathSupport(path, assertion, graphPath)` (researcher-only path, D9-3),
+  `assertionAgainstEvidence(path, status, assertion, citedItems)`, and
+  `answerAgainstBundle(answer, bundle)` (paths from `$`, the answer), as specified in §5.17.
+- `ResolutionCandidate`: researcher ID; display name non-blank; source identifiers valid and
+  distinct (§2); institution and coauthor-context IDs of their kinds, sorted, distinct; context
+  never the candidate itself; confidence in [0, 1]; `evidenceIds` non-empty, `ev1:`, sorted,
+  distinct.
+- `ResearcherResolution`: mention `TEXT` (at most 200); candidates valid, distinct, ordered; the
+  status rules of §5.17.
+- `QueryAuditRecord`: the common §7 rules with `SCHOLARCHAIN` provenance; `queryId` `qp1:` equal to
+  the plan's; plan valid and from the same runtime run; `answerId` `an1:`; resolved researcher IDs
+  sorted, distinct, containing every `RESOLVED` selection; resolutions valid; `eb1:` bundle;
+  evidence IDs sorted, distinct; window labels valid, sorted, distinct; `graphRunId` `run1:` and its
+  snapshot in provenance `upstreamSnapshots`; map keys and values tokens; `jsonSchemaVersions`
+  non-empty; model ID and version tokens; token counts >= 0 and null for `offline-deterministic`;
+  stage latencies >= 0 and <= `totalLatencyMs` >= 0; reason codes distinct; the abstention rule;
+  the M3(a) rule; (m5, D9-2) an `AMBIGUOUS` or `NOT_FOUND` resolution requires its `IDENTITY_*`
+  reason code and a non-`VERIFIED` status (reported at `$.resolutions[i].status`);
+  `answerSha256` 64 lowercase hex; `recordedAt` UTC instant. The hash cannot be recomputed from the
+  audit record alone: the auditor recomputes it from the stored answer with `AnswerHash.sha256`.
 
 ## 8. Configuration (`ConfigLoader`)
 
@@ -1941,6 +2380,33 @@ Phase 6 DR6-1 option A (additive; approved 2026-11-21): one positive v1 example,
 sharing one researcher, overlap 1/4; 45 positive v1 files in total; `field-sets.json` gains its
 entry and no existing entry changes).
 
+Phase 9 D9-1 (ratified 2026-11-25, G9-2 and G9-5): one positive v1 example, `query-audit-record.json` (46 positive v1 files
+in total; `field-sets.json` gains its entry). Three frozen v1 files change, recorded under §9.1:
+`answer-claim.json` (status `VERIFIED`, one `DIRECT_COLLABORATION` assertion; key `assertions`
+added), `answer-response.json` (status `VERIFIED`, its claim as above; keys `reasonCodes` and
+`abstained` added) and `query-plan.json` (the `RESEARCHER_LOOKUP` step's parameter `names` with a
+`|`-joined value becomes the allowlisted `researcherName` and `secondResearcherName`). Every ID in
+them is unchanged (`cl1:`, `an1:`, `qp1:`, `eb1:` and `ev1:` inputs are untouched). The
+`answerSha256` of `query-audit-record.json` was recomputed independently with Python
+(`json.dumps(sort_keys=True, separators=(',', ':'))` of `answer-response.json`, then SHA-256) and
+matches. The negative fixture `unknown-enum-value.json` is unchanged and still rejected.
+
+Phase 9 D9-2 (ratified 2026-11-25, G9-2 and G9-3): one positive v1 example, `ranking-record.json` (the helper payload of
+`RANKING` evidence, with its own `schemaVersion` 1: a complete, topic-filtered
+`DISTINCT_COAUTHOR_COUNT` ranking with limit 2 and one tie at the cut; 47 positive v1 files in total;
+`field-sets.json` gains its entry and no existing entry changes). No existing frozen file changes:
+removing the reader defaults (M4 (a)) changes no written byte, because the writer always wrote the
+three keys.
+
+Phase 9 D9-4 (G9-3): one vector file, `src/test/resources/stable-ids/vectors-p9-ranking.json`,
+written by `src/test/python/stable_id_vectors_p9_ranking.py` from the frozen `ranking-record.json`
+(the literal canonical payload, its SHA-256, the `sourceUri` and one `ev1` vector of kind `RANKING`;
+§5.17, "Pinned vector"). To regenerate:
+`python3 -I modules/core/src/test/python/stable_id_vectors_p9_ranking.py modules/core/src/test/resources/contracts/v1/ranking-record.json modules/core/src/test/resources/stable-ids/vectors-p9-ranking.json`.
+`Phase9RankingSuite` checks it; `StableIdVectorSuite` does not read it (its coverage rule is
+unchanged). No frozen example changes, and `vectors-v1.json`, `vectors-p4-proposed.json` and
+`vectors-p6-proposed.json` stay byte-identical.
+
 ### 9.1 Change policy (review 01 L8)
 
 One rule, consistent with the reader: **any change to a record's field set, including adding an
@@ -1962,6 +2428,31 @@ optional field, is a new schema version of that record.**
   `field-sets.json`; the v1 record, codec, validator, frozen example and field set are kept, and
   `ResearcherMetricsReader` dispatches on `schemaVersion` with one codec per version (approved
   2026-11-21 (G6-0, DP-4/DP-6)).
+
+- **Phase 9 note (D9-1; for review R-C9 and the human's ratification).** H9-2 removes the wire
+  values `SUPPORTED`, `CONTRADICTED` and `UNVERIFIABLE`, so v1 `AnswerClaim` and `AnswerResponse`
+  JSON that uses them no longer reads; no runtime record has been produced outside tests (the
+  runtime is built in Phase 9, and storage AWS integration is deferred), so no durable data is
+  affected. Work order D9-1 added `assertions`, `reasonCodes` and `abstained` to these two v1
+  records in place, with reader defaults. **D9-2 (review R-C9 M4, option (a); ratified by the
+  human as G9-2, next item)** removed the defaults and the `serializeDefaults` exception: the three
+  keys are required on read like every other key, and a v1 record without one is a read error that
+  names the key ("a reader never defaults a missing key" holds again). **The remaining deviation is
+  only the in-place v1 field-set change** of `AnswerClaim` and `AnswerResponse` (pinned in
+  `field-sets.json`), instead of a new schema version; it rests on the absence of durable v1 runtime
+  data and is the exception ratified in G9-2 below. Option (b), `AnswerClaim` and `AnswerResponse`
+  schema version 2 with their own frozen directory, was not taken. The value changes of the three
+  frozen files are listed in §9.
+- **Phase 9 exception, ratified (G9-2, human, 2026-11-25).** The human ratified option (a): v1
+  `AnswerClaim.assertions`, `AnswerResponse.reasonCodes` and `AnswerResponse.abstained` are required
+  on read, with no reader defaults, and the in-place change of these two v1 field sets is an
+  **explicit, narrowly scoped, human-approved exception to this section**. Its basis is the reported
+  absence of durable v1 runtime data and that Phase 10 has not started. It covers only these three
+  keys of these two records, and it is **not a general relaxation of the versioning policy**: every
+  other field-set change, and any change to these records after durable runtime data exists or
+  Phase 10 starts, needs a new schema version as stated above. Option (b) is not taken. The H9-2
+  status values and the frozen `query-plan.json` parameter change (both above and in §9) were
+  ratified on the same day (G9-5); every stable ID in the changed frozen files is unchanged.
 
 
 ## 10. Items needing human sign-off
@@ -2104,6 +2595,34 @@ is additive. P4-l was added after G2 and was approved 2026-11-08 (P4-l) by a sep
 4. **`RESOLVES_TO` source evidence for a mention without a linking decision** (§5.16): its `au1:`
    authorship ID. This is guidance within the existing `ge1:` rule ("the IDs of the deriving
    records"), not a formula change.
+
+### 10.4 Phase 9 closing decisions (human, 2026-11-25)
+
+Source: `docs/agent-runs/phase-09/decision-register.md`, section "Closing decisions" (the human's
+wording governs). Recorded here as text by work order D9-4; no runtime rule, codec or validator
+changed with this record. Phase 9 is conditionally accepted as a local, offline implementation
+(G9-1), pending the remaining closing steps listed there.
+
+- **G9-2 (M4). Ratified: option (a).** The three Phase 9 keys are required on read with no reader
+  defaults; the in-place v1 field-set change of `AnswerClaim` and `AnswerResponse` is an explicit,
+  narrowly scoped, human-approved exception to §9.1 (no durable v1 runtime data; Phase 10 not
+  started), not a general relaxation of the versioning policy (§9.1, "Phase 9 exception").
+- **G9-3 (N3). Approved:** the `RANKING` content-addressed `sourceUri`
+  (`urn:scholarchain:ranking:sha256:<hex>`) as the `sourceUri` input of the existing `ev1:`
+  formula. No new stable-ID formula, no new ID kind, no existing ID changes. Pinned vector and the
+  serialization dependencies and limitations: §5.17 and §9.
+- **G9-4. Approved:** the five new claim predicates and the evidence-type policy (§5.17 table),
+  subject to independent confirmation of the complete allowed-evidence table. Core structural
+  validation stays distinct from rag's subject, predicate, value, window and evidence binding;
+  evidence type alone never establishes support; `TEXT_CHUNK` never verifies a deterministic metric
+  or graph relationship (§5.17, "Approval and scope").
+- **G9-5. Ratified:** the H9-2 `VerificationStatus` values (§1), the frozen `query-plan.json`
+  parameter change (§9), the plan parameter allowlist (`PlanParameters`, §5.17) and `maxHops` 1..3.
+  Existing stable IDs are preserved.
+- **G9-7. Accepted as open limitations, not resolved:** MINOR-2 (an undecided identity carries
+  `IDENTITY_NOT_FOUND`) and MINOR-3 (about 111 of 2,105 e301 researchers cannot be asked about by
+  name). Recorded as limitation L9-3 (§5.17), with its implications for Phase 10 API consumers. No
+  contract change.
 
 ## 11. Change log (Phase 3 entries accepted at the Phase 3 gate; Phase 4 entries decided at G2 and by the P4-l sign-off)
 
@@ -2498,3 +3017,112 @@ compile. spark: `SummariesJob` iterates `SummarySubjectType.values` for its coun
 manifests gain a zero counter `summaries.INSTITUTION`; no code change. No code outside core
 matches on `DocumentType`. Any consumer that lists `values` of either enum sees the appended
 values.
+
+### 11.14 Phase 9 work order D9-1 (runtime contracts; H9-2 breaking, the rest additive; ratified 2026-11-25, G9-2 and G9-5)
+
+Authority: human decisions **H9-2** (`VerificationStatus` becomes `VERIFIED`,
+`PARTIALLY_SUPPORTED`, `UNSUPPORTED`, `CONFLICTING`) and **S3** (whole-window metrics versus
+filter-restricted metrics; eligibility filters kept separate), and the approved sequence S1
+(`docs/agent-runs/phase-09/decision-register.md`). Pending review R-C9 and the human's gate.
+
+**No new stable-ID formula and no existing stable ID changes.** No formula, tag, field order or
+vector file changes; every frozen ID, including those in the three changed frozen files, is
+unchanged. `EvidenceType` and `QueryOperation` values are appended last (ordinals of existing
+values pinned in `Phase9ContractSuite`).
+
+| Item | Change |
+|---|---|
+| H9-2 (breaking) | `VerificationStatus` = `VERIFIED`, `PARTIALLY_SUPPORTED`, `UNSUPPORTED`, `CONFLICTING`; `SUPPORTED`, `CONTRADICTED`, `UNVERIFIABLE` removed (rejected on read). `statusRules` and the `AnswerResponse` rules now name `VERIFIED`; §1, §7. |
+| Enums (additive) | `QueryOperation.RESEARCHER_RANKING`, `SEMANTIC_EXPLANATION`; `EvidenceType.COMMUNITY`, `RANKING` with `evidenceClass`; new `EvidenceClass`, `ClaimPredicate`, `MetricScope`, `FilterKind`, `ResolutionStatus`, `AnswerReasonCode`, and the non-wire helpers `AssertionRole`, `ClaimValueFormat`, `MeasureRule`; §1, §5.17. |
+| Records | `AnswerClaim.assertions`, `AnswerResponse.reasonCodes` and `abstained` (defaults; §6 exception, §9.1 note); new helper types `ClaimAssertion`, `EligibilityFilter`, `ResolutionCandidate`, `ResearcherResolution`; new record `QueryAuditRecord` (v1) with `AnswerHash`; `PlanParameters` allowlist; §5, §5.17. |
+| Validation | §7 (status rules, plan parameters), §7.3 (new). `QueryPlan` now rejects any parameter key outside the allowlist (a tightening). |
+| Frozen examples | `query-audit-record.json` added; `answer-claim.json`, `answer-response.json`, `query-plan.json` changed (§9, §9.1); `field-sets.json` updated for the two changed field sets and the new record. |
+| Tests | `Phase9ContractSuite` (new), `Phase9Samples` (new); `Samples`, `Contracts`, `ContractSuite` (46 frozen files), `JsonSuite` (new enums), `ValidationSuite` (H9-2 status rules). |
+
+**Downstream impact.**
+
+- storage: `modules/storage/src/test/scala/scholarchain/storage/fixtures/StorageFixtures.scala`
+  uses `VerificationStatus.Supported` (lines 179 and 190), so storage test compilation fails until
+  storage-engineer updates it (S9-1). Storage main code (`QuerySessions`) handles `AnswerResponse`
+  generically and compiles. Stored runtime JSON written before Phase 9 with `SUPPORTED` would no
+  longer read; none exists outside tests. `STORAGE.md` mentions runtime records and may need text
+  updates (storage-engineer).
+- rag (R9): builds on these contracts; must emit typed assertions for `VERIFIED` claims, use
+  `WHOLE_WINDOW` with eligibility filters for filtered rankings, and populate the audit record.
+- tests (T9) and services (Phase 10): consume the new wire values and records.
+- hadoop, entity-resolution, spark: no reference to the changed types.
+
+### 11.15 Phase 9 repair D9-2 (review R-C9; ratified 2026-11-25, G9-2 to G9-5)
+
+Authority: work order D9-2 (`docs/agent-runs/phase-09/work-orders/D9-2.md`) and review R-C9
+(`docs/agent-runs/phase-09/reviews/R-C9.md`). M4 option (a) was the orchestrator's provisional
+choice; the human ratified it on 2026-11-25 (G9-2, §9.1, §10.4).
+
+**No new stable-ID formula, no new ID kind, and no existing stable ID changes.** No formula, tag,
+field order or vector file changes; `StableIdSuite` and `StableIdVectorSuite` pass unchanged. A
+`RANKING` item's `sourceUri` is a content address of its payload (`urn:scholarchain:ranking:sha256:`).
+It is not an ID kind, but it is the identity input (`sourceUri`) of the item's `ev1:` ID under the
+existing formula, unlike `answerSha256`, which is never an ID input (corrected by D9-4, review
+R-C9-2 N3; approved by the human, G9-3; §5.17, §11.16). New `ClaimPredicate` values are appended
+last; existing ordinals are pinned.
+
+| Item | Change |
+|---|---|
+| M4 (a) (tightening) | `AnswerClaim.assertions`, `AnswerResponse.reasonCodes` and `abstained` lose their defaults and the `serializeDefaults` annotation: a missing key is a read error naming the key. The remaining deviation is the in-place v1 field-set change (§9.1); option (b), schema version 2, stays named. §5, §6, §9.1. |
+| M2 (additive types, tightened rules) | New `RankingRecord`, `RankingRow`, `RankingSourceRef`, `RankingExclusion`, `RankingExclusionReason`, `Rankings` (rankable metrics, value format, render) and `json.RankingEvidence` (payload, content-addressed `sourceUri`, item builder and reader). `RANKING` evidence now has type-specific rules. `RANK_POSITION` value = competition rank; `measure` only a rankable `CollaborationMetric` (a `BridgeMeasure` is no longer accepted, removing the `BRIDGE_SCORE` / `PARTICIPATION_COEFFICIENT` double naming); at most one eligibility filter; `rankPositionSupport` (filter equality, complete-only). A `RESEARCHER_RANKING` step's `metric` must be rankable. §1, §5, §5.17, §7, §7.3. |
+| M3 (tightening and new rules) | (a) `AnswerReasonCode.PreventsVerified`: a `VERIFIED` answer or audit record carries none of the seven codes. (b) `ClaimPredicate.supportingEvidence`, `assertionAgainstEvidence`, `answerAgainstBundle`. §5.17, §7.3. |
+| m1 (additive) | `ClaimPredicate` `AUTHORED_WORK`, `WORK_VENUE`, `CROSS_COMMUNITY_EDGE`, `SUPPORTING_WORK`, `IDENTITY_MATCH_CONFIDENCE`; `AssertionRole.Venue`; helpers `canonicalPair`, `maxDecimal`. §1, §5.17. |
+| m2 (new rule) | `PATH_LENGTH` / `PATH_HOP` bound to exactly one cited `GRAPH_PATH` item, in its source-to-target order (`pathSupport`). §5.17. |
+| m3 (tightening) | `PlanParameters.MaxHopsLimit` 6 → 3. §5.17. |
+| m4 (text only) | §5.17 states M_r = max(`teamSize` − 1) with `teamSize` the author count, and A_r = T_r / P_r over coauthors; the accepted `CollaborationMetric` wording is unchanged. |
+| m5 (tightening) | `QueryAuditRecord`: `AMBIGUOUS` / `NOT_FOUND` resolutions require `IDENTITY_AMBIGUOUS` / `IDENTITY_NOT_FOUND` and a non-`VERIFIED` status; `resolutions` lists only required mentions. §5.17, §7.3. |
+| n3 (text only) | `BRIDGE_SCORE` renders integer measures as `DECIMAL`. §5.17. |
+| Frozen examples | `ranking-record.json` added (47 positive v1 files); `field-sets.json` gains its entry; no existing frozen file changes. §9. |
+| Tests | `Phase9RankingSuite` (new); `Phase9ContractSuite` (missing-key read errors replace the default-read test; new predicates; ranking-key and `maxHops` rules); `Phase9Samples` (ranking record, `RANKING` and `GRAPH_PATH` items, ranking bundle and answer); `Contracts`, `ContractSuite` (47 files). |
+
+**Downstream impact.**
+
+- storage (storage-engineer): **compile break**:
+  `modules/storage/src/test/scala/scholarchain/storage/fixtures/StorageFixtures.scala:197`
+  constructs `AnswerResponse` without `reasonCodes` and `abstained` (observed with
+  `sbt -batch storage/Test/compile`: "missing argument for parameter reasonCodes"); add
+  `reasonCodes = Vector.empty, abstained = false`. `storage/compile` passes. Adaptations, not
+  compile breaks: produce `RankingRecord` from `ExactRanking` (rows and ties with canonical
+  `valueText`; ties and ranks on the canonical value, review m8; `missingMetrics` as
+  `MISSING_METRIC_RECORD` exclusions with `complete = false`, review M1; `missingValues` as
+  `NO_METRIC_VALUE` exclusions; `measure` as `bridgeMeasure`) and wrap it with
+  `RankingEvidence.item`; render with `Rankings.render`; keep path evidence in source-to-target order
+  (m2); cite a `COAUTHOR_EDGE` item in the fixture's `VERIFIED` `DIRECT_COLLABORATION` claim (n2),
+  which `answerAgainstBundle` would otherwise reject.
+- rag (R9): use `answerAgainstBundle`, `rankPositionSupport`, `pathSupport` and
+  `AnswerReasonCode.PreventsVerified` in verification; emit `RANK_POSITION` with the competition
+  rank and the ranking's filter; plan `maxHops` at most 3. `rag/Test/compile` passes today.
+- tests (T9) and services (Phase 10): the three answer keys are now required in every JSON they
+  read. `tests/Test/compile` passes today.
+- hadoop, entity-resolution, spark: no reference to the changed types.
+
+### 11.16 Phase 9 closing work order D9-4 (N3 vector; closing decisions recorded; text and tests only)
+
+Authority: human closing decisions G9-2, G9-3, G9-4, G9-5 and G9-7 of 2026-11-25
+(`docs/agent-runs/phase-09/decision-register.md`, "Closing decisions"), review R-C9-2 N3
+(`docs/agent-runs/phase-09/reviews/R-C9-2.md`) and work order D9-4
+(`docs/agent-runs/phase-09/work-orders/D9-4.md`).
+
+**No runtime behavior change.** No new stable-ID formula, no new ID kind, and no existing ID,
+formula, tag, field order, codec, validator, frozen example or wire value changes.
+`vectors-v1.json`, `vectors-p4-proposed.json` and `vectors-p6-proposed.json` are byte-identical.
+
+| Item | Change |
+|---|---|
+| N3 vector (G9-3) | New `src/test/python/stable_id_vectors_p9_ranking.py` (Python standard library only) and `src/test/resources/stable-ids/vectors-p9-ranking.json`: the literal canonical payload of the frozen `ranking-record.json`, SHA-256 `e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d`, `sourceUri` `urn:scholarchain:ranking:sha256:e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d`, evidence ID `ev1:af238bd67f4bbd686f7210a2e1f6582558d6990fddf36766d8cd0fd1ae5e100f`. New test in `Phase9RankingSuite`. §5.17, §9. |
+| N3 documentation | §5.17 and §11.15: the `RANKING` `sourceUri` is the identity input of the existing `ev1:` formula, unlike `answerSha256` (the "same class as `answerSha256`" wording is corrected); serialization dependencies and canonicalization limitations (uPickle 4.4.3, `Json.canonicalLine`, no tool-independent specification) documented. The `RankingEvidence` Scaladoc is corrected likewise (comment only). |
+| G9-2 | §9.1: option (a) recorded as a narrowly scoped, human-approved exception to §9.1; not a general relaxation. |
+| G9-4 | §5.17: approval of the five predicates and the allowed-evidence table, and the division between core's structural checks and rag's binding. |
+| G9-5 | §10.4, §9.1: H9-2 values, frozen `query-plan.json` change, allowlist and `maxHops` 1..3 ratified. |
+| G9-7 | §5.17: open limitation L9-3 (undecided identities carry `IDENTITY_NOT_FOUND`; about 111 of 2,105 e301 researchers; Phase 10 consumer implications). No contract change. |
+| Status | "proposed" replaced by the ratification of 2026-11-25 in the headings of §5.17, §7.3, §11.14, §11.15, in §9 and in the Phase 9 overview; new §10.4. |
+
+**Downstream impact.** None in code: no type, codec, validator or ID changes. Phase 10 services and
+`tests/**` should read L9-3 before they expose or assert on `IDENTITY_NOT_FOUND`. If the vector test
+ever fails after a uPickle or codec change, every stored `RANKING` evidence ID would change; that
+is a stable-ID change for human sign-off.

@@ -1,5 +1,6 @@
 {
   "answer-claim.json": [
+    "assertions",
     "claimId",
     "evidenceIds",
     "ordinal",
@@ -11,6 +12,7 @@
     "verificationStatus"
   ],
   "answer-response.json": [
+    "abstained",
     "answerId",
     "answerText",
     "claims",
@@ -18,6 +20,7 @@
     "modelVersion",
     "provenance",
     "queryId",
+    "reasonCodes",
     "schemaVersion",
     "uncertainty",
     "verificationStatus"
@@ -350,6 +353,33 @@
     "workId",
     "year"
   ],
+  "query-audit-record.json": [
+    "abstained",
+    "answerId",
+    "answerSha256",
+    "evidenceBundleId",
+    "evidenceIds",
+    "graphRunId",
+    "inputTokens",
+    "jsonSchemaVersions",
+    "metricPolicyVersions",
+    "modelId",
+    "modelVersion",
+    "outputTokens",
+    "plan",
+    "promptVersions",
+    "provenance",
+    "queryId",
+    "reasonCodes",
+    "recordedAt",
+    "resolutions",
+    "resolvedResearcherIds",
+    "schemaVersion",
+    "stageLatencyMs",
+    "totalLatencyMs",
+    "verificationStatus",
+    "windowLabels"
+  ],
   "query-plan.json": [
     "plannerVersion",
     "provenance",
@@ -360,6 +390,26 @@
     "steps",
     "windowEndYear",
     "windowStartYear"
+  ],
+  "ranking-record.json": [
+    "bridgeMeasure",
+    "candidateCap",
+    "complete",
+    "eligibilityFilter",
+    "eligibleSetSize",
+    "evaluated",
+    "excluded",
+    "graphRunId",
+    "incompleteReason",
+    "limit",
+    "metric",
+    "metricPolicyVersion",
+    "metricScope",
+    "rows",
+    "schemaVersion",
+    "source",
+    "tiesAtCut",
+    "windowLabel"
   ],
   "researcher-metrics.json": [
     "averageCoauthorsPerPaper",

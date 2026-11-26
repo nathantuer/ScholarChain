@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scholarchain:schema:query-plan-v1",
+  "title": "query-plan-v1",
+  "description": "Output of the optional LLM query planner (RAG.md section 13.2): allowlisted operations and allowlisted parameter keys only, every value a data string, never query text. Validated again with the core QueryPlan validator and PlanParameters allowlist before use.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaId", "steps", "requiresFilterRestrictedMetric"],
+  "properties": {
+    "schemaId": { "const": "query-plan-v1" },
+    "steps": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/step" } },
+    "requiresFilterRestrictedMetric": { "type": "boolean" }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation", "parameters"],
+      "properties": {
+        "operation": {
+          "enum": [
+            "RESEARCHER_LOOKUP",
+            "COAUTHOR_BREADTH",
+            "MAXIMUM_TEAM_SIZE",
+            "DIRECT_COLLABORATION",
+            "SHORTEST_PATH",
+            "CONNECTED_COMPONENT",
+            "COMMUNITY",
+            "BRIDGE_RESEARCHERS",
+            "TEMPORAL_CHANGE",
+            "TOPIC_PROFILE",
+            "INSTITUTION_PROFILE",
+            "EVIDENCE_LOOKUP",
+            "RESEARCHER_RANKING",
+            "SEMANTIC_EXPLANATION"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "researcherName": { "$ref": "#/$defs/text" },
+            "researcherId": { "$ref": "#/$defs/text" },
+            "secondResearcherName": { "$ref": "#/$defs/text" },
+            "secondResearcherId": { "$ref": "#/$defs/text" },
+            "metric": { "$ref": "#/$defs/text" },
+            "bridgeMeasure": { "$ref": "#/$defs/text" },
+            "limit": { "$ref": "#/$defs/text" },
+            "windowStartYear": { "$ref": "#/$defs/text" },
+            "windowEndYear": { "$ref": "#/$defs/text" },
+            "fromWindow": { "$ref": "#/$defs/text" },
+            "toWindow": { "$ref": "#/$defs/text" },
+            "topic": { "$ref": "#/$defs/text" },
+            "venue": { "$ref": "#/$defs/text" },
+            "institution": { "$ref": "#/$defs/text" },
+            "communityId": { "$ref": "#/$defs/text" },
+            "maxHops": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    }
+  }
+}

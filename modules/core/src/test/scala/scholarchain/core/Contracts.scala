@@ -3,7 +3,7 @@ package scholarchain.core
 import java.nio.charset.StandardCharsets
 
 import scholarchain.core.model.*
-import scholarchain.core.validation.{GraphValidators, Validator, Validators}
+import scholarchain.core.validation.{GraphValidators, RuntimeValidators, Validator, Validators}
 import upickle.default.ReadWriter
 
 /** One frozen wire example: its resource file and the sample value it must equal. */
@@ -15,6 +15,7 @@ final case class Contract[A](file: String, sample: A)(using
 object Contracts {
   import Validators.given
   import GraphValidators.given
+  import RuntimeValidators.given
 
   val Dir = "/contracts/v1/"
 
@@ -83,7 +84,18 @@ object Contracts {
     Contract("load-manifest.json", Phase6Samples.loadManifest)
   )
 
-  val all: Vector[Contract[?]] = accepted ++ phase4 ++ phase6
+  /**
+   * Phase 9 record types, schema version 1 (CONTRACTS.md section 5.17; work order D9-1). The helper
+   * types `ClaimAssertion` and `ResearcherResolution` are covered by `answer-claim.json` and
+   * `query-audit-record.json`.
+   */
+  val phase9: Vector[Contract[?]] = Vector(
+    Contract("query-audit-record.json", Phase9Samples.auditRecord),
+    // D9-2 (review R-C9 M2): the exact ranking carried by RANKING evidence.
+    Contract("ranking-record.json", Phase9Samples.rankingRecord)
+  )
+
+  val all: Vector[Contract[?]] = accepted ++ phase4 ++ phase6 ++ phase9
 
   /** Schema version 2 examples, in their own directory (section 9.1). */
   val DirV2 = "/contracts/v2/"

@@ -957,6 +957,7 @@ object Validators {
             s"$path.workId",
             s"${e.evidenceType.wire} evidence requires workId"
           )
+        case EvidenceType.Ranking => RuntimeValidators.rankingEvidence(path, e)
         case _ => ok
       }) ++
       recomputed(
@@ -983,7 +984,8 @@ object Validators {
       nonBlank(s"$path.question", q.question) ++
       check(q.steps.nonEmpty, s"$path.steps", "must not be empty") ++
       q.steps.zipWithIndex.flatMap((s, i) =>
-        mapKeys(s"$path.steps[$i].parameters", s.parameters.keys)
+        mapKeys(s"$path.steps[$i].parameters", s.parameters.keys) ++
+          RuntimeValidators.planStep(s"$path.steps[$i]", s)
       ) ++
       ids(s"$path.researcherIds", StableIds.ResearcherKinds, q.researcherIds) ++
       ((q.windowStartYear, q.windowEndYear) match {
@@ -1006,7 +1008,7 @@ object Validators {
       s"$path.evidenceIds",
       s"${status.wire} requires at least one evidence ID"
     ) ++ check(
-      status == VerificationStatus.Supported || uncertainty.isDefined,
+      status == VerificationStatus.Verified || uncertainty.isDefined,
       s"$path.uncertainty",
       s"${status.wire} requires an uncertainty statement"
     ) ++ optNonBlank(s"$path.uncertainty", uncertainty)
@@ -1019,6 +1021,7 @@ object Validators {
       ids(s"$path.evidenceIds", Set(IdKind.Evidence), c.evidenceIds) ++
       distinct(s"$path.evidenceIds", c.evidenceIds) ++
       statusRules(path, c.verificationStatus, c.evidenceIds.size, c.uncertainty) ++
+      RuntimeValidators.claimAssertionRules(path, c) ++
       recomputed(s"$path.claimId", c.claimId, StableIds.claim(c.queryId, c.ordinal, c.text))
 
   given Validator[AnswerResponse] = (a, path) => {
@@ -1038,18 +1041,19 @@ object Validators {
           )
       } ++
       check(
-        a.verificationStatus != VerificationStatus.Supported || (a.claims.nonEmpty && a.claims
+        a.verificationStatus != VerificationStatus.Verified || (a.claims.nonEmpty && a.claims
           .forall(
-            _.verificationStatus == VerificationStatus.Supported
+            _.verificationStatus == VerificationStatus.Verified
           )),
         s"$path.verificationStatus",
-        "SUPPORTED requires at least one claim and every claim SUPPORTED"
+        "VERIFIED requires at least one claim and every claim VERIFIED"
       ) ++
       check(
-        a.verificationStatus == VerificationStatus.Supported || a.uncertainty.isDefined,
+        a.verificationStatus == VerificationStatus.Verified || a.uncertainty.isDefined,
         s"$path.uncertainty",
         s"${a.verificationStatus.wire} requires an uncertainty statement"
       ) ++
+      RuntimeValidators.answerAbstentionRules(path, a) ++
       optNonBlank(s"$path.uncertainty", a.uncertainty) ++
       nonBlank(s"$path.modelVersion", a.modelVersion) ++
       recomputed(

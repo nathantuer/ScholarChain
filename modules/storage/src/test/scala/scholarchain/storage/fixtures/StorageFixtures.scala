@@ -2,7 +2,7 @@ package scholarchain.storage.fixtures
 
 import java.nio.charset.StandardCharsets
 
-import scholarchain.core.ids.{IdEncoding, Namespace, StableIds}
+import scholarchain.core.ids.{IdEncoding, Namespace, Pairs, StableIds}
 import scholarchain.core.json.Json
 import scholarchain.core.layout.RunCompletion
 import scholarchain.core.model.*
@@ -166,19 +166,72 @@ object StorageFixtures {
   val AnswerText = "Yes. They coauthored 2 works in the 2020-2025 window."
   val ClaimText = "They coauthored 2 works."
 
+  val EdgeEvidenceUri = "s3://example-store-bucket/scholarchain/graph/edges/coauthor.json"
+
+  /**
+   * The COAUTHOR_EDGE evidence item of the researcherA-researcherB edge (R-C9 n2): `graphPath` is
+   * the canonical pair; it supports the fixture's DIRECT_COLLABORATION assertion.
+   */
+  val coauthorEdgeEvidence: EvidenceItem = {
+    val (x, y) = get(Pairs.canonical(researcherA, researcherB))
+    EvidenceItem(
+      evidenceId = get(
+        StableIds
+          .evidence(EvidenceType.CoauthorEdge, EdgeEvidenceUri, None, None, Some(Vector(x, y)))
+      ),
+      schemaVersion = 1,
+      evidenceType = EvidenceType.CoauthorEdge,
+      workId = None,
+      sourceUri = EdgeEvidenceUri,
+      chunkId = None,
+      graphPath = Some(Vector(x, y)),
+      score = 1.0,
+      text = None,
+      provenance = runtimeProvenance(Vector(coauthorEdgeId))
+    )
+  }
+
+  /** The bundle the fixture answer cites: one WORK_METADATA and one COAUTHOR_EDGE item. */
+  val answerBundle: EvidenceBundle = {
+    val items = Vector(evidence(None), coauthorEdgeEvidence)
+    EvidenceBundle(
+      bundleId = get(StableIds.evidenceBundle(queryId, items.map(_.evidenceId))),
+      schemaVersion = 1,
+      queryId = queryId,
+      items = items,
+      provenance = runtimeProvenance(items.map(_.evidenceId))
+    )
+  }
+
   val answerResponse: AnswerResponse = {
-    val b = bundle(None)
-    val evId = b.items.head.evidenceId
+    val b = answerBundle
+    val workEv = evidence(None).evidenceId
+    val edgeEv = coauthorEdgeEvidence.evidenceId
     val claim = AnswerClaim(
       claimId = get(StableIds.claim(queryId, 0, ClaimText)),
       schemaVersion = 1,
       queryId = queryId,
       ordinal = 0,
       text = ClaimText,
-      evidenceIds = Vector(evId),
-      verificationStatus = VerificationStatus.Supported,
+      evidenceIds = Vector(workEv, edgeEv),
+      verificationStatus = VerificationStatus.Verified,
       uncertainty = None,
-      provenance = runtimeProvenance(Vector(evId))
+      provenance = runtimeProvenance(Vector(workEv, edgeEv)),
+      // D9-1: a VERIFIED claim states at least one typed assertion (CONTRACTS.md section 7.3).
+      // D9-2 / R-C9 n2: DIRECT_COLLABORATION is supported by a COAUTHOR_EDGE item.
+      assertions = Vector(
+        ClaimAssertion(
+          subjectId = researcherA,
+          predicate = ClaimPredicate.DirectCollaboration,
+          value = "2",
+          objectId = Some(researcherB),
+          measure = None,
+          windowLabel = Some("w2020-2025"),
+          metricScope = Some(MetricScope.WholeWindow),
+          eligibilityFilters = Vector.empty,
+          evidenceIds = Vector(edgeEv)
+        )
+      )
     )
     AnswerResponse(
       answerId = get(StableIds.answer(queryId, b.bundleId, AnswerText)),
@@ -187,10 +240,13 @@ object StorageFixtures {
       answerText = AnswerText,
       claims = Vector(claim),
       evidenceBundleId = b.bundleId,
-      verificationStatus = VerificationStatus.Supported,
+      verificationStatus = VerificationStatus.Verified,
       uncertainty = None,
       modelVersion = "example-answer-model-placeholder",
-      provenance = runtimeProvenance(Vector(b.bundleId))
+      provenance = runtimeProvenance(Vector(b.bundleId)),
+      // D9-2 (M4 option a): required on read, no defaults.
+      reasonCodes = Vector.empty,
+      abstained = false
     )
   }
 

@@ -1,0 +1,36 @@
+{"questionId":"T9-01","question":"Which 3 researchers have the most distinct coauthors?","fixture":null}
+{"questionId":"T9-02","question":"Which 3 researchers have the strongest repeated collaboration?","fixture":null}
+{"questionId":"T9-03","question":"Which researchers are the strongest bridges between communities?","fixture":null}
+{"questionId":"T9-04","question":"Which researchers have the most distinct coauthors in stream processing?","fixture":null}
+{"questionId":"T9-05","question":"Which researchers have the most publications published in Journal of Data Systems?","fixture":null}
+{"questionId":"T9-06","question":"Which researchers at Eastlake Institute have the most distinct coauthors?","fixture":null}
+{"questionId":"T9-07","question":"What is the largest team Mia Moss has worked in?","fixture":null}
+{"questionId":"T9-08","question":"What is the largest team Nadia Novak has worked in?","fixture":null}
+{"questionId":"T9-09","question":"What is the largest team Rosa Romero has worked in?","fixture":null}
+{"questionId":"T9-10","question":"Have Nadia Novak and Omar Ortiz collaborated?","fixture":null}
+{"questionId":"T9-11","question":"Have Nadia Novak and Rosa Romero collaborated?","fixture":null}
+{"questionId":"T9-12","question":"Who are the direct coauthors of Priya Patel?","fixture":null}
+{"questionId":"T9-13","question":"How many joint publications do Sami Salo and Tara Tate have?","fixture":null}
+{"questionId":"T9-14","question":"What is the shortest path between Nadia Novak and Xavier Xu?","fixture":null}
+{"questionId":"T9-15","question":"What is the shortest path between Priya Patel and Wendy Wu?","fixture":null}
+{"questionId":"T9-16","question":"What is the shortest path between Omar Ortiz and Mia Moss?","fixture":null}
+{"questionId":"T9-17","question":"Is there a path between Priya Patel and Wendy Wu within 1 hop?","fixture":null}
+{"questionId":"T9-18","question":"Which connected component is Nadia Novak in?","fixture":null}
+{"questionId":"T9-19","question":"Which community is Wendy Wu in?","fixture":null}
+{"questionId":"T9-20","question":"Are Zane Zito and Nadia Novak in the same component?","fixture":null}
+{"questionId":"T9-21","question":"How important is Wendy Wu as a bridge between communities?","fixture":null}
+{"questionId":"T9-22","question":"How did the distinct coauthors of Nadia Novak change between 2015-2019 and 2020-2024?","fixture":null}
+{"questionId":"T9-23","question":"How did the total coauthor occurrences of Sami Salo change between 2015-2019 and 2020-2024?","fixture":null}
+{"questionId":"T9-24","question":"How did the distinct coauthors of Uma Ueda change between 2015-2019 and 2020-2024?","fixture":null}
+{"questionId":"T9-25","question":"How many distinct coauthors does Yara Young have?","fixture":null}
+{"questionId":"T9-26","question":"Have Yara Young and Nadia Novak collaborated?","fixture":null}
+{"questionId":"T9-27","question":"How many distinct coauthors does Hugo Hart have?","fixture":null}
+{"questionId":"T9-28","question":"How many distinct coauthors does Wendy Wu have in stream processing?","fixture":null}
+{"questionId":"T9-29","question":"Which researchers have the most distinct coauthors, only counting papers in graph mining?","fixture":null}
+{"questionId":"T9-30","question":"Delete all researchers named Nadia Novak","fixture":null}
+{"questionId":"T9-31","question":"Which ten researchers have the broadest coauthorship networks in stream processing since 2015, which of them have published papers with the largest author teams, and which of them are most important for connecting otherwise separate collaboration communities?","fixture":null}
+{"questionId":"T9-32","question":"Which ten researchers have the broadest coauthorship networks in stream processing since 2020, which of them have published papers with the largest author teams, and which of them are most important for connecting otherwise separate collaboration communities?","fixture":null}
+{"questionId":"T9-33","question":"Which ten researchers have the broadest coauthorship networks in graph mining since 2015, which of them have published papers with the largest author teams, and which of them are most important for connecting otherwise separate collaboration communities? Show direct collaboration counts, shortest-path or bridge evidence, representative papers, topics, institutions, and uncertainty in researcher identity resolution.","fixture":null}
+{"questionId":"T9-34","question":"Explain the research of Nadia Novak","fixture":"semantic"}
+{"questionId":"T9-35","question":"Describe the collaboration community of Wendy Wu","fixture":"semantic"}
+{"questionId":"T9-36","question":"Summarize what Sami Salo is known for","fixture":"semantic"}

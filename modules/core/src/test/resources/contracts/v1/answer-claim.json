@@ -1,4 +1,19 @@
 {
+  "assertions": [
+    {
+      "eligibilityFilters": [],
+      "evidenceIds": [
+        "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
+      ],
+      "measure": null,
+      "metricScope": "WHOLE_WINDOW",
+      "objectId": "sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f",
+      "predicate": "DIRECT_COLLABORATION",
+      "subjectId": "r1:orcid:0000-0002-1825-0097",
+      "value": "2",
+      "windowLabel": "w2020-2025"
+    }
+  ],
   "claimId": "cl1:efdd5b9816e2d9710ad110588a499b5b118d611fe2ae0c88bd0d9f4c343cbd92",
   "evidenceIds": [
     "ev1:b51ca6e4c416e150aa60e35aa4605e2dca3dec6c056d07859ab04f73c80fa016"
@@ -24,5 +39,5 @@
   "schemaVersion": 1,
   "text": "Josiah Carberry and Alex Sample coauthored 2 works, in 2023 and 2024.",
   "uncertainty": null,
-  "verificationStatus": "SUPPORTED"
+  "verificationStatus": "VERIFIED"
 }

@@ -70,6 +70,13 @@ class JsonSuite extends munit.FunSuite {
     check(GraphEdgeType.values.toSeq, _.wire)
     check(DocumentType.values.toSeq, _.wire)
     check(VenueType.values.toSeq, _.wire)
+    // Phase 9 (D9-1).
+    check(EvidenceClass.values.toSeq, _.wire)
+    check(ClaimPredicate.values.toSeq, _.wire)
+    check(MetricScope.values.toSeq, _.wire)
+    check(FilterKind.values.toSeq, _.wire)
+    check(ResolutionStatus.values.toSeq, _.wire)
+    check(AnswerReasonCode.values.toSeq, _.wire)
   }
 
   test("shared contract S1: source manifest keys and wire values") {

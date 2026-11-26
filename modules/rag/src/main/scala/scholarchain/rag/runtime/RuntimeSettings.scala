@@ -1,0 +1,258 @@
+package scholarchain.rag.runtime
+
+import scala.jdk.CollectionConverters.*
+import scala.util.Try
+
+import com.typesafe.config.{Config, ConfigFactory, ConfigResolveOptions}
+
+/**
+ * Budgets of one runtime query (RAG.md section 13.9). Every bound is enforced; reaching one adds
+ * `BUDGET_EXCEEDED` to the answer (the work is cut, never silently).
+ *
+ * @param contextChars
+ *   largest synthesis prompt (characters) sent to a model; larger is never sent.
+ * @param maxEvidenceItems
+ *   largest evidence bundle; items beyond it are dropped in the builder's priority order.
+ * @param maxOutputTokens
+ *   `maxTokens` of a model call.
+ * @param maxRetries
+ *   retries of malformed structured output (at most 2, the `StructuredOutputPolicy`).
+ * @param stageTimeoutMs
+ *   per-stage time budget (milliseconds); a stage that ends past its budget adds `BUDGET_EXCEEDED`
+ *   and the optional stages after it are skipped.
+ * @param totalTimeoutMs
+ *   whole-query budget; optional stages (semantic context) are skipped once it is spent.
+ * @param maxHops
+ *   largest path search (1..3, core `PlanParameters.MaxHopsLimit`).
+ * @param defaultLimit
+ *   ranking size when the question names none.
+ * @param neighbourLimit
+ *   most direct coauthors listed (Q1 variant rounded up; cut in Scala).
+ * @param rankingCandidateCap
+ *   storage's exact-ranking candidate cap (1..5,000).
+ * @param maxClaims
+ *   most drafted claims.
+ * @param maxSupportingWorks
+ *   most supporting works per coauthor edge shown (titles read with W2).
+ * @param maxCrossCommunityEdges
+ *   most neighbouring communities listed per community.
+ * @param semanticTopK
+ *   semantic hits requested.
+ * @param semanticCharBudget
+ *   characters of semantic excerpts kept.
+ */
+final case class RuntimeBudgets(
+    contextChars: Int = 24000,
+    maxEvidenceItems: Int = 200,
+    maxOutputTokens: Int = 2000,
+    maxRetries: Int = 2,
+    stageTimeoutMs: Long = 10000L,
+    totalTimeoutMs: Long = 60000L,
+    maxHops: Int = 3,
+    defaultLimit: Int = 10,
+    neighbourLimit: Int = 25,
+    rankingCandidateCap: Int = 5000,
+    maxClaims: Int = 60,
+    maxSupportingWorks: Int = 5,
+    maxCrossCommunityEdges: Int = 5,
+    semanticTopK: Int = 5,
+    semanticCharBudget: Int = 4000
+) {
+
+  /** Every violated bound (empty when the budgets are usable). */
+  def errors: Vector[String] = Vector(
+    Option.when(contextChars < 1000)("contextChars must be at least 1000"),
+    Option.when(maxEvidenceItems < 1 || maxEvidenceItems > 1000)(
+      "maxEvidenceItems must be in 1..1000"
+    ),
+    Option.when(maxOutputTokens < 1 || maxOutputTokens > 8000)(
+      "maxOutputTokens must be in 1..8000"
+    ),
+    Option.when(maxRetries < 0 || maxRetries > StructuredOutputPolicy.MaxRetries)(
+      s"maxRetries must be in 0..${StructuredOutputPolicy.MaxRetries}"
+    ),
+    Option.when(stageTimeoutMs < 1)("stageTimeoutMs must be positive"),
+    Option.when(totalTimeoutMs < stageTimeoutMs)("totalTimeoutMs must be at least stageTimeoutMs"),
+    Option.when(maxHops < 1 || maxHops > 3)("maxHops must be in 1..3"),
+    Option.when(defaultLimit < 1 || defaultLimit > 100)("defaultLimit must be in 1..100"),
+    Option.when(neighbourLimit < 1 || neighbourLimit > 100)("neighbourLimit must be in 1..100"),
+    Option.when(rankingCandidateCap < 1 || rankingCandidateCap > 5000)(
+      "rankingCandidateCap must be in 1..5000"
+    ),
+    Option.when(maxClaims < 1 || maxClaims > 500)("maxClaims must be in 1..500"),
+    Option.when(maxSupportingWorks < 0 || maxSupportingWorks > 20)(
+      "maxSupportingWorks must be in 0..20"
+    ),
+    Option.when(maxCrossCommunityEdges < 0 || maxCrossCommunityEdges > 100)(
+      "maxCrossCommunityEdges must be in 0..100"
+    ),
+    Option.when(semanticTopK < 1 || semanticTopK > 100)("semanticTopK must be in 1..100"),
+    Option.when(semanticCharBudget < 1)("semanticCharBudget must be positive")
+  ).flatten
+}
+
+/** Which synthesizer answers (RAG.md section 13.7). `Live` calls Bedrock; never the default. */
+enum SynthesisMode(val wire: String) {
+  case Offline extends SynthesisMode("offline")
+  case Live extends SynthesisMode("live")
+}
+
+/**
+ * Bedrock Converse settings (human decision H9-1: Claude Haiku 4.5, configurable). Every value
+ * comes from configuration; the example file holds placeholders only (`<BEDROCK_MODEL_ID>`), and
+ * model availability is unverified, so no model ID is asserted anywhere in code.
+ */
+final case class BedrockSettings(
+    modelId: String,
+    region: String,
+    maxTokens: Int,
+    temperature: Double,
+    apiCallTimeoutSeconds: Int
+) {
+  def errors: Vector[String] = Vector(
+    Option.when(RuntimeSettings.isPlaceholder(modelId) || modelId.strip().isEmpty)(
+      "bedrock.model-id is a placeholder"
+    ),
+    Option.when(modelId.startsWith("fake-"))("bedrock.model-id must not start with fake-"),
+    Option.when(RuntimeSettings.isPlaceholder(region) || region.strip().isEmpty)(
+      "bedrock.region is a placeholder"
+    ),
+    Option.when(maxTokens < 1 || maxTokens > 8000)("bedrock.max-tokens must be in 1..8000"),
+    Option.when(temperature < 0.0 || temperature > 1.0)("bedrock.temperature must be in 0..1"),
+    Option.when(apiCallTimeoutSeconds < 1 || apiCallTimeoutSeconds > 300)(
+      "bedrock.api-call-timeout-seconds must be in 1..300"
+    )
+  ).flatten
+}
+
+/**
+ * Runtime configuration (RAG.md section 13.9). `mode = offline` is the default and needs no Bedrock
+ * values; `mode = live` requires every Bedrock value to be set (no placeholder) and is not
+ * authorized in Phase 9.
+ */
+final case class RuntimeSettings(
+    mode: SynthesisMode = SynthesisMode.Offline,
+    bedrock: Option[BedrockSettings] = None,
+    budgets: RuntimeBudgets = RuntimeBudgets(),
+    llmPlannerEnabled: Boolean = false
+) {
+  def errors: Vector[String] =
+    budgets.errors ++ (mode match {
+      case SynthesisMode.Offline => Vector.empty
+      case SynthesisMode.Live =>
+        bedrock.fold(Vector("mode = live requires the bedrock block"))(_.errors)
+    }) ++ Option
+      .when(llmPlannerEnabled && mode != SynthesisMode.Live)(
+        "planner.llm-enabled requires mode = live"
+      )
+      .toVector
+}
+
+object RuntimeSettings {
+
+  /** A `<...>` placeholder value of the example file. */
+  def isPlaceholder(v: String): Boolean = v.strip().startsWith("<") && v.strip().endsWith(">")
+
+  private val SecretWords = Vector("secret", "token", "password", "credential", "apikey", "api-key")
+
+  /** Keys that may contain a secret-like word because they are budgets, not secrets. */
+  private val AllowedSecretLike = Set("budgets.max-output-tokens", "bedrock.max-tokens")
+
+  private val Known: Set[String] = Set(
+    "mode",
+    "planner.llm-enabled",
+    "bedrock.model-id",
+    "bedrock.region",
+    "bedrock.max-tokens",
+    "bedrock.temperature",
+    "bedrock.api-call-timeout-seconds",
+    "budgets.context-chars",
+    "budgets.max-evidence-items",
+    "budgets.max-output-tokens",
+    "budgets.max-retries",
+    "budgets.stage-timeout-ms",
+    "budgets.total-timeout-ms",
+    "budgets.max-hops",
+    "budgets.default-limit",
+    "budgets.neighbour-limit",
+    "budgets.ranking-candidate-cap",
+    "budgets.max-claims",
+    "budgets.max-supporting-works",
+    "budgets.max-cross-community-edges",
+    "budgets.semantic-top-k",
+    "budgets.semantic-char-budget"
+  )
+
+  /**
+   * Parses the `scholarchain.rag.runtime` block (strict: unknown keys, secret-like keys and, in
+   * live mode, placeholders are refused; no system or environment substitution).
+   */
+  def parse(text: String): Either[String, RuntimeSettings] =
+    Try(ConfigFactory.parseString(text).resolve(ConfigResolveOptions.noSystem())).toEither.left
+      .map(e => s"configuration does not parse: ${e.getClass.getSimpleName}")
+      .flatMap(fromConfig)
+
+  def fromConfig(root: Config): Either[String, RuntimeSettings] = {
+    val path = "scholarchain.rag.runtime"
+    if (!root.hasPath(path)) Left(s"missing $path")
+    else {
+      val c = root.getConfig(path)
+      val keys = c.entrySet().asScala.map(_.getKey).toVector.sorted
+      val unknown = keys.filterNot(Known.contains)
+      val secretLike = keys.filter(k =>
+        !AllowedSecretLike.contains(k) && SecretWords.exists(w => k.toLowerCase.contains(w))
+      )
+      if (secretLike.nonEmpty) Left(s"secret-like keys are refused: ${secretLike.mkString(", ")}")
+      else if (unknown.nonEmpty) Left(s"unknown keys: ${unknown.mkString(", ")}")
+      else
+        Try {
+          def int(k: String, d: Int) = if (c.hasPath(k)) c.getInt(k) else d
+          def long(k: String, d: Long) = if (c.hasPath(k)) c.getLong(k) else d
+          val d = RuntimeBudgets()
+          val budgets = RuntimeBudgets(
+            int("budgets.context-chars", d.contextChars),
+            int("budgets.max-evidence-items", d.maxEvidenceItems),
+            int("budgets.max-output-tokens", d.maxOutputTokens),
+            int("budgets.max-retries", d.maxRetries),
+            long("budgets.stage-timeout-ms", d.stageTimeoutMs),
+            long("budgets.total-timeout-ms", d.totalTimeoutMs),
+            int("budgets.max-hops", d.maxHops),
+            int("budgets.default-limit", d.defaultLimit),
+            int("budgets.neighbour-limit", d.neighbourLimit),
+            int("budgets.ranking-candidate-cap", d.rankingCandidateCap),
+            int("budgets.max-claims", d.maxClaims),
+            int("budgets.max-supporting-works", d.maxSupportingWorks),
+            int("budgets.max-cross-community-edges", d.maxCrossCommunityEdges),
+            int("budgets.semantic-top-k", d.semanticTopK),
+            int("budgets.semantic-char-budget", d.semanticCharBudget)
+          )
+          val mode = if (c.hasPath("mode")) c.getString("mode") else "offline"
+          val bedrock =
+            if (!c.hasPath("bedrock")) None
+            else
+              Some(
+                BedrockSettings(
+                  c.getString("bedrock.model-id"),
+                  c.getString("bedrock.region"),
+                  // A placeholder number cannot parse; it reads as 0 and fails validation in live.
+                  Try(c.getInt("bedrock.max-tokens")).getOrElse(0),
+                  Try(c.getDouble("bedrock.temperature")).getOrElse(-1.0),
+                  Try(c.getInt("bedrock.api-call-timeout-seconds")).getOrElse(0)
+                )
+              )
+          val llm = c.hasPath("planner.llm-enabled") && c.getBoolean("planner.llm-enabled")
+          (mode, budgets, bedrock, llm)
+        }.toEither.left
+          .map(e => s"configuration value error: ${e.getClass.getSimpleName}")
+          .flatMap { (mode, budgets, bedrock, llm) =>
+            SynthesisMode.values.find(_.wire == mode) match {
+              case None => Left(s"mode must be offline or live, got '$mode'")
+              case Some(m) =>
+                val s = RuntimeSettings(m, bedrock, budgets, llm)
+                val es = s.errors
+                if (es.isEmpty) Right(s) else Left(es.mkString("; "))
+            }
+          }
+    }
+  }
+}

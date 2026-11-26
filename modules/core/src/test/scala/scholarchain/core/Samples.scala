@@ -400,7 +400,10 @@ object Samples {
     schemaVersion = 1,
     question = Question,
     steps = Vector(
-      QueryStep(QueryOperation.ResearcherLookup, Map("names" -> "Josiah Carberry|Alex Sample")),
+      QueryStep(
+        QueryOperation.ResearcherLookup,
+        Map("researcherName" -> "Josiah Carberry", "secondResearcherName" -> "Alex Sample")
+      ),
       QueryStep(QueryOperation.DirectCollaboration, Map.empty)
     ),
     researcherIds = Vector(researcherA, researcherB),
@@ -429,9 +432,22 @@ object Samples {
     ordinal = 0,
     text = ClaimText,
     evidenceIds = Vector(edgeEvidence.evidenceId),
-    verificationStatus = VerificationStatus.Supported,
+    verificationStatus = VerificationStatus.Verified,
     uncertainty = None,
-    provenance = runtimeProvenance(Vector(edgeEvidence.evidenceId))
+    provenance = runtimeProvenance(Vector(edgeEvidence.evidenceId)),
+    assertions = Vector(
+      ClaimAssertion(
+        subjectId = researcherA,
+        predicate = ClaimPredicate.DirectCollaboration,
+        value = "2",
+        objectId = Some(researcherB),
+        measure = None,
+        windowLabel = Some("w2020-2025"),
+        metricScope = Some(MetricScope.WholeWindow),
+        eligibilityFilters = Vector.empty,
+        evidenceIds = Vector(edgeEvidence.evidenceId)
+      )
+    )
   )
 
   val AnswerText = "Yes. They coauthored 2 works in the 2020-2025 window (2023 and 2024)."
@@ -443,10 +459,12 @@ object Samples {
     answerText = AnswerText,
     claims = Vector(answerClaim),
     evidenceBundleId = evidenceBundle.bundleId,
-    verificationStatus = VerificationStatus.Supported,
+    verificationStatus = VerificationStatus.Verified,
     uncertainty = None,
     modelVersion = "example-answer-model-placeholder",
-    provenance = runtimeProvenance(Vector(evidenceBundle.bundleId))
+    provenance = runtimeProvenance(Vector(evidenceBundle.bundleId)),
+    reasonCodes = Vector.empty,
+    abstained = false
   )
 
   val RawUri = s"s3://example-raw-bucket-placeholder/raw/dblp/snapshot=$DblpSnapshot/"

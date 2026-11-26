@@ -1,0 +1,26 @@
+{
+  "formulaFamily": "hash-v1",
+  "status": "approved by the human (G9-3, 2026-11-25); no new formula, existing ev1",
+  "generator": "modules/core/src/test/python/stable_id_vectors_p9_ranking.py",
+  "note": "Payload recomputed with Python json from the frozen sample contracts/v1/ranking-record.json; SHA-256 and ev1 with Python hashlib, independently of the Scala code.",
+  "rankingEvidence": {
+    "payloadSource": "contracts/v1/ranking-record.json",
+    "payload": "{\"bridgeMeasure\":null,\"candidateCap\":1000,\"complete\":true,\"eligibilityFilter\":{\"kind\":\"TOPIC\",\"resolvedId\":\"tp1:openalex:T10001\",\"value\":\"distributed systems\"},\"eligibleSetSize\":5,\"evaluated\":5,\"excluded\":[],\"graphRunId\":\"run1:3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21\",\"incompleteReason\":null,\"limit\":2,\"metric\":\"DISTINCT_COAUTHOR_COUNT\",\"metricPolicyVersion\":\"graph-policy-1\",\"metricScope\":\"WHOLE_WINDOW\",\"rows\":[{\"position\":1,\"rank\":1,\"researcherId\":\"r1:orcid:0000-0002-1825-0097\",\"source\":{\"contentSha256\":\"d5ad9960f6edb9d7c11c5375028e04ac6993d75fe4c9f5352e4f745a82e601ab\",\"location\":\"example-researcher-metric-cache-placeholder\",\"recordKey\":\"METRIC#r1:orcid:0000-0002-1825-0097|w2020-2025\",\"store\":\"DYNAMODB\"},\"sourceRecordIds\":[\"r1:orcid:0000-0002-1825-0097\"],\"valueText\":\"7\"},{\"position\":2,\"rank\":2,\"researcherId\":\"sr1:1cefa1cff1684c038cac1ca0863d4459153367698733f5dc3e8c6e13e741872a\",\"source\":{\"contentSha256\":\"addd71ab4863fb4f586baa210595a263e38f964a5f5af923efae588fc34e1817\",\"location\":\"example-researcher-metric-cache-placeholder\",\"recordKey\":\"METRIC#sr1:1cefa1cff1684c038cac1ca0863d4459153367698733f5dc3e8c6e13e741872a|w2020-2025\",\"store\":\"DYNAMODB\"},\"sourceRecordIds\":[\"sr1:1cefa1cff1684c038cac1ca0863d4459153367698733f5dc3e8c6e13e741872a\"],\"valueText\":\"5\"}],\"schemaVersion\":1,\"source\":\"NEPTUNE_ELIGIBILITY_DYNAMODB_METRICS\",\"tiesAtCut\":[{\"position\":3,\"rank\":2,\"researcherId\":\"sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f\",\"source\":{\"contentSha256\":\"1dc0f575dd557bb36925ddd780e3d16fc4ce0d5fc019e26229cbce102ead8a45\",\"location\":\"example-researcher-metric-cache-placeholder\",\"recordKey\":\"METRIC#sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f|w2020-2025\",\"store\":\"DYNAMODB\"},\"sourceRecordIds\":[\"sr1:acd8a31782d7458436d91d9fec9d1864393fce0e3769a8085866c8d762284d8f\"],\"valueText\":\"5\"}],\"windowLabel\":\"w2020-2025\"}",
+    "payloadSha256": "e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d",
+    "sourceUri": "urn:scholarchain:ranking:sha256:e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d",
+    "evidenceId": "ev1:af238bd67f4bbd686f7210a2e1f6582558d6990fddf36766d8cd0fd1ae5e100f"
+  },
+  "vectors": [
+    {
+      "kind": "ev1",
+      "inputs": [
+        "RANKING",
+        "urn:scholarchain:ranking:sha256:e9d4a31841d6ce4f02fc0c28f53efdd72015234a646e563f2b2db0eac45beb8d",
+        null,
+        null,
+        null
+      ],
+      "expected": "ev1:af238bd67f4bbd686f7210a2e1f6582558d6990fddf36766d8cd0fd1ae5e100f"
+    }
+  ]
+}

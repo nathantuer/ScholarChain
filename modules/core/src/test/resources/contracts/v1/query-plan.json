@@ -28,7 +28,8 @@
     {
       "operation": "RESEARCHER_LOOKUP",
       "parameters": {
-        "names": "Josiah Carberry|Alex Sample"
+        "researcherName": "Josiah Carberry",
+        "secondResearcherName": "Alex Sample"
       }
     },
     {

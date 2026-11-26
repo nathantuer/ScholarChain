@@ -87,6 +87,12 @@ final class FakeGraph(objects: ObjectStore, val injector: FailureInjector = new 
 
   def snapshot: GraphSnapshot = synchronized(GraphSnapshot(vertices.toMap, edges.toMap))
 
+  /** Adds or replaces a vertex directly, without a load (offline fixtures, `RuntimeFixture`). */
+  def seedVertex(v: FakeVertex): Unit = synchronized { vertices(v.id) = v }
+
+  /** Adds or replaces an edge directly, without a load (offline fixtures, `RuntimeFixture`). */
+  def seedEdge(e: FakeEdge): Unit = synchronized { edges(e.id) = e }
+
   override def startLoad(request: LoaderRequest): Either[StoreError, String] = synchronized {
     submitted :+= request
     if (!request.source.startsWith("s3://") || S3Uri.parse(request.source).isLeft)

@@ -618,29 +618,37 @@ class ValidationSuite extends munit.FunSuite {
     )
   }
 
-  test("claims and answers: verification status rules") {
+  test("claims and answers: verification status rules (H9-2)") {
     val c = Samples.answerClaim
     assertRejects(
-      c.copy(evidenceIds = Vector.empty),
+      c.copy(evidenceIds = Vector.empty, assertions = Vector.empty),
       "$.evidenceIds",
-      "SUPPORTED requires at least one evidence ID"
+      "VERIFIED requires at least one evidence ID"
     )
     assertRejects(
-      c.copy(verificationStatus = VerificationStatus.Unverifiable),
+      c.copy(verificationStatus = VerificationStatus.Unsupported),
       "$.uncertainty",
-      "requires an uncertainty"
+      "UNSUPPORTED requires an uncertainty"
     )
+    // UNSUPPORTED is the only status that needs no evidence.
     val labeled = c.copy(
-      verificationStatus = VerificationStatus.Unverifiable,
+      verificationStatus = VerificationStatus.Unsupported,
       uncertainty = Some("No stored record covers this statement."),
-      evidenceIds = Vector.empty
+      evidenceIds = Vector.empty,
+      assertions = Vector.empty
     )
     assertEquals(errs(labeled), Vector.empty)
+    // CONFLICTING and PARTIALLY_SUPPORTED require evidence and an uncertainty statement.
+    Vector(VerificationStatus.Conflicting, VerificationStatus.PartiallySupported).foreach { s =>
+      val noEvidence = labeled.copy(verificationStatus = s)
+      assertRejects(noEvidence, "$.evidenceIds", s"${s.wire} requires at least one evidence ID")
+      assertRejects(c.copy(verificationStatus = s), "$.uncertainty", "requires an uncertainty")
+    }
     val a = Samples.answerResponse
     assertRejects(
       a.copy(claims = Vector.empty),
       "$.verificationStatus",
-      "SUPPORTED requires at least one claim"
+      "VERIFIED requires at least one claim"
     )
     assertRejects(
       a.copy(claims = a.claims.map(_.copy(ordinal = 3))),
