@@ -68,7 +68,10 @@ README.md:2390-2574). Started 2026-11-26 from commit `052f0e5` (Phase 9 accepted
 | Injection of `SCHOLARCHAIN_API_KEY_HASHES` from Secrets Manager and `SCHOLARCHAIN_SERVICE_ROLE` per service; public `/metrics` exposure decision (D10-D9) | infra-engineer, human | Phase 12-14 |
 | Deployment, smoke tests | deploy-engineer, human | Phase 14 |
 
-Commit hash: **not yet recorded** (to be recorded only after the human creates the commit).
+Commit: **`5b319626ef848886e7851676ceafe090250b753c`** ("Phase 10: implement RESTful microservices for
+the runtime"), created and pushed to `origin/main` by the human on 2026-11-26; `HEAD`, `main` and
+`origin/main` verified equal by the orchestrator (read-only). Human checks recorded in `human-gate.md`;
+details in `commit.txt`. The prerequisites above remain outstanding; no AWS validation was performed.
 
 ## Final execution schedule (orchestrator, under the human's consolidation guidance)
 

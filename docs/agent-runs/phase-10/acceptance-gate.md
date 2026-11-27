@@ -3,8 +3,9 @@
 Phase 10: expose the runtime through RESTful microservices (README.md:1576-1658). Prepared by the
 orchestrator on 2026-11-26 from commit `052f0e5` plus the uncommitted working tree. **Status: ACCEPTED by the human
 on 2026-11-26 as complete for local implementation and validation (G10-3).** This is local validation on
-offline fakes and localhost only; no AWS validation was performed. Commit hash: not yet recorded (to be
-recorded only after the human creates the commit). Git is human-only (CLAUDE.md rule 10).
+offline fakes and localhost only; no AWS validation was performed. **Committed and pushed by the human:
+`5b319626ef848886e7851676ceafe090250b753c`** (`HEAD` = `main` = `origin/main`, verified read-only); see
+`human-gate.md` and `commit.txt`. Git is human-only (CLAUDE.md rule 10).
 
 Evidence: `decision-register.md`, `progress-ledger.md`, `checks.md`, `work-orders/`, `agent-reports/`,
 `reviews/` in this directory.
@@ -201,10 +202,11 @@ Outstanding prerequisites for later phases (AWS backend integration, live storag
 | Check | Status |
 |---|---|
 | Human acceptance decision | Recorded (G10-3..G10-10, this file and decision-register.md) |
-| Human review of the working tree before staging (`git status --short`, `git diff --stat`) | **Not yet performed** (human step) |
-| Human file-name / secret check before commit | **Not yet performed** (human step; orchestrator scan in §10 is not a substitute) |
-| Human commit | **Not yet performed**; commit hash to be recorded afterwards |
-| Human push | **Not yet performed** |
+| Human review of the working tree before staging | Completed (human): matched the expected 23 modified files |
+| Human filename security check before commit | Completed (human): no matches. Distinct from the orchestrator's credential-content scan in §10 |
+| Staged inventory and `git diff --cached --check` | Completed (human): 168 files, 29,669 insertions, 238 deletions; no errors |
+| Human commit | Completed: `5b319626ef848886e7851676ceafe090250b753c` |
+| Human push | Completed: GitHub push succeeded; `HEAD`, `main`, `origin/main` at `5b31962` (orchestrator read-only check agrees) |
 | AWS validation of any Phase 10 component | **Not performed** (deferred; see prerequisites) |
 
 ## 10. Process record

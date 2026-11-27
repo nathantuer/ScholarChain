@@ -1,0 +1,10 @@
+Phase 10 commit: 5b319626ef848886e7851676ceafe090250b753c
+Subject: Phase 10: implement RESTful microservices for the runtime
+Author: Nathan Tueres (the human, sole Git author; CLAUDE.md rule 10). Commit date: 2026-11-26 18:45:35 -0600.
+Pushed by the human to origin/main. HEAD, main and origin/main equal 5b319626ef848886e7851676ceafe090250b753c
+(orchestrator read-only check, git rev-parse, 2026-11-26).
+Contents (git show --stat): 168 files changed, 29669 insertions(+), 238 deletions(-); 145 added, 23 modified;
+110 implementation and test files plus 58 files under docs/agent-runs/phase-10/ (3659 insertions).
+Base commit at the start of Phase 10: 052f0e5 (Phase 9: implement runtime collaboration-analysis agents).
+Acceptance: G10-3 (local implementation and validation only; no AWS validation). This file and the
+post-commit gate records are not part of that commit.
