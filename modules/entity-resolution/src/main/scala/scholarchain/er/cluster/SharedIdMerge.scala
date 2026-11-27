@@ -85,9 +85,17 @@ object SharedIdMerge {
   /**
    * Reason code that follows [[ConflictCode]] when a pairwise decision stored as CONFLICT (or an
    * edge the cluster check refused, which is stored as CONFLICT) connects members of two of the
-   * clusters being joined (H21; review R-ER-F1 MAJOR-1 and Q5). A REJECTED decision does not block.
+   * clusters being joined (H21; review R-ER-F1 MAJOR-1 and Q5). A REJECTED decision blocks as well
+   * since `er-cluster-v2` (G11-1), with [[RejectedDecisionCode]].
    */
   val ConflictDecisionCode: String = "CLUSTER_CONFLICT_DECISION"
+
+  /**
+   * G11-1 (cannot-link, fail closed; closes Q5): reason code that follows [[ConflictCode]] when a
+   * pairwise decision stored as REJECTED connects members of two of the clusters being joined. The
+   * same code as the union-find refusal ([[ClusterPolicy.RejectedDecisionCode]]).
+   */
+  val RejectedDecisionCode: String = ClusterPolicy.RejectedDecisionCode
 
   /**
    * The K1 conflict-group key (`<ns>:<value>`, [[scholarchain.er.exact.ExactPolicy.groupKeyOf]]) of
@@ -159,12 +167,33 @@ object SharedIdMerge {
       group: Vector[Int],
       decisions: Vector[MatchDecision]
   ): Vector[MatchDecision] = {
-    val set = group.toSet
     val refusedIds = result.refused.map(_.decisionId).toSet
+    between(result, group, decisions) { d =>
+      d.decision == MatchOutcome.Conflict ||
+      (d.decision == MatchOutcome.Accepted && refusedIds.contains(d.decisionId))
+    }
+  }
+
+  /**
+   * G11-1 (cannot-link): pairwise decisions stored as REJECTED whose two sides lie in two different
+   * clusters of `group`.
+   */
+  private def rejectedDecisions(
+      result: ClusterResult,
+      group: Vector[Int],
+      decisions: Vector[MatchDecision]
+  ): Vector[MatchDecision] =
+    between(result, group, decisions)(_.decision == MatchOutcome.Rejected)
+
+  /** Decisions that satisfy `p` and connect two different clusters of `group`. */
+  private def between(
+      result: ClusterResult,
+      group: Vector[Int],
+      decisions: Vector[MatchDecision]
+  )(p: MatchDecision => Boolean): Vector[MatchDecision] = {
+    val set = group.toSet
     decisions.filter { d =>
-      val conflict = d.decision == MatchOutcome.Conflict ||
-        (d.decision == MatchOutcome.Accepted && refusedIds.contains(d.decisionId))
-      conflict && ((
+      p(d) && ((
         result.clusterIndex.get(d.sourceId),
         result.clusterIndex.get(d.targetId)
       ) match {
@@ -176,8 +205,9 @@ object SharedIdMerge {
 
   /**
    * Merges each group (disjoint sets of cluster indices, each with its shared IDs) whose merged
-   * cluster passes [[Clusters.violations]] and that no CONFLICT decision connects
-   * ([[ConflictDecisionCode]]); records the others as unmergeable, each group as a whole.
+   * cluster passes [[Clusters.violations]] and that no CONFLICT decision ([[ConflictDecisionCode]])
+   * and no REJECTED decision ([[RejectedDecisionCode]], G11-1) connects; records the others as
+   * unmergeable, each group as a whole.
    */
   private def mergeGroups(
       level: EntityLevel,
@@ -196,13 +226,17 @@ object SharedIdMerge {
     groups.foreach { (ids, group) =>
       val members = IdEncoding.sortedDistinct(group.flatMap(result.clusters))
       val blocking = conflictDecisions(result, group, decisions)
+      val rejected = rejectedDecisions(result, group, decisions)
+      def cited(ds: Vector[MatchDecision]) =
+        ds.flatMap(d => Vector(d.decisionId, d.sourceId, d.targetId))
       val decisionPart =
-        if (blocking.isEmpty) None
+        if (blocking.isEmpty && rejected.isEmpty) None
         else
           Some(
             (
-              Vector(ConflictDecisionCode),
-              blocking.flatMap(d => Vector(d.decisionId, d.sourceId, d.targetId))
+              (if (blocking.nonEmpty) Vector(ConflictDecisionCode) else Vector.empty) ++
+                (if (rejected.nonEmpty) Vector(RejectedDecisionCode) else Vector.empty),
+              cited(blocking) ++ cited(rejected)
             )
           )
       (Clusters.violations(level, members.flatMap(byId.get), forbidden), decisionPart) match {
@@ -245,7 +279,8 @@ object SharedIdMerge {
    * conflict-group key (`conflicts.groupKeys`) is not verified, and its unmergeable entry adds the
    * `CLUSTER_CONFLICT_GROUP:<key>` codes (review R-ER-F1 MAJOR-1). A component that a CONFLICT
    * decision in `decisions`, or an edge refused by the cluster check, connects is refused
-   * ([[ConflictDecisionCode]]).
+   * ([[ConflictDecisionCode]]); so is one that a REJECTED decision connects
+   * ([[RejectedDecisionCode]], G11-1).
    */
   def works(
       index: CuratedIndex,
@@ -329,7 +364,8 @@ object SharedIdMerge {
    * the anchor is verified ([[VerifiedAnchorKinds]]), its K1 group key is not in
    * `conflicts.groupKeys` (review R-ER-F1 MAJOR-1; otherwise [[UnverifiedCode]] with the
    * `CLUSTER_CONFLICT_GROUP:<key>` code), no CONFLICT decision connects the clusters
-   * ([[ConflictDecisionCode]]) and the merged cluster passes the checks.
+   * ([[ConflictDecisionCode]]), no REJECTED decision connects them ([[RejectedDecisionCode]],
+   * G11-1) and the merged cluster passes the checks.
    */
   def researchers(
       index: CuratedIndex,

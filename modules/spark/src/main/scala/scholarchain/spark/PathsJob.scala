@@ -82,6 +82,14 @@ object PathsJob {
   val MaxBenchmarkPairs: Int = 10000
 
   /**
+   * Most bytes of a benchmark-pairs file, checked before the file is read on the driver (review
+   * R-P11-1A F3): 8 MiB. A pair line is two researcher IDs (each well under 200 bytes), so 10,000
+   * pair lines plus comments and blank lines fit with a wide margin, while a multi-GB file is
+   * refused before any byte reaches driver memory.
+   */
+  val MaxBenchmarkBytes: Long = 8L * 1024 * 1024
+
+  /**
    * The researcher ID used for the default "unknown researcher" query: a syntactically valid `sr1:`
    * ID anchored on a mention of a source record that does not exist.
    */

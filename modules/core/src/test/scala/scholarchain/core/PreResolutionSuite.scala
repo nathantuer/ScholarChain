@@ -8,8 +8,8 @@ import scholarchain.core.validation.{Validation, Validators}
 import scholarchain.core.validation.Validators.given
 
 /**
- * Phase 4 pre-entity-resolution records and their proposed IDs (CONTRACTS.md sections 3.5, 4.5,
- * 5.3, 5.5 and 7.1; proposed, awaiting human sign-off).
+ * Phase 4 pre-entity-resolution records and their IDs (CONTRACTS.md sections 3.5, 4.5, 5.3, 5.5 and
+ * 7.1; approved 2026-11-08, G2-1 to G2-4 and G2-8).
  */
 class PreResolutionSuite extends munit.FunSuite {
 

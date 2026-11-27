@@ -119,6 +119,8 @@ class StableIdVectorSuite extends munit.FunSuite {
     assert(vectors.size >= 24, vectors.size)
   }
 
+  // The status field is frozen text from before G2 (2026-11-08) approved sw1, mp1 and mc1; the
+  // vector file stays byte-identical (CONTRACTS.md sections 9 and 11.7), so it still says proposed.
   test("Phase 4 proposals: their own file, marked proposed, covering exactly sw1, mp1 and mc1") {
     assertEquals(proposedDoc("formulaFamily").str, "hash-v1")
     assertEquals(proposedDoc("status").str, "proposed, awaiting human sign-off")

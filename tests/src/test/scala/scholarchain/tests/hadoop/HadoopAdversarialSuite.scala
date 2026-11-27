@@ -139,7 +139,7 @@ class HadoopAdversarialSuite extends munit.FunSuite {
     assertEquals(snapshotOf(bom), SnapB)
     assertEquals(bom("authors")(0)("rawName").str, "Ünïcode Crlf-Person")
     assert(!bom("title").str.contains("\r"), clue(bom("title").str))
-    assert(!bom("title").str.contains("﻿"))
+    assert(!bom("title").str.contains("\uFEFF")) // U+FEFF as an escape (R-P11-1A F5)
     assertEquals(bom("normalizedTitle").str, "title across two lines")
     // the record before the cut of the truncated file is kept; the cut one is UNCLOSED_RECORD
     assert(ws.contains(key("TruncOk")))

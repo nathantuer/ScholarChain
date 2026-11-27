@@ -68,7 +68,8 @@ final class CorpusBuilder(
     "paperSourceOmitted",
     "coauthorsWithoutJointCount",
     "textNotNfcNotChunked",
-    "sourceDatasetsRunLevelFallback"
+    "sourceDatasetsRunLevelFallback",
+    "phase6SummaryRepeats"
   ).foreach(k => exclusions(k) = 0L)
   t.windows.foreach { w =>
     exclusions(s"communitiesBelowMinSize.${w.label}") = 0L
@@ -674,10 +675,38 @@ final class CorpusBuilder(
 
   // ---- 1.6 Phase 6 summaries, unchanged.
 
+  /**
+   * Phase 6 summaries, one per summary ID (review R-P11-1D NIT-5). Repeats with identical content
+   * are kept once and counted (`phase6SummaryRepeats`); repeats whose content differs are a
+   * conflict: every copy is rejected (`PHASE6_SUMMARY_CONFLICT`) and none becomes a unit.
+   */
+  private def phase6Summaries(): Vector[Sourced[SemanticSummary]] = {
+    val sorted = sortedBy(t.summaries)(_.summaryId)
+    val byId = sorted.groupBy(_.row.summaryId)
+    sorted.map(_.row.summaryId).distinct.flatMap { id =>
+      val copies = byId(id)
+      val head = copies.head
+      if (!inShard(head.row.subjectId)) None
+      else if (copies.forall(_.row == head.row)) {
+        if (copies.size > 1) count("phase6SummaryRepeats", (copies.size - 1).toLong)
+        Some(head)
+      } else {
+        copies.foreach(c =>
+          rejected += CorpusRejection(
+            c.row.subjectId,
+            c.row.windowLabel,
+            "PHASE6_SUMMARY_CONFLICT",
+            s"${copies.size} Phase 6 summaries share this summary ID with different content",
+            Some(id)
+          )
+        )
+        None
+      }
+    }
+  }
+
   private def phase6Units(): Vector[CorpusUnit] =
-    sortedBy(t.summaries)(_.summaryId)
-      .distinctBy(_.row.summaryId)
-      .filter(s => inShard(s.row.subjectId))
+    phase6Summaries()
       .flatMap { ss =>
         val s = ss.row
         val refs = newRefs

@@ -855,7 +855,7 @@ class AdjudicationSuite extends munit.FunSuite {
     assertEquals(pv.priorConfidence, eligible.confidence)
     assertEquals(pv.priorDecision, MatchOutcome.Unresolved)
     assertEquals(pv.limitsVersion, "er-adjudication-limits-v1")
-    assertEquals(pv.mappingVersion, "er-adjudication-map-v1")
+    assertEquals(pv.mappingVersion, "er-adjudication-map-v2")
     assertEquals(pv.modelVersion, a.decision.modelVersion.get)
     assertEquals(
       Some(a.decision),

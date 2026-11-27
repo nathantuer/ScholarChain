@@ -26,7 +26,9 @@ Modes (one per selected source, plus a gated full-retrieval mode):
             'approved-on: <YYYY-MM-DD>' (P9; human decision D2). Resumable only under the stored ETag or
             Last-Modified validator (If-Range); a download from byte 0 sends the strong ETag
             of HEAD as If-Match and refuses on 412; checksummed (SHA-256 and MD5); never under
-            datasets/samples/.
+            datasets/samples/. --expected-md5 is mandatory when the committed manifest lists a
+            publisher MD5 for the source (integrity.checksum; dblp today), and a missing or
+            mismatching value fails before the file is renamed into place.
 
 The sample modes require --out, so that a run never overwrites a different committed sample.
 
@@ -452,6 +454,44 @@ def _manifest_full_urls(repo: Path, source: str) -> list[str]:
     return [u for u in urls if isinstance(u, str)]
 
 
+MD5_HEX_RE = re.compile(r"[0-9a-fA-F]{32}")
+
+
+def _manifest_publisher_md5(repo: Path, source: str) -> Optional[str]:
+    """The publisher MD5 that ``integrity.checksum.value`` of ``source`` lists in the committed
+    manifest (``"md5 <32 hex>"``), or None when it lists none (R-P11-1C MINOR-2)."""
+    text = dslib.committed_text(repo, MANIFEST_REL, "manifest")
+    manifest = dslib.load_yaml_text(text, MANIFEST_REL)
+    try:
+        value = manifest["datasets"][source]["integrity"]["checksum"]["value"]
+    except (KeyError, TypeError):
+        return None
+    if not isinstance(value, str):
+        return None
+    parts = value.split()
+    if len(parts) == 2 and parts[0].lower() == "md5" and MD5_HEX_RE.fullmatch(parts[1]):
+        return parts[1].lower()
+    return None
+
+
+def _required_md5(args, repo: Path) -> Optional[str]:
+    """R-P11-1C MINOR-2: ``--expected-md5`` is mandatory for a source whose committed manifest
+    lists a publisher MD5, and must be 32 hexadecimal digits whenever it is given. The manifest
+    value is evidence of an earlier rolling version only, so the operator re-reads the
+    publisher's MD5 file at retrieval time and passes it; it is not compared with the manifest."""
+    given = args.expected_md5
+    if given is not None and not MD5_HEX_RE.fullmatch(given):
+        raise DatasetError(f"--expected-md5 must be 32 hexadecimal digits, got {given!r}")
+    listed = _manifest_publisher_md5(repo, args.source)
+    if listed is not None and given is None:
+        raise DatasetError(
+            f"full retrieval of {args.source!r} refused: the committed manifest lists a publisher MD5 "
+            f"(integrity.checksum), so --expected-md5 is mandatory; re-read the publisher's MD5 file "
+            f"at retrieval time and pass it"
+        )
+    return given.lower() if given is not None else None
+
+
 def _read_validator_record(path: Path) -> Optional[dict]:
     try:
         meta = json.loads(path.read_text(encoding="utf-8"))
@@ -482,6 +522,7 @@ def run_full(args, fetcher: dslib.Fetcher, approvals_root: Path | None = None, r
     for p in (out, part, checksum_file, validator_file):
         dslib.ensure_under_datasets(p)
         dslib.check_git_ignored(p, repo_root)  # M5: fail closed before any network request
+    expected_md5 = _required_md5(args, repo)  # MINOR-2: before any network request
 
     head = fetcher.head(url)
     if head.status != 200:
@@ -550,8 +591,8 @@ def run_full(args, fetcher: dslib.Fetcher, approvals_root: Path | None = None, r
     with open(part, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             md5.update(chunk)
-    if args.expected_md5 and md5.hexdigest() != args.expected_md5.lower():
-        raise DatasetError(f"MD5 mismatch for {part}: got {md5.hexdigest()}, publisher says {args.expected_md5}; file kept as .part")
+    if expected_md5 is not None and md5.hexdigest() != expected_md5:
+        raise DatasetError(f"MD5 mismatch for {part}: got {md5.hexdigest()}, publisher says {expected_md5}; file kept as .part")
     os.replace(part, out)
     if validator_file.exists():
         os.unlink(validator_file)
@@ -604,7 +645,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--approval",
         help="committed docs/agent-runs/approvals/p9-<slug>.md whose whole content is exactly: p9-approval: v2, url, max-bytes, approved-by, approved-on (needed above 100 MB or for an unknown size)",
     )
-    f.add_argument("--expected-md5", help="publisher MD5 to verify against")
+    f.add_argument(
+        "--expected-md5",
+        help="publisher MD5 (32 hex digits) verified before the file is renamed into place; mandatory when the committed manifest lists a publisher MD5 for the source (integrity.checksum, for example dblp)",
+    )
     # No --manifest option (review 02 NEW-L9): the allow-list is the committed manifest.
     return ap
 

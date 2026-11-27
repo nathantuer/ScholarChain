@@ -63,8 +63,11 @@ object ClaimRenderer {
     case _ => "an unnamed metric"
   }
 
+  /**
+   * `name (id)`; a stored name that fails [[DisplayText.safe]] is never shown (R-P11-1D MINOR-1).
+   */
   def label(id: String, names: Map[String, String]): String =
-    names.get(id).fold(id)(n => s"$n ($id)")
+    DisplayText.label(id, names.get(id))
 
   private def valueText(a: ClaimAssertion, names: Map[String, String]): String =
     a.predicate match {

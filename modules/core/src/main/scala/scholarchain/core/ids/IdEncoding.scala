@@ -7,8 +7,8 @@ import java.text.Normalizer
 
 /**
  * The single, unambiguous byte encoding that every hashed ScholarChain stable ID uses (formula
- * family `hash-v1`, see modules/core/CONTRACTS.md section 3). Status: proposed, awaiting human
- * sign-off.
+ * family `hash-v1`, see modules/core/CONTRACTS.md section 3). Status: approved by the human
+ * 2026-11-07 (D1, CONTRACTS.md section 10 item 1).
  *
  * Encoding of the hash input, in order:
  *   1. the domain tag (for example `scholarchain/ce1`) as a string field;

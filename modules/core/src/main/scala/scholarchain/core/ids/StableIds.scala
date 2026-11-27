@@ -14,8 +14,9 @@ import scholarchain.core.model.{
 /**
  * Every kind of ScholarChain stable ID. An ID renders as `<code><version>:<body>`. A formula change
  * produces a new version number (and so a new prefix and a new hash domain tag); it never changes
- * existing IDs silently. CONTRACTS.md section 3 documents every formula. Status: proposed, awaiting
- * human sign-off.
+ * existing IDs silently. CONTRACTS.md section 3 documents every formula. Status: every formula here
+ * is signed off by the human (CONTRACTS.md status note and section 10: D1 and D1a 2026-11-07; G2-1
+ * 2026-11-08 for `sw1:`, `mp1:`, `mc1:`; Phase 6 round 2 2026-11-21 for `pe1:`, `ss1:`).
  */
 enum IdKind(val code: String, val shape: IdShape) {
   case Work
@@ -56,9 +57,9 @@ enum IdKind(val code: String, val shape: IdShape) {
   case SourceRecord extends IdKind("src", IdShape.Namespaced(Vector(Namespace.Dblp)))
 
   /**
-   * Phase 4 proposal (CONTRACTS.md sections 3.5 and 10.2; proposed, awaiting human sign-off): one
-   * work record as read from one source, `sw1:` + SHA-256(tag, sourceType wire, normalized source
-   * record ID). Keys the mention-level team and names a source work in a work-to-work candidate.
+   * Phase 4 kind (CONTRACTS.md sections 3.5 and 10.2; approved 2026-11-08, G2-1): one work record
+   * as read from one source, `sw1:` + SHA-256(tag, sourceType wire, normalized source record ID).
+   * Keys the mention-level team and names a source work in a work-to-work candidate.
    */
   case SourceWork extends IdKind("sw", IdShape.Hashed)
 
@@ -566,8 +567,8 @@ object StableIds {
     } yield hashed(IdKind.Answer, Field.Str(q), Field.Str(b), Field.Str(t))
 
   // ---------------------------------------------------------------------------------------------
-  // Phase 4 proposals: pre-entity-resolution IDs (CONTRACTS.md section 10.2; proposed, awaiting
-  // human sign-off). Same hash-v1 encoding; new domain tags, so no existing ID can collide.
+  // Phase 4 pre-entity-resolution IDs (CONTRACTS.md section 10.2; approved 2026-11-08, G2-1).
+  // Same hash-v1 encoding; new domain tags, so no existing ID can collide.
   // ---------------------------------------------------------------------------------------------
 
   /**

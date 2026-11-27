@@ -345,7 +345,7 @@ final class RuntimeWorkflow private[runtime] (
                           if (r.status == ResolutionStatus.Ambiguous)
                             s"The $shown matches ${r.matches.size} stored entities (" +
                               r.matches
-                                .map(m => m.name.fold(m.id)(n => s"$n (${m.id})"))
+                                .map(m => DisplayText.label(m.id, m.name))
                                 .mkString(", ") +
                               "); none is selected, so no ranking is stated."
                           else
@@ -418,7 +418,9 @@ final class RuntimeWorkflow private[runtime] (
           )
         case None => (Vector.empty[SemanticContextItem], StageOutput.empty, None)
       }
-    val out = identityOut ++ readOut ++ semanticOut
+    // R-P11-1D MINOR-1: stored names and titles reach the synthesizer, the verifier and the
+    // rendered text only when they pass DisplayText.safe; a withheld one adds the fixed note.
+    val out = DisplayText.screen(identityOut ++ readOut ++ semanticOut)
     val qid = plan.plan.queryId
     progress.enter(Stages.Evidence)
     timed(Stages.Evidence) {
@@ -952,7 +954,8 @@ object RuntimeAudit {
           Option.when(!offline)(synth.outputTokens).flatten
         )
       case Some(u) if offline =>
-        (u.modelId, u.inputTokens.orElse(Some(0L)), u.outputTokens.orElse(Some(0L)))
+        // R-P11-1D NIT-3: a count the provider did not report stays absent, never 0.
+        (u.modelId, u.inputTokens, u.outputTokens)
       case Some(u) =>
         (
           synth.modelId,
@@ -1088,7 +1091,9 @@ object AnswerText {
       else
         (if (quoted) s"The name \"${r.mention}\"" else "A requested researcher name") +
           s" matches ${r.candidates.size} researchers: " +
-          r.candidates.map(c => s"${c.displayName} (${c.researcherId})").mkString(", ") +
+          r.candidates
+            .map(c => DisplayText.label(c.researcherId, Some(c.displayName)))
+            .mkString(", ") +
           ". None was chosen."
     }
     reasons.flatMap(r =>

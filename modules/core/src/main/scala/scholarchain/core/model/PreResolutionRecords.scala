@@ -7,8 +7,8 @@ import upickle.default.ReadWriter
  * 5.3). Phase 4 runs before any researcher exists, so these records are keyed on author mentions
  * (`am1:`) and source work records (`sw1:`), never on researchers. They are additive: no accepted
  * v1 record, field, meaning or ID changes. Every one is a derived (`SCHOLARCHAIN`) record of the
- * Hadoop run that wrote it. The ID formulas `sw1:`, `mp1:` and `mc1:` are proposed, awaiting human
- * sign-off (CONTRACTS.md section 10.2).
+ * Hadoop run that wrote it. The ID formulas `sw1:`, `mp1:` and `mc1:` were approved by the human
+ * 2026-11-08 (G2-1, CONTRACTS.md section 10.2).
  */
 
 /**

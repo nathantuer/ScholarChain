@@ -126,6 +126,18 @@ client's value when it matches `[A-Za-z0-9._-]{1,64}`, else a generated UUID), `
 run ID of a replay, otherwise a fresh one). `Content-Type: application/json; charset=utf-8`,
 except a successful `/metrics` (`text/plain; version=0.0.4; charset=utf-8`).
 
+**Repeated request headers (review R-P11-1B NIT-2).** A header counts as repeated when it arrives
+on more than one header line (under any spelling of its name); one line whose value contains a
+comma is one value. `Authorization` sent more than once on an authenticated route is 400
+`DUPLICATE_HEADER`, before any key is hashed or compared, so neither value is used (a public route,
+`/healthz` or `/readyz`, reads no `Authorization` and ignores it). `Idempotency-Key` sent more than
+once on `POST /v1/query` is 400 `DUPLICATE_HEADER`, after authentication and the request-body
+checks and before any idempotency record is read or written, so the workflow never runs. The code
+is 400 rather than 401 because the request is malformed (both fields are single-valued), not
+unauthenticated. Every other header that arrives more than once is read by its first value only:
+`X-Request-Id`, `Content-Type`, and `Content-Length` as the service's own size check reads it (the
+JDK HTTP server frames the body itself); headers the service does not read are ignored.
+
 ## 3. Status-code mapping (error model)
 
 Error body: `{"error": CODE, "message": fixed text, "traceId": run1:…, "retryable": bool}` plus
@@ -140,7 +152,7 @@ unknown query parameter is reported as `query`).
 |---|---|
 | 200 | answers, including abstentions (`IDENTITY_NOT_FOUND` is a 200 abstention, L9-3); evidence, graph, explain, ops, metrics |
 | 202 | asynchronous request accepted |
-| 400 | `INVALID_JSON`, `INVALID_REQUEST` (`fields`), `REQUEST_TOO_LARGE`, `INVALID_CONTENT_TYPE`, `INVALID_IDEMPOTENCY_KEY`, `INVALID_JOB_ID`, `EMPTY_QUESTION`, `QUESTION_TOO_LONG`; SV10-2: `INVALID_EVIDENCE_ID`, `INVALID_QUERY_ID` (not `ev1:` / `qp1:` shapes from core), `INVALID_NODE_ID` (no graph node kind), `INVALID_QUERY_PARAMETER` (`fields`), `INVALID_DEPTH`, `INVALID_LIMIT`, `INVALID_DIRECTION`, `INVALID_EDGE_TYPE`, `INVALID_CURSOR` (storage's typed refusals keep their code) |
+| 400 | `INVALID_JSON`, `INVALID_REQUEST` (`fields`), `REQUEST_TOO_LARGE`, `INVALID_CONTENT_TYPE`, `INVALID_IDEMPOTENCY_KEY`, `DUPLICATE_HEADER` (a repeated `Authorization` or `Idempotency-Key`, section 2; Phase 11), `INVALID_JOB_ID`, `EMPTY_QUESTION`, `QUESTION_TOO_LONG`; SV10-2: `INVALID_EVIDENCE_ID`, `INVALID_QUERY_ID` (not `ev1:` / `qp1:` shapes from core), `INVALID_NODE_ID` (no graph node kind), `INVALID_QUERY_PARAMETER` (`fields`), `INVALID_DEPTH`, `INVALID_LIMIT`, `INVALID_DIRECTION`, `INVALID_EDGE_TYPE`, `INVALID_CURSOR` (storage's typed refusals keep their code) |
 | 401 | `AUTH_REQUIRED` (missing), `AUTH_INVALID` (malformed or unknown key); `WWW-Authenticate: Bearer` |
 | 403 | `FORBIDDEN` (valid key, wrong scope) |
 | 404 | `NOT_FOUND` (path), `JOB_NOT_FOUND`, `EVIDENCE_NOT_FOUND`, `QUERY_NOT_FOUND`, `NODE_NOT_FOUND` |
@@ -186,8 +198,21 @@ codes not listed (store codes from a failed researcher resolution) map to `DOWNS
 | HTTP | `http.handler-threads` 16, `http.handler-queue` 64; beyond them 429 `SERVICE_SATURATED` at once; `http.max-body-bytes` 64 KiB |
 | Graph exploration bounds | `depth` 1..3, `limit` 1..200, 1..5 edge types, frontier cap 1,000 nodes per hop (422), cursor at most 4,096 characters: storage's, checked before any query |
 
-Worker store calls are bounded by the storage adapters' API-call timeouts. Writes are never
-retried by the services beyond storage's conditional-write rules.
+Worker store calls are bounded by the storage adapters' API-call timeouts.
+
+**Writes are retried (review R-P11-1B NIT-1).** `StoreCalls.call` applies the same bounded retry
+(`store.retries`, `store.backoff-ms`, retryable store error classes only) to every call it makes,
+writes included: the Query API's idempotency `put`, `markAnswered` and `markFailed` (the Q6
+`REQUEST_INTERRUPTED` close included) and `Jobs.create`. Every one of these writes is conditional
+or idempotent in storage (`ApiIdempotency.put`, the conditional `mark*` updates, `Jobs.create`'s
+idempotent put), so a repeated attempt cannot create a second record or overwrite a newer one; it
+is applied once, found unchanged, or refused by its condition. One consequence, read from the code
+and not covered by a test: when a throttled or timed-out first `put` had in fact been applied, the
+services' retry finds that record as `Existing` and the request is handled as a replay of itself
+(a synchronous request is 409 `IDEMPOTENCY_IN_PROGRESS`, retryable; an asynchronous one replays
+202 and ensures its job). The query worker does not use `StoreCalls`; its final `succeed` or `fail`
+write (conditional on the job's lease) is attempted up to `worker.final-write-attempts` times on a
+store error, then the job is left to lease recovery.
 
 ## 5. Authentication and authorization (D10-D2)
 
@@ -201,7 +226,12 @@ and reveal nothing but `ok`, `ready` or `NOT_READY`. The key ID is the idempoten
 the access-log `keyId`. No raw key is configured, stored, logged or returned. Deployed: the hashes
 are a JSON array in the Secrets Manager secret `auth.keys-secret-arn`, injected by the container
 platform into the environment variable named by `auth.keys-env`; the services read only that
-variable (no Secrets Manager SDK, no new dependency). Every role, the worker included, needs at
+variable (no Secrets Manager SDK, no new dependency). Once `auth.keys-env` is set, `auth.keys` is
+never read: a name that is not an environment variable name, or a variable that is absent from the
+environment, fails startup with a fixed error that names the setting only
+(`ServiceConfig.KeysEnvAbsent`; review R-P11-1D MINOR-3), so a deployment that forgot to inject the secret never
+falls back to the file's local hashes. `Authorization` must be sent once: a repeated header is 400
+`DUPLICATE_HEADER` (section 2). Every role, the worker included, needs at
 least one hash, because every role serves `/metrics`. Tests generate random keys at run time and
 configure only their hashes. Job IDs are random version-4 UUIDs; any caller with a `query` or
 `read` key who knows a job ID can read it (no per-key job ownership). The OpenAPI document declares
@@ -220,7 +250,12 @@ job-timeout-ms, progress-ms, renew-ms, final-write-attempts}`, plus the rag bloc
 true`). Defaults are in `ServiceConfig.Defaults`. **Confirmed storage proposals:** idempotency
 retention 24 h, lease 60 s, 4 buckets, hint retention 14 days, skew allowance 5 min; worker poll 1 s
 backing off to 10 s, claim page 10, lease renewal every 20 s, stage writes every 0.5 s. No system
-property or `${?VAR}` substitution is read; only the variable named by `auth.keys-env`.
+property or `${?VAR}` substitution is read; only the variable named by `auth.keys-env`. Every
+error is collected and each key gives at most one error, which names the key and never its value
+(review R-P11-1D NIT-6): a missing key, a value of the wrong type and a value outside its range all
+give that key's single message (for example `must be an integer in 1..512`). `http.host` must be a
+non-blank string. In the example file `auth.keys-env` is commented out, because setting it without
+the variable fails startup.
 
 ## 7. Composition and dependency graph
 
@@ -320,7 +355,11 @@ retryable, message); each operation's documented statuses = the statuses of its 
 success statuses, and every catalog code is used; every `$ref` resolves; error examples carry
 their code's catalog text; request examples read with the strict core reader; enumerations and
 request sections equal the core values; every success example has the structure of a live response
-and every response schema lists exactly the live keys; and a battery of live probes whose statuses
+(the same keys at every level; every array element on both sides is compared, each against the
+element at the same index on the other side or that side's last element; a null on one side and
+a value on the other is a mismatch unless the schema at that position is `nullable`, and a
+position with no schema allows no such null; review R-P11-1B NIT-3) and every response schema
+lists exactly the live keys; and a battery of live probes whose statuses
 and codes must be documented for their operation. documentation-engineer only links to this file.
 
 ## 11. README coverage (Phase 10 items and gate)

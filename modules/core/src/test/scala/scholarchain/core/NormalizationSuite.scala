@@ -8,6 +8,13 @@ class NormalizationSuite extends munit.FunSuite {
   private def title(s: String) = TextNormalization.title(s)
   private def name(s: String) = TextNormalization.name(s)
 
+  /**
+   * The code point `cp` as a string. Invisible inputs (format characters, no-break and other
+   * non-ASCII spaces, line separators) are built with it, so that no raw invisible character is in
+   * this source file (review R-P11-1A F5).
+   */
+  private def ch(cp: Int): String = new String(Character.toChars(cp))
+
   // ---------------------------------------------------------------------------------------------
   // Titles.
   // ---------------------------------------------------------------------------------------------
@@ -50,11 +57,11 @@ class NormalizationSuite extends munit.FunSuite {
 
   test("title: punctuation, symbols, controls and every kind of whitespace collapse") {
     assertEquals(
-      title("  Graphs:\tA Survey—(2nd ed.)   C++ & © 2020!  "),
+      title("  Graphs:\tA" + ch(0xa0) + "Survey—(2nd ed.) " + ch(0x2028) + " C++ & © 2020!  "),
       Right("graphs a survey 2nd ed c 2020")
     )
     // Soft hyphen and zero-width space (format characters) are removed, not spaced.
-    assertEquals(title("opti­miza​tion"), Right("optimization"))
+    assertEquals(title("opti" + ch(0xad) + "miza" + ch(0x200b) + "tion"), Right("optimization"))
     assertEquals(title("Straße"), Right("straße"), "no full case folding")
     assertEquals(title("İstanbul"), title("i̇stanbul"))
   }
@@ -72,7 +79,7 @@ class NormalizationSuite extends munit.FunSuite {
     "Café &amp; Résumé",
     "İstanbul ßTRASSE ΣΟΦΙΑ",
     "a &amp;lt; b",
-    "x  y​z"
+    "x" + ch(0xa0) + ch(0x2003) + "y" + ch(0x200b) + "z"
   )
 
   test("title and name normalization are idempotent") {
@@ -100,18 +107,21 @@ class NormalizationSuite extends munit.FunSuite {
 
   test("name: NFC and NFD equal; diacritics and punctuation kept; whitespace collapsed") {
     assertEquals(name("José Müller"), name("José Müller"))
-    assertEquals(name("  José \t Müller-O'Brien,  Jr.  "), Right("josé müller-o'brien, jr."))
+    assertEquals(
+      name("  José" + ch(0xa0) + "\t Müller-O'Brien,  Jr.  "),
+      Right("josé müller-o'brien, jr.")
+    )
     assertNotEquals(name("José Müller"), name("Jose Muller"), "no diacritic folding")
   }
 
   test("name: format characters that some scripts need are kept") {
-    val withZwnj = "می‌خواهم"
+    val withZwnj = "می" + ch(0x200c) + "خواهم"
     assertEquals(name(withZwnj), Right(withZwnj))
   }
 
   test("name: blank input is rejected") {
     assert(name("").isLeft)
-    assert(name("  \t").isLeft)
+    assert(name(ch(0xa0) + " \t").isLeft)
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -198,7 +208,7 @@ class NormalizationSuite extends munit.FunSuite {
   }
 
   test("m1: a title made only of format characters is rejected") {
-    val fmt = "​­‍⁠﻿"
+    val fmt = Seq(0x200b, 0xad, 0x200d, 0x2060, 0xfeff).map(ch).mkString
     assert(title(fmt).isLeft)
     assert(BlockingKeys.titlePrefix(fmt, 2).isLeft)
     assert(BlockingKeys.titleTokens(fmt, 1).isLeft)
@@ -223,7 +233,7 @@ class NormalizationSuite extends munit.FunSuite {
       "́Café ̈",
       "́ ̂ Ab",
       "é̂̃",
-      "​A​ ́",
+      ch(0x200b) + "A" + ch(0x200b) + " ́",
       "İstanbul Iğdır",
       "ǅemal ß"
     )

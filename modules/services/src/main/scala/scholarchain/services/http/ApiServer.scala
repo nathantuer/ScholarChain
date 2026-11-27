@@ -124,16 +124,21 @@ final class ApiServer(
     ()
   }
 
-  private def headersOf(ex: HttpExchange): Map[String, String] =
-    ex.getRequestHeaders.asScala.toMap.collect {
-      case (k, vs) if k != null && !vs.isEmpty => k.toLowerCase(Locale.ROOT) -> vs.get(0)
-    }
+  private def headersOf(ex: HttpExchange): (Map[String, String], Set[String]) =
+    ApiServer.headerView(
+      ex.getRequestHeaders.asScala.toVector.collect {
+        case (k, vs) if k != null => k -> vs.asScala.toVector
+      }
+    )
 
   private def authorize(
       route: Route,
-      headers: Map[String, String]
+      headers: Map[String, String],
+      repeated: Set[String]
   ): Either[Reply, Option[Principal]] =
     if (route.scopes.isEmpty) Right(None)
+    // Review R-P11-1B NIT-2: more than one Authorization value is refused before any key is read.
+    else if (repeated.contains("authorization")) Left(Reply.error(ApiServer.DuplicateHeader))
     else
       keys.authenticate(headers.get("authorization")) match {
         case Left(e) =>
@@ -167,7 +172,7 @@ final class ApiServer(
   private def handle(ex: HttpExchange): Unit = {
     val started = System.nanoTime()
     val method = ex.getRequestMethod
-    val headers = headersOf(ex)
+    val (headers, repeated) = headersOf(ex)
     val requestId =
       headers.get("x-request-id").filter(ApiServer.SafeRequestId.matches).getOrElse {
         UUID.randomUUID().toString
@@ -193,7 +198,7 @@ final class ApiServer(
               )
             case Resolved.Found(route, params) =>
               routeName = s"${route.method} ${route.template}"
-              authorize(route, headers) match {
+              authorize(route, headers, repeated) match {
                 case Left(r) => r
                 case Right(principal) =>
                   principal.foreach(p => keyId = p.keyId)
@@ -210,7 +215,8 @@ final class ApiServer(
                           requestId,
                           traceId,
                           principal,
-                          QueryString.parse(Option(ex.getRequestURI.getRawQuery))
+                          QueryString.parse(Option(ex.getRequestURI.getRawQuery)),
+                          repeated
                         )
                       )
                   }
@@ -263,6 +269,28 @@ object ApiServer {
   val Challenge: String = "Bearer realm=\"scholarchain\""
 
   private val KnownMethods = Set("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
+
+  /**
+   * The 400 code for a request that sends `Authorization` (on an authenticated route) or
+   * `Idempotency-Key` (on `POST /v1/query`) more than once (review R-P11-1B NIT-2).
+   */
+  val DuplicateHeader: String = "DUPLICATE_HEADER"
+
+  /**
+   * The headers a handler sees (review R-P11-1B NIT-2; SERVICES.md section 2): names in lower case
+   * with the first value of each name, and the set of lower-case names that arrived with more than
+   * one value (separate header lines, counted across every spelling of the name). One line whose
+   * value contains a comma is one value. Only `Authorization` and `Idempotency-Key` are refused
+   * when repeated; every other header keeps its first value.
+   */
+  def headerView(raw: Vector[(String, Vector[String])]): (Map[String, String], Set[String]) = {
+    val byName = raw
+      .groupBy(_._1.toLowerCase(Locale.ROOT))
+      .map((k, group) => k -> group.flatMap(_._2).filter(_ != null))
+    val first = byName.collect { case (k, vs) if vs.nonEmpty => k -> vs.head }
+    val repeated = byName.collect { case (k, vs) if vs.size > 1 => k }.toSet
+    (first, repeated)
+  }
 
   /** Reads at most `limit` bytes. */
   def readAtMost(in: InputStream, limit: Int): Array[Byte] = {

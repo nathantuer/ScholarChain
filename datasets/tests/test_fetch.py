@@ -441,6 +441,14 @@ class ApiSampleTest(unittest.TestCase):
 
 URL = DUMP
 BIG = 1116572505
+# R-P11-1C MINOR-2: the committed manifest lists a publisher MD5 for dblp, so every dblp full
+# retrieval passes --expected-md5. Tests that end before the checksum step use this
+# well-formed placeholder; tests that complete a download pass the MD5 of the served body.
+PLACEHOLDER_MD5 = "0" * 32
+
+
+def md5_args(md5):
+    return [] if md5 is None else ["--expected-md5", md5]
 
 
 class ApprovalRecordTest(unittest.TestCase):
@@ -687,7 +695,7 @@ class ApprovalRecordTest(unittest.TestCase):
 class FullRetrievalTest(unittest.TestCase):
     REL = support.APPROVAL_REL
 
-    def argv(self, repo, *extra, out="datasets/raw/dblp/dblp.xml.gz"):
+    def argv(self, repo, *extra, out="datasets/raw/dblp/dblp.xml.gz", md5=PLACEHOLDER_MD5):
         return [
             "full",
             "--source",
@@ -697,6 +705,7 @@ class FullRetrievalTest(unittest.TestCase):
             "--out",
             str(repo / out),
             *extra,
+            *md5_args(md5),
         ]
 
     def run_full(self, repo, fetcher, *extra, **kw):
@@ -810,14 +819,14 @@ class FullRetrievalTest(unittest.TestCase):
         body = b"0123456789" * 1000
         f = support.StubFetcher({URL: (200, body)})
         with support.temp_git_repo() as repo:
-            code, out, err = self.run_full(repo, f, "--full-retrieval", "--expected-md5", hashlib.md5(body).hexdigest())
+            code, out, err = self.run_full(repo, f, "--full-retrieval", md5=hashlib.md5(body).hexdigest())
             self.assertEqual(code, 0, err)
             out_file = repo / "datasets/raw/dblp/dblp.xml.gz"
             self.assertEqual(out_file.read_bytes(), body)
             self.assertEqual((repo / "datasets/raw/dblp/dblp.xml.gz.sha256").read_text(), f"{hashlib.sha256(body).hexdigest()}  dblp.xml.gz\n")
             self.assertFalse((repo / "datasets/raw/dblp/dblp.xml.gz.part.validator.json").exists())
             n = len(f.calls)
-            code, out, err = self.run_full(repo, f, "--full-retrieval")
+            code, out, err = self.run_full(repo, f, "--full-retrieval", md5=hashlib.md5(body).hexdigest())
             self.assertEqual(code, 0)
             self.assertIn("up to date", out)
             self.assertEqual([c[0] for c in f.calls[n:]], ["HEAD"])
@@ -826,7 +835,7 @@ class FullRetrievalTest(unittest.TestCase):
         body = b"abc" * 100
         f = support.StubFetcher({URL: (200, body)})
         with support.temp_git_repo() as repo:
-            code, out, err = self.run_full(repo, f, "--full-retrieval", "--expected-md5", "0" * 32)
+            code, out, err = self.run_full(repo, f, "--full-retrieval", md5="0" * 32)
             self.assertEqual(code, 1)
             self.assertIn("MD5 mismatch", err)
             self.assertTrue((repo / "datasets/raw/dblp/dblp.xml.gz.part").exists())
@@ -855,8 +864,8 @@ class ResumeValidatorTest(unittest.TestCase):
             (repo / "datasets/raw/dblp/dblp.xml.gz.part.validator.json").write_text(json.dumps(rec), encoding="utf-8")
         return part
 
-    def go(self, repo, f):
-        argv = ["full", "--source", "dblp", "--url", URL, "--out", str(repo / "datasets/raw/dblp/dblp.xml.gz"), "--full-retrieval"]
+    def go(self, repo, f, md5=PLACEHOLDER_MD5):
+        argv = ["full", "--source", "dblp", "--url", URL, "--out", str(repo / "datasets/raw/dblp/dblp.xml.gz"), "--full-retrieval", *md5_args(md5)]
         return run(argv, f, repo_root=repo)
 
     def streams(self, f):
@@ -866,7 +875,7 @@ class ResumeValidatorTest(unittest.TestCase):
         f = support.StubFetcher({URL: (200, self.OLD)}, etags={URL: '"v1"'})
         with support.temp_git_repo() as repo:
             self.interrupted(repo)
-            code, out, err = self.go(repo, f)
+            code, out, err = self.go(repo, f, md5=hashlib.md5(self.OLD).hexdigest())
             self.assertEqual(code, 0, err)
             self.assertIn('resuming', out)
             self.assertEqual(self.streams(f), [("STREAM", URL, 4000, 6000, '"v1"', None)])
@@ -877,7 +886,7 @@ class ResumeValidatorTest(unittest.TestCase):
         f = support.StubFetcher({URL: (200, self.NEW)}, etags={URL: '"v2"'})
         with support.temp_git_repo() as repo:
             self.interrupted(repo, validator='"v1"')
-            code, out, err = self.go(repo, f)
+            code, out, err = self.go(repo, f, md5=hashlib.md5(self.NEW).hexdigest())
             self.assertEqual(code, 0, err)
             self.assertIn("the remote changed", out)
             self.assertEqual(self.streams(f), [("STREAM", URL, 0, 10000, None, '"v2"')])
@@ -902,7 +911,7 @@ class ResumeValidatorTest(unittest.TestCase):
         f = support.StubFetcher({URL: (200, self.OLD)}, etags={URL: '"v1"'})
         with support.temp_git_repo() as repo:
             self.interrupted(repo, with_record=False)
-            code, out, err = self.go(repo, f)
+            code, out, err = self.go(repo, f, md5=hashlib.md5(self.OLD).hexdigest())
             self.assertEqual(code, 0, err)
             self.assertIn("no stored validator", out)
             self.assertEqual([c[2] for c in self.streams(f)], [0])
@@ -911,7 +920,7 @@ class ResumeValidatorTest(unittest.TestCase):
         f = support.StubFetcher({URL: (200, self.OLD)}, etags={URL: None})
         with support.temp_git_repo() as repo:
             self.interrupted(repo, validator=None)
-            code, out, err = self.go(repo, f)
+            code, out, err = self.go(repo, f, md5=hashlib.md5(self.OLD).hexdigest())
             self.assertEqual(code, 0, err)
             self.assertIn("restarting", out)
             self.assertEqual([c[2] for c in self.streams(f)], [0])
@@ -920,7 +929,7 @@ class ResumeValidatorTest(unittest.TestCase):
         f = support.StubFetcher({URL: (200, self.OLD)}, etags={URL: '"v1"'})
         with support.temp_git_repo() as repo:
             self.interrupted(repo, content_length=9999)
-            code, out, err = self.go(repo, f)
+            code, out, err = self.go(repo, f, md5=hashlib.md5(self.OLD).hexdigest())
             self.assertEqual(code, 0, err)
             self.assertEqual([c[2] for c in self.streams(f)], [0])
 
@@ -936,6 +945,120 @@ class ResumeValidatorTest(unittest.TestCase):
         self.assertEqual(dslib.resume_validator('W/"x"', "Thu, 01 Jan 2026 00:00:00 GMT"), "Thu, 01 Jan 2026 00:00:00 GMT")
         self.assertEqual(dslib.resume_validator('"x"', "date"), '"x"')
         self.assertIsNone(dslib.resume_validator('W/"x"', None))
+
+
+class PublisherMd5MandatoryTest(unittest.TestCase):
+    """R-P11-1C MINOR-2: for a full retrieval of a source whose committed manifest lists a
+    publisher MD5 (integrity.checksum "md5 <hex>"; dblp), --expected-md5 is mandatory. A missing
+    or malformed value is refused before any network request, and a mismatching value fails
+    before the file is renamed into place. Sources without a listed MD5 keep it optional."""
+
+    OUT = "datasets/raw/dblp/dblp.xml.gz"
+    BODY = b"publisher bytes " * 64
+    OPENALEX_URL = "https://openalex.s3.amazonaws.com/data/jsonl/manifest.json"
+    MANIFEST = "datasets/dataset-manifest.yaml"
+    LISTED = 'value: "md5 d60b639854632d9839a840226b705e51"'
+
+    def argv(self, repo, *extra, source="dblp", url=URL, out=OUT):
+        return ["full", "--source", source, "--url", url, "--out", str(repo / out), "--full-retrieval", *extra]
+
+    def nothing_written(self, repo, out=OUT):
+        for suffix in ("", ".part", ".sha256", ".part.validator.json"):
+            self.assertFalse((repo / (out + suffix)).exists(), out + suffix)
+
+    def test_manifest_lists_the_dblp_publisher_md5(self):
+        with support.temp_git_repo() as repo:
+            self.assertEqual(fs._manifest_publisher_md5(repo, "dblp"), "d60b639854632d9839a840226b705e51")
+            for source in ("crossref", "openalex", "orcid"):
+                self.assertIsNone(fs._manifest_publisher_md5(repo, source), source)
+
+    def test_missing_expected_md5_is_refused_before_any_request(self):
+        f = support.StubFetcher({URL: (200, self.BODY)})
+        with support.temp_git_repo() as repo:
+            code, out, err = run(self.argv(repo), f, repo_root=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("--expected-md5 is mandatory", err)
+            self.assertIn("lists a publisher MD5", err)
+            self.nothing_written(repo)
+        self.assertEqual(f.calls, [], "no HEAD or GET may precede the refusal")
+
+    def test_missing_expected_md5_is_refused_even_with_an_approval(self):
+        f = support.StubFetcher({URL: (200, self.BODY)}, head_lengths={URL: BIG})
+        with support.temp_git_repo() as repo:
+            support.commit_file(repo, support.APPROVAL_REL, support.approval_text(URL))
+            code, out, err = run(self.argv(repo, "--approval", support.APPROVAL_REL), f, repo_root=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("--expected-md5 is mandatory", err)
+            self.nothing_written(repo)
+        self.assertEqual(f.calls, [])
+
+    def test_malformed_expected_md5_is_refused_before_any_request(self):
+        good = hashlib.md5(self.BODY).hexdigest()
+        for bad in ("", good[:31], good + "0", "g" * 32, "md5 " + good, " " + good, good[:16] + "-" + good[17:]):
+            with self.subTest(bad=bad):
+                f = support.StubFetcher({URL: (200, self.BODY)})
+                with support.temp_git_repo() as repo:
+                    code, out, err = run(self.argv(repo, "--expected-md5", bad), f, repo_root=repo)
+                    self.assertEqual(code, 1)
+                    self.assertIn("--expected-md5 must be 32 hexadecimal digits", err)
+                    self.nothing_written(repo)
+                self.assertEqual(f.calls, [])
+
+    def test_mismatch_fails_before_rename_and_records_no_checksum(self):
+        f = support.StubFetcher({URL: (200, self.BODY)})
+        wrong = hashlib.md5(self.BODY + b"x").hexdigest()
+        with support.temp_git_repo() as repo:
+            code, out, err = run(self.argv(repo, "--expected-md5", wrong), f, repo_root=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("MD5 mismatch", err)
+            self.assertIn(wrong, err)
+            self.assertEqual((repo / (self.OUT + ".part")).read_bytes(), self.BODY, "file kept as .part")
+            self.assertFalse((repo / self.OUT).exists(), "never renamed into place")
+            self.assertFalse((repo / (self.OUT + ".sha256")).exists())
+            self.assertNotIn("retrieved", out)
+
+    def test_matching_md5_in_either_case_is_accepted(self):
+        good = hashlib.md5(self.BODY).hexdigest()
+        for given in (good, good.upper()):
+            with self.subTest(given=given):
+                f = support.StubFetcher({URL: (200, self.BODY)})
+                with support.temp_git_repo() as repo:
+                    code, out, err = run(self.argv(repo, "--expected-md5", given), f, repo_root=repo)
+                    self.assertEqual(code, 0, err)
+                    self.assertEqual((repo / self.OUT).read_bytes(), self.BODY)
+                    self.assertIn(f"md5 {good}", out)
+
+    def test_source_without_a_listed_md5_keeps_it_optional(self):
+        out_rel = "datasets/raw/openalex/manifest.json"
+        f = support.StubFetcher({self.OPENALEX_URL: (200, b"{}")})
+        with support.temp_git_repo() as repo:
+            code, out, err = run(self.argv(repo, source="openalex", url=self.OPENALEX_URL, out=out_rel), f, repo_root=repo)
+            self.assertEqual(code, 0, err)
+            self.assertEqual((repo / out_rel).read_bytes(), b"{}")
+
+    def test_the_requirement_follows_the_committed_manifest(self):
+        """Control: with the MD5 removed from the committed manifest (a human edit in practice),
+        dblp no longer requires --expected-md5; an uncommitted removal is refused as before."""
+        f = support.StubFetcher({URL: (200, self.BODY)})
+        with support.temp_git_repo() as repo:
+            m = repo / self.MANIFEST
+            text = m.read_text(encoding="utf-8")
+            self.assertEqual(text.count(self.LISTED), 1)
+            m.write_text(text.replace(self.LISTED, "value: null"), encoding="utf-8")
+            code, out, err = run(self.argv(repo), f, repo_root=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("differs from HEAD", err)
+            self.assertEqual(f.calls, [])
+            support.git(repo, "add", "--", self.MANIFEST)
+            support.git(repo, "commit", "-q", "-m", "no publisher md5")
+            code, out, err = run(self.argv(repo), f, repo_root=repo)
+            self.assertEqual(code, 0, err)
+            self.assertEqual((repo / self.OUT).read_bytes(), self.BODY)
+
+    def test_help_states_the_requirement(self):
+        full = fs.build_parser()._subparsers._group_actions[0].choices["full"]
+        action = [a for a in full._actions if "--expected-md5" in a.option_strings][0]
+        self.assertIn("mandatory when the committed manifest lists a publisher MD5", action.help)
 
 
 class FakeResp(io.BytesIO):

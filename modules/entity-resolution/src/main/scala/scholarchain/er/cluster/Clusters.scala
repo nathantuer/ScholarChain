@@ -12,12 +12,46 @@ import scholarchain.er.features.Views
 import scholarchain.er.input.{CuratedIndex, Bibliography}
 
 /**
- * The cluster policy `er-cluster-v1` (ER.md section 12): union-find over ACCEPTED pairwise
- * decisions, with a binding cluster-level conflict check (review R-ER-AR MINOR-R1).
+ * The cluster policy `er-cluster-v2` (ER.md section 12): union-find over ACCEPTED pairwise
+ * decisions, with a binding cluster-level conflict check (review R-ER-AR MINOR-R1) and, since v2,
+ * the cannot-link rule (human decision G11-1, review R-P11-1C MAJOR-1): a REJECTED pairwise
+ * decision between two clusters blocks their merge, on the union-find path and on the shared-ID
+ * merge path.
  */
 object ClusterPolicy {
 
-  val Version: String = "er-cluster-v1"
+  val Version: String = "er-cluster-v2"
+
+  /** The previous label (no cannot-link rule); kept for the version history only. */
+  val PreviousVersion: String = "er-cluster-v1"
+
+  /**
+   * G11-1 (cannot-link, fail closed): a REJECTED pairwise decision connects a member of one side
+   * with a member of the other. Used by the union-find refusal (after `CLUSTER_CONFLICT`) and by
+   * the shared-ID merge (after `UNMERGEABLE_CLUSTER_CONFLICT`); the causes list the REJECTED
+   * decision IDs and both of their sides.
+   */
+  val RejectedDecisionCode: String = "CLUSTER_CONFLICT_REJECTED_DECISION"
+
+  /**
+   * The REJECTED decisions of `level` (each `decisionId` once, the smallest canonical copy), keyed
+   * by both sides: side to (other side, decision ID).
+   */
+  def cannotLinks(
+      level: EntityLevel,
+      decisions: Vector[MatchDecision]
+  ): Map[String, Vector[(String, String)]] =
+    decisions
+      .filter(d => d.decision == MatchOutcome.Rejected && levelOf(d).contains(level))
+      .groupBy(_.decisionId)
+      .values
+      .map(cs => CuratedIndex.smallestCanonical(cs))
+      .toVector
+      .flatMap(d =>
+        Vector(d.sourceId -> (d.targetId, d.decisionId), d.targetId -> (d.sourceId, d.decisionId))
+      )
+      .groupMap(_._1)(_._2)
+      .map((k, vs) => k -> vs.sortWith((a, b) => IdEncoding.compareUtf8(a._2, b._2) < 0))
 
   /** Rule entry added to a pairwise decision whose edge the cluster check refused. */
   val ConflictRule: String = s"$Version:cluster-conflict"
@@ -266,8 +300,10 @@ object Clusters {
    * Union-find over the ACCEPTED decisions of one level in [[ClusterPolicy.edgeOrder]]. An edge is
    * not applied when the merged cluster would hold two or more distinct values of a namespace of
    * [[ClusterPolicy.namespaces]], whatever their overlap (O11, BLOCKER-2), two mentions of one work
-   * at different or unknown positions ([[WorkSlot]]; O11 Q6), or two members that disagree in a K1
-   * conflict group.
+   * at different or unknown positions ([[WorkSlot]]; O11 Q6), two members that disagree in a K1
+   * conflict group, or (G11-1, cannot-link) two members that a REJECTED decision of `decisions`
+   * connects ([[ClusterPolicy.RejectedDecisionCode]]; causes: the REJECTED decision IDs and both of
+   * their sides).
    *
    * NIT-2 (documented, not changed): member lists are concatenated on every merge, which is O(n^2)
    * in the size of the largest cluster.
@@ -300,6 +336,7 @@ object Clusters {
     }
     def carriers(root: String, ns: ExactNamespace): Vector[String] =
       clusterMembers(root).filter(m => byId(m).values.get(ns).exists(_.nonEmpty))
+    val cannot = ClusterPolicy.cannotLinks(level, decisions)
 
     def check(ra: String, rb: String): Option[(Vector[String], Vector[String])] = {
       val nsHits = ClusterPolicy.namespaces(level).flatMap { ns =>
@@ -322,7 +359,13 @@ object Clusters {
           case (y, ns, key) if byId.contains(y) && find(y) == rb => (ns, key, Vector(x, y))
         }
       }
-      if (nsHits.isEmpty && sameWork.isEmpty && k1.isEmpty) None
+      // G11-1 (cannot-link): a REJECTED decision between a member of each side.
+      val rejected = clusterMembers(ra).flatMap { x =>
+        cannot.getOrElse(x, Vector.empty).collect {
+          case (y, id) if byId.contains(y) && find(y) == rb => Vector(id, x, y)
+        }
+      }
+      if (nsHits.isEmpty && sameWork.isEmpty && k1.isEmpty && rejected.isEmpty) None
       else {
         val nsSet = (nsHits.map(_._1) ++ k1.map(_._1)).toSet
         val nsCodes = ExactNamespace.values.toVector
@@ -330,9 +373,11 @@ object Clusters {
           .map(ClusterPolicy.namespaceCode)
         val codes = (ClusterPolicy.ConflictCode +: nsCodes) ++
           (if (sameWork.nonEmpty) Vector(ClusterPolicy.SameWorkCode) else Vector.empty) ++
-          IdEncoding.sortedDistinct(k1.map(h => ClusterPolicy.groupCode(h._2)))
-        val causes =
-          IdEncoding.sortedDistinct(nsHits.flatMap(_._2) ++ sameWork ++ k1.flatMap(_._3))
+          IdEncoding.sortedDistinct(k1.map(h => ClusterPolicy.groupCode(h._2))) ++
+          (if (rejected.nonEmpty) Vector(ClusterPolicy.RejectedDecisionCode) else Vector.empty)
+        val causes = IdEncoding.sortedDistinct(
+          nsHits.flatMap(_._2) ++ sameWork ++ k1.flatMap(_._3) ++ rejected.flatten
+        )
         Some((codes, causes))
       }
     }
@@ -537,6 +582,10 @@ object Clusters {
    *   4. researcher clustering over those decisions, with work slots from the work clusters (O11
    *      Q6); refused researcher edges are rewritten to CONFLICT.
    *
+   * At both levels, union-find and the shared-ID merge refuse to join clusters that a REJECTED
+   * decision connects (G11-1, cannot-link). The REJECTED decision itself is not rewritten; the
+   * refused ACCEPTED edge is rewritten to CONFLICT like any other refused edge.
+   *
    * Returns every decision once, sorted by `decisionId`. A rewrite that fails validation makes the
    * whole call a Left listing every failure.
    */
@@ -562,7 +611,8 @@ object Clusters {
     // DP-5 option (b) (H21): work clusters sharing a verified record work ID are merged when the
     // merged cluster passes the checks; before researcher clustering, so work slots see the merge.
     // The K1 report is the one passed in (not computed again): a shared ID that is a K1 group key is
-    // not verified, and a CONFLICT decision between the clusters blocks the merge (R-ER-F1 MAJOR-1).
+    // not verified, and a CONFLICT decision between the clusters blocks the merge (R-ER-F1 MAJOR-1),
+    // as does a REJECTED decision (G11-1, cannot-link).
     val w = SharedIdMerge.works(
       index,
       cluster(EntityLevel.Work, workUniverse, distinct, workForbidden),

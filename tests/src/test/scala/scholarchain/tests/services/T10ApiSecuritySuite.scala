@@ -466,7 +466,17 @@ class T10ApiSecuritySuite extends FunSuite {
         headers =
           Vector("Authorization" -> s"Bearer ${k.read}", "Authorization" -> s"Bearer ${k.query}")
       )
-      assert(two.status == 401 || two.status == 403, s"two Authorization headers -> $two")
+      // T11-2 (SV11-1, review R-P11-1B NIT-2): two Authorization header lines are a malformed
+      // request: exactly 400 DUPLICATE_HEADER with fixed text and a trace ID, before any key is
+      // read (stricter than the earlier 401-or-403).
+      assertError(two, 400, "DUPLICATE_HEADER")
+      assertEquals(
+        two.body("message").str,
+        "The Authorization and Idempotency-Key headers may each be sent at most once.",
+        two.raw
+      )
+      assertEquals(two.body("retryable").bool, false, two.raw)
+      assert(!two.raw.contains(k.read) && !two.raw.contains(k.query), "no key is echoed")
       // A key hash is not a key.
       assertError(
         h.send("GET", s"/v1/evidence/$UnknownEvidence", key = Some(ApiKeys.sha256Hex(k.read))),

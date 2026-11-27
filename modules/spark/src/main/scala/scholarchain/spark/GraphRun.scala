@@ -704,11 +704,24 @@ object GraphRun {
    */
   final case class Benchmark(pairs: Option[Vector[BenchmarkPair]], sha256: Option[String])
 
-  /** Reads the benchmark-pairs file named by the configuration (bounded: `MaxBenchmarkPairs`). */
-  def benchmarkPairs(cfg: GraphRunConfig, conf: Configuration): Either[Vector[String], Benchmark] =
+  /**
+   * Reads the benchmark-pairs file named by the configuration. Driver memory is bounded by
+   * `maxBytes` (default `PathsJob.MaxBenchmarkBytes`, 8 MiB): the file size is checked before the
+   * file is read, and a larger file fails closed with a `paths.benchmark-pairs` error (review
+   * R-P11-1A F3). The pair count is then bounded by `MaxBenchmarkPairs` when the text is parsed.
+   */
+  def benchmarkPairs(
+      cfg: GraphRunConfig,
+      conf: Configuration,
+      maxBytes: Long = PathsJob.MaxBenchmarkBytes
+  ): Either[Vector[String], Benchmark] =
     if (cfg.defaultBenchmark) Right(Benchmark(None, None))
     else
-      (try Right(Files.readText(cfg.benchmarkPairsPath, conf))
+      (try
+        Files
+          .readTextBounded(cfg.benchmarkPairsPath, maxBytes, conf)
+          .left
+          .map(m => Vector(s"paths.benchmark-pairs: '${cfg.benchmarkPairsPath}' is too large: $m"))
       catch {
         case NonFatal(e) =>
           Left(

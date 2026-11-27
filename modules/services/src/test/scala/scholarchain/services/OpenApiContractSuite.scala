@@ -218,22 +218,84 @@ class OpenApiContractSuite extends FunSuite {
       "properties"
     )
 
-  /** The example has the live response's structure: the same keys at every level. */
-  private def sameShape(ex: ujson.Value, live: ujson.Value, path: String): Unit =
+  /** A schema with its `$ref` and single-member `allOf` followed (`None` stays `None`). */
+  private def schemaBody(s: Option[ujson.Value]): Option[ujson.Value] =
+    s.flatMap {
+      case o @ ujson.Obj(m) =>
+        m.get("$ref") match {
+          case Some(ujson.Str(r)) => schemaBody(Some(resolve(r)))
+          case _ =>
+            m.get("allOf") match {
+              case Some(ujson.Arr(xs)) if xs.size == 1 => schemaBody(Some(xs.head))
+              case _ => Some(o)
+            }
+        }
+      case _ => None
+    }
+
+  /** The schema allows null: `nullable: true` on the node itself or on what it refers to. */
+  private def allowsNull(s: Option[ujson.Value]): Boolean = {
+    def flag(v: Option[ujson.Value]) =
+      v.exists(_.objOpt.exists(_.get("nullable").contains(ujson.Bool(true))))
+    flag(s) || flag(schemaBody(s))
+  }
+
+  private def propertySchema(s: Option[ujson.Value], k: String): Option[ujson.Value] =
+    schemaBody(s).flatMap(_.objOpt).flatMap { m =>
+      m.get("properties").flatMap(_.objOpt).flatMap(_.get(k)).orElse {
+        m.get("additionalProperties").filter(_.objOpt.isDefined)
+      }
+    }
+
+  private def itemSchema(s: Option[ujson.Value]): Option[ujson.Value] =
+    schemaBody(s).flatMap(_.objOpt).flatMap(_.get("items"))
+
+  /**
+   * The example has the live response's structure: the same keys at every level (review R-P11-1B
+   * NIT-3). Every array element on both sides is compared (element i against the other side's
+   * element i, or its last element when that side is shorter). A null on one side and a value on
+   * the other is a mismatch unless the schema at that position is `nullable`; a position with no
+   * schema (for example inside the stored audit) allows no such null.
+   */
+  private def sameShape(
+      ex: ujson.Value,
+      live: ujson.Value,
+      path: String,
+      sch: Option[ujson.Value]
+  ): Unit =
     (ex, live) match {
-      case (ujson.Null, _) | (_, ujson.Null) => ()
+      case (ujson.Null, ujson.Null) => ()
+      case (ujson.Null, _) | (_, ujson.Null) =>
+        assert(
+          allowsNull(sch),
+          s"$path: example $ex and live $live: null against a value where the schema allows no null"
+        )
       case (ujson.Obj(a), ujson.Obj(b)) =>
         if (!MapKeys.contains(path.split('.').last)) {
           assertEquals(a.keySet.toSet, b.keySet.toSet, path)
-          a.foreach((k, v) => sameShape(v, b(k), s"$path.$k"))
+          a.foreach((k, v) => sameShape(v, b(k), s"$path.$k", propertySchema(sch, k)))
         }
       case (ujson.Arr(a), ujson.Arr(b)) =>
-        if (a.nonEmpty && b.nonEmpty) sameShape(a.head, b.head, s"$path[]")
+        if (a.nonEmpty && b.nonEmpty) {
+          val items = itemSchema(sch)
+          (0 until math.max(a.size, b.size)).foreach { i =>
+            sameShape(
+              a(math.min(i, a.size - 1)),
+              b(math.min(i, b.size - 1)),
+              s"$path[$i]",
+              items
+            )
+          }
+        }
       case (ujson.Str(_), ujson.Str(_)) | (ujson.Num(_), ujson.Num(_)) |
           (ujson.Bool(_), ujson.Bool(_)) =>
         ()
       case _ => fail(s"$path: example $ex and live $live differ in type")
     }
+
+  /** The success example of an operation against a live body, under the response's schema. */
+  private def liveShape(m: String, p: String, status: String, live: ujson.Value, label: String) =
+    sameShape(successExample(m, p, status), live, label, Some(successSchema(m, p, status)))
 
   private def successExample(m: String, p: String, status: String): ujson.Value = {
     val content = op(m, p)("responses")(status)("content")("application/json")
@@ -242,60 +304,96 @@ class OpenApiContractSuite extends FunSuite {
     }
   }
 
+  private def successSchema(m: String, p: String, status: String): ujson.Value =
+    op(m, p)("responses")(status)("content")("application/json")("schema")
+
+  test("R-P11-1B NIT-3: the shape check compares every element and refuses a non-nullable null") {
+    def refused(ex: ujson.Value, live: ujson.Value, sch: Option[ujson.Value]): Unit =
+      intercept[AssertionError](sameShape(ex, live, "probe", sch))
+    def passes(ex: ujson.Value, live: ujson.Value, sch: Option[ujson.Value]): Unit =
+      sameShape(ex, live, "probe", sch)
+    val answer = Some(schema("QueryAnswer"))
+    val job = Some(schema("JobStatus"))
+    val claim = ujson.Obj(
+      "claimId" -> "c",
+      "ordinal" -> 0,
+      "text" -> "t",
+      "evidenceIds" -> ujson.Arr("e"),
+      "verificationStatus" -> "VERIFIED",
+      "uncertainty" -> ujson.Null
+    )
+    // null against an object where the schema has no nullable (QueryAnswer.answer), both ways.
+    refused(ujson.Obj("answer" -> ujson.Null), ujson.Obj("answer" -> ujson.Obj()), answer)
+    refused(ujson.Obj("answer" -> ujson.Obj()), ujson.Obj("answer" -> ujson.Null), answer)
+    // A position with no schema allows no such null.
+    refused(ujson.Null, ujson.Num(0), None)
+    refused(ujson.Obj("x" -> ujson.Null), ujson.Obj("x" -> ujson.Obj()), Some(schema("Explain")))
+    // nullable positions accept null against a value (JobStatus.error, .resultUrl; claim uncertainty).
+    passes(ujson.Obj("error" -> ujson.Null), ujson.Obj("error" -> ujson.Obj("code" -> "c")), job)
+    passes(ujson.Obj("resultUrl" -> ujson.Null), ujson.Obj("resultUrl" -> "/v1/x"), job)
+    val claimText = ujson.Obj.from(claim.obj)
+    claimText("uncertainty") = ujson.Str("low")
+    passes(
+      ujson.Obj("claims" -> ujson.Arr(claim)),
+      ujson.Obj("claims" -> ujson.Arr(claimText)),
+      answer
+    )
+    // Drift in a later array element is caught, on either side.
+    val drifted = ujson.Obj.from(claim.obj)
+    drifted.obj.remove("ordinal")
+    val two = ujson.Obj("claims" -> ujson.Arr(claim, drifted))
+    refused(ujson.Obj("claims" -> ujson.Arr(claim)), two, answer)
+    refused(two, ujson.Obj("claims" -> ujson.Arr(claim)), answer)
+    refused(ujson.Arr("a"), ujson.Arr("a", 1), None)
+    passes(ujson.Arr("a"), ujson.Arr("a", "b", "c"), None)
+  }
+
   test("every response example matches a live response; schemas list the live keys") {
     val s = new Harness()
     try {
       val reqEx = op("POST", "/v1/query")("requestBody")("content")("application/json")("examples")
       val sync = s.query(ujson.write(reqEx("synchronous")("value")))
       assertEquals(sync.status, 200, sync.raw)
-      sameShape(successExample("POST", "/v1/query", "200"), sync.body, "sync")
+      liveShape("POST", "/v1/query", "200", sync.body, "sync")
       assertEquals(sync.body.obj.keySet.toSet, props("QueryAnswer") - "jobId")
 
       val accepted = s.query(ujson.write(reqEx("asynchronous")("value")))
       assertEquals(accepted.status, 202, accepted.raw)
-      sameShape(successExample("POST", "/v1/query", "202"), accepted.body, "accepted")
+      liveShape("POST", "/v1/query", "202", accepted.body, "accepted")
       assertEquals(accepted.body.obj.keySet.toSet, props("QueryAccepted"))
       val jobId = accepted.body("jobId").str
       assertEquals(s.app.worker("worker-oas").step(), Some(jobId -> Processed.Succeeded))
       val job = s.get(s"/v1/jobs/$jobId")
-      sameShape(successExample("GET", "/v1/jobs/{jobId}", "200"), job.body, "job")
+      liveShape("GET", "/v1/jobs/{jobId}", "200", job.body, "job")
       assertEquals(job.body.obj.keySet.toSet, props("JobStatus"))
       val result = s.get(s"/v1/jobs/$jobId/result")
-      sameShape(successExample("GET", "/v1/jobs/{jobId}/result", "200"), result.body, "result")
+      liveShape("GET", "/v1/jobs/{jobId}/result", "200", result.body, "result")
       assertEquals(result.body.obj.keySet.toSet, props("QueryAnswer"))
 
       val qid = sync.body("queryId").str
       val ev = sync.body("claims")(0)("evidenceIds")(0).str
       val evidence = s.get(s"/v1/evidence/$ev")
-      sameShape(successExample("GET", "/v1/evidence/{evidenceId}", "200"), evidence.body, "ev")
+      liveShape("GET", "/v1/evidence/{evidenceId}", "200", evidence.body, "ev")
       assertEquals(evidence.body.obj.keySet.toSet, props("Evidence"))
       val perQuery = s.get(s"/v1/queries/$qid/evidence")
-      sameShape(
-        successExample("GET", "/v1/queries/{queryId}/evidence", "200"),
-        perQuery.body,
-        "qev"
-      )
+      liveShape("GET", "/v1/queries/{queryId}/evidence", "200", perQuery.body, "qev")
       assertEquals(perQuery.body.obj.keySet.toSet, props("QueryEvidence"))
 
       val node = s.get(s"/v1/graph/nodes/${LocalFixture.A}")
-      sameShape(successExample("GET", "/v1/graph/nodes/{nodeId}", "200"), node.body, "node")
+      liveShape("GET", "/v1/graph/nodes/{nodeId}", "200", node.body, "node")
       assertEquals(node.body.obj.keySet.toSet, props("GraphNode"))
       val nb =
         s.get(s"/v1/graph/nodes/${LocalFixture.A}/neighbors?edgeTypes=COAUTHORED_WITH&limit=1")
       assert(nb.body("nextCursor").strOpt.isDefined)
-      sameShape(
-        successExample("GET", "/v1/graph/nodes/{nodeId}/neighbors", "200"),
-        nb.body,
-        "neighbors"
-      )
+      liveShape("GET", "/v1/graph/nodes/{nodeId}/neighbors", "200", nb.body, "neighbors")
       assertEquals(nb.body.obj.keySet.toSet, props("NeighborPage"))
 
       val ex = s.get(s"/v1/explain/$qid")
-      sameShape(successExample("GET", "/v1/explain/{queryId}", "200"), ex.body, "explain")
+      liveShape("GET", "/v1/explain/{queryId}", "200", ex.body, "explain")
       assertEquals(ex.body.obj.keySet.toSet, props("Explain"))
 
       Vector("/healthz", "/readyz").foreach { p =>
-        sameShape(successExample("GET", p, "200"), s.get(p, None).body, p)
+        liveShape("GET", p, "200", s.get(p, None).body, p)
       }
       val m = s.get("/metrics", Some(s.keys.read))
       assertEquals(
@@ -305,11 +403,8 @@ class OpenApiContractSuite extends FunSuite {
       // An error with fields has the documented error shape.
       val err = s.get(s"/v1/graph/nodes/${LocalFixture.A}/neighbors?depth=1&depth=2")
       assert(err.body.obj.keySet.toSet.subsetOf(props("Error")))
-      sameShape(
-        doc("components")("responses")("BadRequest")("content")("application/json")("example"),
-        err.body,
-        "error"
-      )
+      val badRequest = doc("components")("responses")("BadRequest")("content")("application/json")
+      sameShape(badRequest("example"), err.body, "error", Some(badRequest("schema")))
     } finally s.close()
   }
 

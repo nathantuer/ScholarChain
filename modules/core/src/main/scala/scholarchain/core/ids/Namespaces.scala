@@ -5,7 +5,8 @@ import java.util.Locale
 /**
  * External identifier namespaces (shared contract S2) and the normalization of each namespace's
  * source ID (CONTRACTS.md section 2). Every normalizer is idempotent: normalizing an already
- * normalized ID returns it unchanged. Status: proposed, awaiting human sign-off.
+ * normalized ID returns it unchanged. Status: approved by the human 2026-11-07 (D1, CONTRACTS.md
+ * section 10 item 3). Semantic Scholar has no namespace yet (P4-k, verification pending).
  */
 enum Namespace(val key: String) {
   case Dblp extends Namespace("dblp")

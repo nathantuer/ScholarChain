@@ -4,10 +4,11 @@ import scholarchain.services.auth.{Principal, Scope}
 
 /**
  * One request as a route handler sees it. `path` is the raw (percent-encoded) request path;
- * `headers` keys are lower case (first value only); `params` are the strictly decoded path
- * parameters of the route template (a parameter that cannot be decoded is absent); `body` is at
- * most the configured size cap. `traceId` is this request's `run1:` trace ID (a handler that starts
- * a workflow uses its own run ID instead, through [[Reply.traceId]]). `query` holds the decoded
+ * `headers` keys are lower case (first value only; `repeatedHeaders` names, in lower case, every
+ * header that arrived with more than one value); `params` are the strictly decoded path parameters
+ * of the route template (a parameter that cannot be decoded is absent); `body` is at most the
+ * configured size cap. `traceId` is this request's `run1:` trace ID (a handler that starts a
+ * workflow uses its own run ID instead, through [[Reply.traceId]]). `query` holds the decoded
  * query-string parameters, every value of each name in order; `None` when the query string is
  * malformed (bad percent-encoding or not UTF-8): a handler that reads parameters refuses it with
  * 400.
@@ -21,9 +22,14 @@ final case class RequestContext(
     requestId: String,
     traceId: String,
     principal: Option[Principal],
-    query: Option[Map[String, Vector[String]]] = Some(Map.empty)
+    query: Option[Map[String, Vector[String]]] = Some(Map.empty),
+    repeatedHeaders: Set[String] = Set.empty
 ) {
   def header(name: String): Option[String] = headers.get(name.toLowerCase(java.util.Locale.ROOT))
+
+  /** True when the header arrived with more than one value (review R-P11-1B NIT-2). */
+  def repeated(name: String): Boolean =
+    repeatedHeaders.contains(name.toLowerCase(java.util.Locale.ROOT))
 }
 
 object QueryString {

@@ -3,7 +3,7 @@
   "info": {
     "title": "ScholarChain runtime services",
     "version": "1.0.0",
-    "description": "REST contract of the ScholarChain runtime services (README Phase 10 and \"REST API contract\"; modules/services/SERVICES.md). This file is written in the JSON subset of YAML 1.2, so it is valid YAML and the contract tests read it with the JSON reader the module already has (no new dependency). Every response carries X-Request-Id and X-Trace-Id (a run1: ID); every error body is {error, message, traceId, retryable} plus fields where listed, with fixed text by code (x-error-catalog). Path parameters are single percent-encoded path segments: the server splits the raw path on literal / and then decodes each segment once, strictly, as UTF-8. Clients must percent-encode / (as %2F) and % (as %25) inside node, evidence, query and job IDs; every Work ID with a DOI or DBLP key contains /, for example w1:doi:10.5555/fixture-1 is sent as w1:doi:10.5555%2Ffixture-1. An unencoded / inside an ID adds a segment, so the path matches no route (404 NOT_FOUND); a segment that is not valid percent-encoded UTF-8 is 400 with the parameter's own ID code (INVALID_NODE_ID, INVALID_EVIDENCE_ID, INVALID_QUERY_ID, INVALID_JOB_ID); a double-encoded ID (%252F) is decoded once and refused or not found as the literal text. Links in responses (links.neighbors, links.node, links.next) carry IDs already encoded. A path that matches no route is 404 NOT_FOUND; a known path with another method is 405 METHOD_NOT_ALLOWED with Allow (x-path-errors). Examples use placeholder values only."
+    "description": "REST contract of the ScholarChain runtime services (README Phase 10 and \"REST API contract\"; modules/services/SERVICES.md). This file is written in the JSON subset of YAML 1.2, so it is valid YAML and the contract tests read it with the JSON reader the module already has (no new dependency). Every response carries X-Request-Id and X-Trace-Id (a run1: ID); every error body is {error, message, traceId, retryable} plus fields where listed, with fixed text by code (x-error-catalog). Path parameters are single percent-encoded path segments: the server splits the raw path on literal / and then decodes each segment once, strictly, as UTF-8. Clients must percent-encode / (as %2F) and % (as %25) inside node, evidence, query and job IDs; every Work ID with a DOI or DBLP key contains /, for example w1:doi:10.5555/fixture-1 is sent as w1:doi:10.5555%2Ffixture-1. An unencoded / inside an ID adds a segment, so the path matches no route (404 NOT_FOUND); a segment that is not valid percent-encoded UTF-8 is 400 with the parameter's own ID code (INVALID_NODE_ID, INVALID_EVIDENCE_ID, INVALID_QUERY_ID, INVALID_JOB_ID); a double-encoded ID (%252F) is decoded once and refused or not found as the literal text. Links in responses (links.neighbors, links.node, links.next) carry IDs already encoded. A path that matches no route is 404 NOT_FOUND; a known path with another method is 405 METHOD_NOT_ALLOWED with Allow (x-path-errors). Repeated headers: Authorization sent more than once (separate header lines) on an authenticated operation, and Idempotency-Key sent more than once on submitQuery, are 400 DUPLICATE_HEADER before the key or the idempotency record is used; one header line whose value contains a comma is one value. Every other header that arrives more than once is read by the service by its first value only (X-Request-Id, Content-Type and the service's own Content-Length size check; body framing is the JDK HTTP server's). Examples use placeholder values only."
   },
   "servers": [{"url": "http://localhost:8080", "description": "Local fixture backend (role local)"}],
   "tags": [
@@ -29,6 +29,7 @@
     "DOWNSTREAM_FAILURE": {"status": 502, "retryable": true, "message": "A downstream dependency failed."},
     "DOWNSTREAM_THROTTLED": {"status": 503, "retryable": true, "message": "A downstream dependency is throttling requests."},
     "DOWNSTREAM_TIMEOUT": {"status": 504, "retryable": true, "message": "A downstream dependency did not answer in time."},
+    "DUPLICATE_HEADER": {"status": 400, "retryable": false, "message": "The Authorization and Idempotency-Key headers may each be sent at most once."},
     "EMPTY_QUESTION": {"status": 400, "retryable": false, "message": "The question is blank."},
     "EVIDENCE_INDEX_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The evidence index could not be stored."},
     "EVIDENCE_INVALID": {"status": 500, "retryable": false, "message": "The evidence bundle failed its contract check."},
@@ -121,13 +122,14 @@
         "summary": "In-process counters in the Prometheus text exposition format 0.0.4 (decision D10-D9; SERVICES.md section 9). Read scope.",
         "security": [{"readKey": []}],
         "x-scopes": ["read"],
-        "x-error-codes": ["AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR"],
+        "x-error-codes": ["DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR"],
         "responses": {
           "200": {
             "description": "Counters since the process started.",
             "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
             "content": {"text/plain; version=0.0.4; charset=utf-8": {"schema": {"type": "string"}, "example": "# HELP scholarchain_http_requests_total HTTP requests by route and status class.\n# TYPE scholarchain_http_requests_total counter\nscholarchain_http_requests_total{service=\"local\",route=\"GET /healthz\",status_class=\"2xx\"} 1\n"}}
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "429": {"$ref": "#/components/responses/TooManyRequests"},
@@ -157,7 +159,7 @@
         },
         "x-error-codes": [
           "INVALID_JSON", "INVALID_REQUEST", "REQUEST_TOO_LARGE", "INVALID_CONTENT_TYPE", "INVALID_IDEMPOTENCY_KEY", "EMPTY_QUESTION", "QUESTION_TOO_LONG",
-          "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN",
+          "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN",
           "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS",
           "UNSUPPORTED_CONSTRAINT", "UNSUPPORTED_OPERATION", "LIMIT_OUT_OF_RANGE", "WINDOW_NOT_COMPUTED", "PLAN_INVALID",
           "RATE_LIMITED", "SERVICE_SATURATED",
@@ -198,7 +200,7 @@
         "security": [{"queryKey": []}, {"readKey": []}],
         "x-scopes": ["query", "read"],
         "parameters": [{"$ref": "#/components/parameters/JobId"}],
-        "x-error-codes": ["INVALID_JOB_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "JOB_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "x-error-codes": ["INVALID_JOB_ID", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "JOB_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
         "responses": {
           "200": {
             "description": "The job.",
@@ -226,7 +228,7 @@
         "x-scopes": ["query", "read"],
         "parameters": [{"$ref": "#/components/parameters/JobId"}],
         "x-error-codes": [
-          "INVALID_JOB_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "JOB_NOT_FOUND", "JOB_NOT_FINISHED", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT",
+          "INVALID_JOB_ID", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "JOB_NOT_FOUND", "JOB_NOT_FINISHED", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT",
           "EMPTY_QUESTION", "QUESTION_TOO_LONG", "INVALID_REQUEST",
           "UNSUPPORTED_CONSTRAINT", "UNSUPPORTED_OPERATION", "LIMIT_OUT_OF_RANGE", "WINDOW_NOT_COMPUTED", "PLAN_INVALID",
           "ATTEMPTS_EXHAUSTED", "INVALID_TRACE_ID", "EVIDENCE_INVALID", "CLAIM_INVALID", "ANSWER_INVALID", "ANSWER_CONTRACT_VIOLATION", "AUDIT_INVALID", "TRACE_INVALID",
@@ -261,7 +263,7 @@
         "security": [{"readKey": []}],
         "x-scopes": ["read"],
         "parameters": [{"$ref": "#/components/parameters/EvidenceId"}],
-        "x-error-codes": ["INVALID_EVIDENCE_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "EVIDENCE_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "x-error-codes": ["INVALID_EVIDENCE_ID", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "EVIDENCE_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
         "responses": {
           "200": {
             "description": "The item, as the copy of the named bundle and query.",
@@ -288,7 +290,7 @@
         "security": [{"readKey": []}],
         "x-scopes": ["read"],
         "parameters": [{"$ref": "#/components/parameters/QueryId"}],
-        "x-error-codes": ["INVALID_QUERY_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "QUERY_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "x-error-codes": ["INVALID_QUERY_ID", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "QUERY_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
         "responses": {
           "200": {
             "description": "The query's evidence.",
@@ -315,7 +317,7 @@
         "security": [{"readKey": []}],
         "x-scopes": ["read"],
         "parameters": [{"$ref": "#/components/parameters/NodeId"}],
-        "x-error-codes": ["INVALID_NODE_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "NODE_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "x-error-codes": ["INVALID_NODE_ID", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "NODE_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
         "responses": {
           "200": {
             "description": "The node.",
@@ -349,7 +351,7 @@
           {"name": "edgeTypes", "in": "query", "required": false, "description": "Comma-separated; default: all five.", "style": "form", "explode": false, "schema": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/components/schemas/EdgeType"}}},
           {"name": "cursor", "in": "query", "required": false, "description": "The nextCursor of the previous page (gnc1.<payload>.<check>, at most 4,096 characters).", "schema": {"type": "string", "maxLength": 4096}}
         ],
-        "x-error-codes": ["INVALID_NODE_ID", "INVALID_QUERY_PARAMETER", "INVALID_DEPTH", "INVALID_LIMIT", "INVALID_DIRECTION", "INVALID_EDGE_TYPE", "INVALID_CURSOR", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "NODE_NOT_FOUND", "QUERY_BOUND_EXCEEDED", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "x-error-codes": ["INVALID_NODE_ID", "INVALID_QUERY_PARAMETER", "INVALID_DEPTH", "INVALID_LIMIT", "INVALID_DIRECTION", "INVALID_EDGE_TYPE", "INVALID_CURSOR", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "NODE_NOT_FOUND", "QUERY_BOUND_EXCEEDED", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
         "responses": {
           "200": {
             "description": "One page.",
@@ -377,7 +379,7 @@
         "security": [{"auditKey": []}],
         "x-scopes": ["audit"],
         "parameters": [{"$ref": "#/components/parameters/QueryId"}],
-        "x-error-codes": ["INVALID_QUERY_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "QUERY_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "x-error-codes": ["INVALID_QUERY_ID", "DUPLICATE_HEADER", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "QUERY_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
         "responses": {
           "200": {
             "description": "The stored explanation.",
@@ -404,7 +406,7 @@
       "auditKey": {"type": "http", "scheme": "bearer", "description": "A static API key with scope audit (explain)."}
     },
     "parameters": {
-      "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": false, "description": "1..255 visible ASCII characters; the same key with the same request replays the stored outcome (24 h retention), with another request 409.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}},
+      "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": false, "description": "1..255 visible ASCII characters, sent at most once (a second Idempotency-Key header is 400 DUPLICATE_HEADER); the same key with the same request replays the stored outcome (24 h retention), with another request 409.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}},
       "JobId": {"name": "jobId", "in": "path", "required": true, "description": "A run1: request run ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^run1:[0-9a-f-]{36}$"}},
       "EvidenceId": {"name": "evidenceId", "in": "path", "required": true, "description": "An ev1: evidence ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^ev1:[0-9a-f]{64}$"}},
       "QueryId": {"name": "queryId", "in": "path", "required": true, "description": "A qp1: query ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^qp1:[0-9a-f]{64}$"}},
@@ -420,7 +422,7 @@
       "Allow": {"description": "The methods of the path (405 only).", "schema": {"type": "string"}}
     },
     "responses": {
-      "BadRequest": {"description": "Malformed request or invalid field (fields lists fixed field paths only).", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "INVALID_QUERY_PARAMETER", "message": "A query parameter is unknown, repeated or not correctly encoded.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false, "fields": [{"field": "depth"}]}}}},
+      "BadRequest": {"description": "Malformed request or invalid field (fields lists fixed field paths only), or a repeated Authorization or Idempotency-Key header (DUPLICATE_HEADER).", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "INVALID_QUERY_PARAMETER", "message": "A query parameter is unknown, repeated or not correctly encoded.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false, "fields": [{"field": "depth"}]}}}},
       "Unauthorized": {"description": "Missing or invalid API key.", "headers": {"WWW-Authenticate": {"$ref": "#/components/headers/WWW-Authenticate"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "AUTH_REQUIRED", "message": "Authentication is required: send an API key as a Bearer token.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},
       "Forbidden": {"description": "Valid key without the route's scope.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "FORBIDDEN", "message": "The API key is not authorized for this operation.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},
       "NotFound": {"description": "Unknown job, evidence, query or node.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "EVIDENCE_NOT_FOUND", "message": "No stored evidence exists with this ID.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},

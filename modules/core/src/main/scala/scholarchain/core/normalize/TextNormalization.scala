@@ -5,8 +5,8 @@ import java.util.Locale
 import scala.util.matching.Regex
 
 /**
- * The shared title and name normalization (CONTRACTS.md section 2.2; Phase 4 proposal, awaiting
- * human sign-off as a normalization rule). `WorkRecord.normalizedTitle` and
+ * The shared title and name normalization (CONTRACTS.md section 2.2; approved by the human as a
+ * normalization rule 2026-11-08, G2-4). `WorkRecord.normalizedTitle` and
  * `AuthorMention.normalizedName` are produced by these functions in every job and every language;
  * other implementations cite this rule rather than redefine it. Both functions are pure,
  * deterministic, locale-independent (`Locale.ROOT`) and idempotent, and both reject input that is

@@ -5,7 +5,7 @@ import java.util.UUID
 /**
  * Run ID source (CONTRACTS.md section 3.7). A run ID is `run1:` followed by a random UUID version 4
  * in lowercase canonical form. It contains no timestamp. Generators are injected so that tests are
- * deterministic. Status: proposed, awaiting human sign-off.
+ * deterministic. Status: approved by the human 2026-11-07 (D1, CONTRACTS.md section 10 item 2).
  */
 trait RunIdGenerator {
   def nextRunId(): String

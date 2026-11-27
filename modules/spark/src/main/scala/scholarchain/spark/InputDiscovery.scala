@@ -56,12 +56,37 @@ final case class DiscoveredInputs(
  */
 object InputDiscovery {
 
-  /** The policy versions a graph run requires in the entity-resolution run manifest. */
+  /**
+   * The policy versions a graph run requires in the entity-resolution run manifest. Phase 11 (human
+   * decision G11-1): `cluster` is `er-cluster-v2`, the cluster policy with the cannot-link rule.
+   * Output under the superseded `er-cluster-v1` (written before the cannot-link fix) is refused,
+   * fail closed, so it is never silently turned into a graph.
+   */
   val ExpectedErPolicyVersions: Map[String, String] = Map(
     "resolved-works" -> ResolvedWork.PolicyVersion,
     "authorship" -> "er-authorship-v1",
-    "cluster" -> "er-cluster-v1"
+    "cluster" -> "er-cluster-v2"
   )
+
+  /**
+   * Policy versions that an entity-resolution run manifest records only when the matching stage ran
+   * (the adjudication entries exist only for a run with adjudication settings, ER.md section 11.2).
+   * When such a key is present it must hold the given value. Phase 11 (human decision G11-2):
+   * `adjudication-mapping` is `er-adjudication-map-v2`; a run under the superseded
+   * `er-adjudication-map-v1` (every LLM ACCEPT accepted) is refused, fail closed.
+   */
+  val ExpectedErPolicyVersionsIfPresent: Map[String, String] = Map(
+    "adjudication-mapping" -> "er-adjudication-map-v2"
+  )
+
+  /** Errors for every present conditional ER policy version that differs from the expected one. */
+  def conditionalErPolicyErrors(manifest: RunManifest): Vector[String] =
+    ExpectedErPolicyVersionsIfPresent.toVector.sorted.flatMap { (k, v) =>
+      manifest.policyVersions.get(k) match {
+        case Some(x) if x != v => Vector(s"policy version '$k' is '$x', expected '$v'")
+        case _ => Vector.empty
+      }
+    }
 
   /** The policy versions a graph run requires in the Hadoop run manifest. */
   val ExpectedHadoopPolicyVersions: Map[String, String] = Map(
@@ -171,7 +196,7 @@ object InputDiscovery {
           hadoopRunId,
           ExpectedErPolicyVersions,
           marker
-        )
+        ) ++ conditionalErPolicyErrors(manifest)
         if (es.isEmpty) Right(()) else Left(es)
       }
       _ <- {

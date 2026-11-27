@@ -95,9 +95,19 @@ object AdversarialFixtures {
   val NfdName = "José Müller"
   val CombiningName = "Zöẹ́ Marks-Person"
   val SupplementaryName = "𝒜lice Supplementary-𠀀Han"
-  val ZeroWidthName = "Ali​ce Zero‍Width"
-  val BidiName = "‮Bidi‬ Override-Name"
+  // Invisible and bidirectional controls are written as escapes (AG-05; review R-P11-1A F1, F5),
+  // so that the source reads as the compiler sees it; the runtime strings are unchanged
+  // (pinned code point by code point in scholarchain.tests.phase11.P11SourceHygieneSuite).
+  val ZeroWidthName = "Ali\u200Bce Zero\u200DWidth"
+  val BidiName = "\u202EBidi\u202C Override-Name"
   val MixedName = "Алексей Smith-Ηλίας"
+
+  /** Titles of the UniZero and UniBidi fixtures (escapes, AG-05). */
+  val UniZeroTitle = "Zero\u200BWidth Title Words"
+  val UniBidiTitle = "Bidi \u202Econtrol\u202C Title"
+
+  /** The byte order mark that starts the BOM and CRLF fixture file (escape, R-P11-1A F5). */
+  val Bom = "\uFEFF"
 
   def giantAuthors: Seq[(String, Option[String])] =
     (1 to GiantSize).map(i => a(f"Giant Member-G$i%02d"))
@@ -164,8 +174,8 @@ object AdversarialFixtures {
       acc("UniNfd", Seq(a(NfdName)), "Unicode Decomposed Name Paper", Some("2022")),
       acc("UniCombining", Seq(a(CombiningName)), "Stacked Combining Marks Café", Some("2022")),
       acc("UniSupp", Seq(a(SupplementaryName)), "Supplementary 𝒜lpha Plane", Some("2022")),
-      acc("UniZero", Seq(a(ZeroWidthName)), "Zero​Width Title Words", Some("2022")),
-      acc("UniBidi", Seq(a(BidiName)), "Bidi ‮control‬ Title", Some("2022")),
+      acc("UniZero", Seq(a(ZeroWidthName)), UniZeroTitle, Some("2022")),
+      acc("UniBidi", Seq(a(BidiName)), UniBidiTitle, Some("2022")),
       acc("UniMixed", Seq(a(MixedName)), "Смешанные Scripts Ελληνικά Title", Some("2022")),
       // same ORCID iD across records, and twice in one record
       acc(
@@ -630,7 +640,7 @@ object AdversarialFixtures {
     val trunc =
       write(dir.resolve("te1-truncated.xml"), Header + truncatedRecords.map(_.text).mkString)
     val bomText =
-      "﻿" + (Header + bomRecords.map(_.text).mkString + "</dblp>\n").replace("\n", "\r\n")
+      Bom + (Header + bomRecords.map(_.text).mkString + "</dblp>\n").replace("\n", "\r\n")
     val bom = write(dir.resolve("te1-bom-crlf.xml"), bomText)
     val common = write(
       dir.resolve("te1-common.xml"),

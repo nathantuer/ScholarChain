@@ -57,6 +57,10 @@ object ErrorCatalog {
       400,
       "The Idempotency-Key header must be 1 to 255 visible ASCII characters."
     ),
+    "DUPLICATE_HEADER" -> e(
+      400,
+      "The Authorization and Idempotency-Key headers may each be sent at most once."
+    ),
     "INVALID_JOB_ID" -> e(400, "The job ID is not a well-formed job ID."),
     "EMPTY_QUESTION" -> e(400, "The question is blank."),
     "QUESTION_TOO_LONG" -> e(400, "The question exceeds the maximum length."),

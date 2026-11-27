@@ -306,10 +306,10 @@ class SurroundingWhitespaceTest(unittest.TestCase):
 JAVA_IS_WHITESPACE_25 = (
     [chr(c) for c in range(0x09, 0x0E)]
     + [chr(c) for c in range(0x1C, 0x20)]
-    + [" ", " "]
+    + [" ", "\u1680"]
     + [chr(c) for c in range(0x2000, 0x2007)]
     + [chr(c) for c in range(0x2008, 0x200B)]
-    + [" ", " ", " ", "　"]
+    + ["\u2028", "\u2029", "\u205f", "\u3000"]
 )
 
 
@@ -415,7 +415,7 @@ class OrcidExternalIdRuleTest(unittest.TestCase):
             self.assertEqual(rec["dois"], [DOI_DS3], inner)
 
     def test_type_is_matched_case_insensitively_after_java_strip(self):
-        for t in ("doi", "DOI", "Doi", "dOi", " DOI ", "\tdoi\n", "　Doi "):
+        for t in ("doi", "DOI", "Doi", "dOi", " DOI ", "\tdoi\n", "\u3000Doi\u2003"):
             rec = only(orcid_xml(works(group(ext_id(t, DOI_DS3)))))
             self.assertEqual(rec["dois"], [DOI_DS3], repr(t))
             self.assertTrue(parsers.orcid_external_id_type_is_doi(t), repr(t))
@@ -423,7 +423,7 @@ class OrcidExternalIdRuleTest(unittest.TestCase):
     def test_other_types_and_look_alikes_are_not_doi(self):
         # U+0130 and U+0131 do not lower-case to i under Java toLowerCase(Locale.ROOT) or Python
         # str.lower; U+00A0 is not stripped; doi-like words are other types.
-        for t in ("doİ", "doı", "DOİ", " doi", "doi ", "dois", "d oi", "", None, "arxiv", "other-id"):
+        for t in ("doİ", "doı", "DOİ", "\xa0doi", "doi\xa0", "dois", "d oi", "", None, "arxiv", "other-id"):
             self.assertFalse(parsers.orcid_external_id_type_is_doi(t), repr(t))
         rec = only(orcid_xml(works(group(ext_id("doı", "not-a-doi")))))
         self.assertEqual(rec["dois"], [])
@@ -515,7 +515,7 @@ class OrcidBlankExternalIdTest(unittest.TestCase):
 
     def test_blank_or_missing_doi_value_is_skipped(self):
         missing = "<common:external-id><common:external-id-type>doi</common:external-id-type></common:external-id>"
-        for ext in (ext_id("doi", ""), ext_id("DOI", "  "), ext_id("doi", "\t\n　"), missing):
+        for ext in (ext_id("doi", ""), ext_id("DOI", "  "), ext_id("doi", "\t\n\u3000"), missing):
             res = orcid_xml(works(group(ext + ext_id("doi", DOI_DS3))))
             self.assertEqual(res.problems, [], ext)
             self.assertEqual((res.records[0]["dois"], res.records[0]["noncanonical"]), ([DOI_DS3], []), ext)
@@ -527,7 +527,7 @@ class OrcidBlankExternalIdTest(unittest.TestCase):
 
     def test_nbsp_value_is_not_blank(self):
         # U+00A0 is not Java whitespace: Hadoop does not skip it, and the DOI rule rejects it
-        res = orcid_xml(works(group(ext_id("doi", " "))))
+        res = orcid_xml(works(group(ext_id("doi", "\xa0"))))
         self.assertEqual((res.records, len(res.problems)), ([], 1))
         self.assertIn("malformed work DOI", res.problems[0].message)
 

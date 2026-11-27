@@ -1,9 +1,40 @@
 # ScholarChain core contracts (schema version 1)
 
-**Status: proposed, awaiting human sign-off.** Every stable-ID formula, encoding, normalization
-rule, and the pair canonicalization rule in this file need human sign-off (authority matrix gate,
-`docs/agents.md` §6). Until then, downstream modules may build against them, but no data produced
-with them is considered durable.
+**Status: every stable-ID formula, the `hash-v1` encoding, the normalization rules and the pair
+canonicalization rule in this file are signed off by the human** (authority matrix gate,
+`docs/agents.md` §6). The approvals are listed below and in §10; each cites its recorded decision:
+
+- §10 items 1-11 (`hash-v1` encoding, normalization, every Phase 3 formula of §3.5 including
+  `src1:`, run IDs, namespaces, pair order and consolidation, §9.1 change policy): D1 and D1a,
+  2026-11-07 (`docs/agent-runs/phase-03/human-gate.md`). The §9.1 pre-acceptance exception ended
+  with that sign-off.
+- `sw1:`, `mp1:`, `mc1:`, title and name normalization and blocking keys (§2.2, §2.3): G2-1 and
+  G2-4, 2026-11-08; `SourceWorkAttributes`: P4-l, 2026-11-08; the four D1 records: D1, 2026-11-12
+  (`docs/agent-runs/phase-04/decision-register.md`; §10.2).
+- `pe1:` and `ss1:`: human sign-off 2026-11-21 (Phase 6 decision register, round 2; §10.3); the
+  Phase 6 contracts: G6-0, DP-4/DP-6 and DR6-1, 2026-11-21.
+- `SummarySubjectType.INSTITUTION`: H8-4 (`docs/agent-runs/phase-08/decision-register.md`).
+- Phase 9 runtime contracts: H9-2 and G9-2 to G9-5, 2026-11-25 (§10.4); Phase 9 accepted (G9-16).
+- Phase 10 API contracts (§5.18, §7.4): Phase 10 accepted for local implementation (G10-3,
+  2026-11-26); `idempotencyKeySha256` ratified as a persisted key formula, not a stable entity ID,
+  and the lenient `ApiQueryRequest` reader exception to §6 ratified (G10-9, 2026-11-26;
+  `docs/agent-runs/phase-10/decision-register.md`).
+
+**Not separately signed off, or still pending:**
+
+- The four `DocumentType` values appended in Phase 8 for `ch1:` (§1, §3.5) rest on orchestrator
+  ruling O3, "recorded for the human's review; reversible before acceptance". No separate human
+  decision on O3 is recorded; the human accepted the Phase 8 local implementation, which contains
+  them, on 2026-11-24 (same register, "Closing decisions"). The `ch1:` formula itself is unchanged.
+- P4-k: the Semantic Scholar identifier verification is pending; core has no namespace, rule or
+  formula for it (§10.2).
+- §10.1 X1-X3 are deferred; X1 would need a new sign-off when it is done.
+
+Any change to a signed-off formula, encoding or rule is a new version and needs a new human
+sign-off (§3.4, §9.1). The stable-ID vector files keep their original file names and `status`
+fields (for example "proposed, awaiting human sign-off" in `vectors-p4-proposed.json`), because
+frozen vector files stay byte-identical (§9, §11.7); that field is historical text, not the current
+status.
 
 **Phase 3 acceptance and Phase 4 proposals.** The human approved §10 items 1-11 on 2026-11-07
 (`docs/agent-runs/phase-03/human-gate.md`, decisions D1 and D1a). The Phase 4 additions (§2.2,
@@ -365,7 +396,7 @@ wire value. "Canonical (A, B)" is §4.
 | Claim | `cl1:` | `H(scholarchain/cl1; queryId, 0-based ordinal, text)` |
 | Answer | `an1:` | `H(scholarchain/an1; queryId, evidenceBundleId, answerText)` |
 | Dataset snapshot node | `ds1:` | `ds1:<manifest key>:<snapshot>` (not hashed) |
-| Source record reference | `src1:` | `src1:<ns>:<normalized source record ID>` (not hashed), `ns` = `dblp` only, body = the §2.1 DBLP record key (`StableIds.sourceRecord`). Used in `SCHOLARCHAIN` provenance to cite a source record (§2.1, §3.6). A DBLP person record of PID `p` is `src1:dblp:homepages/<p>` (`StableIds.dblpPersonRecord`); `StableIds.dblpPidOfPersonRecord` gives the PID back and rejects any reference that is not under `homepages/`. Other namespaces are rejected until a form is added (additive). Added in review 03 R3-L1; proposed, needs sign-off (§10 item 11). |
+| Source record reference | `src1:` | `src1:<ns>:<normalized source record ID>` (not hashed), `ns` = `dblp` only, body = the §2.1 DBLP record key (`StableIds.sourceRecord`). Used in `SCHOLARCHAIN` provenance to cite a source record (§2.1, §3.6). A DBLP person record of PID `p` is `src1:dblp:homepages/<p>` (`StableIds.dblpPersonRecord`); `StableIds.dblpPidOfPersonRecord` gives the PID back and rejects any reference that is not under `homepages/`. Other namespaces are rejected until a form is added (additive). Added in review 03 R3-L1; approved by the human 2026-11-07 (D1a, §10 item 11). |
 | Run | `run1:` | `run1:<lowercase UUID version 4>`, §3.7 |
 | Source work record (Phase 4, **approved 2026-11-08, G2-1**) | `sw1:` | `H(scholarchain/sw1; sourceType, normalized sourceRecordId)` (§2.1, normalize-first). Names one work record as read from one source: a DBLP record and a Crossref record that share a DOI have one work ID `w1:doi:` and two `sw1:` IDs. Same inputs as `wf1:`, different tag, so the two never collide. `SCHOLARCHAIN` is rejected. Keys `MentionTeam` and is a side of a `WORK_WORK` candidate (§5.3). |
 | Mention pair (Phase 4, **approved 2026-11-08, G2-1**) | `mp1:` | `H(scholarchain/mp1; A, B)` with (A, B) the canonical order (§4) of two `am1:` IDs; self-pairs rejected. The work is not an input, because an `am1:` ID already names one position of one source work. |
@@ -1639,7 +1670,7 @@ binding and rank binding above).
 | `recordedAt` | ISO-8601 UTC instant ending in `Z` |
 | `provenance` | `SCHOLARCHAIN` runtime provenance (§5.1); `sourceRecordIds` = the answer ID |
 
-### 5.18 API contracts (Phase 10, work order D10-1; human decisions D10-D3 to D10-D6; proposed, pending review R-P10-1)
+### 5.18 API contracts (Phase 10, work order D10-1; human decisions D10-D3 to D10-D6; accepted 2026-11-26, G10-3; `idempotencyKeySha256` ratified, G10-9)
 
 Shared by services, storage, rag and `tests/**`. Sources: `model/ApiContracts.scala` (types),
 `validation/ApiValidators.scala` (rules, §7.4), `json/ApiHashes.scala`. **No new stable-ID formula
@@ -2350,7 +2381,7 @@ of `Validators` call these rules, so `Validators.given` alone applies them; impo
   `answerSha256` 64 lowercase hex; `recordedAt` UTC instant. The hash cannot be recomputed from the
   audit record alone: the auditor recomputes it from the stored answer with `AnswerHash.sha256`.
 
-### 7.4 Validation of the Phase 10 API contracts (work order D10-1; proposed)
+### 7.4 Validation of the Phase 10 API contracts (work order D10-1; accepted 2026-11-26, G10-3)
 
 `validation/ApiValidators.scala`; import `ApiValidators.given`. Every rule has a failing case in
 `Phase10ContractSuite` that asserts its path and message fragment.
@@ -2481,14 +2512,14 @@ PID
 `contracts/v1/field-sets.json` pins the sorted top-level key set of every v1 record type.
 `ContractSuite` checks that each frozen file and each Scala record has exactly that set.
 
-Phase 4 (additive, proposed): four positive examples, `mention-team.json`,
+Phase 4 (additive; approved 2026-11-08, G2-2): four positive examples, `mention-team.json`,
 `mention-authorship.json`, `mention-pair-candidate.json` and `match-candidate.json` (25 positive
 files in total; `field-sets.json` gains their four entries and no existing entry changes), and six
 negatives: `mention-pair-wrong-order.json`, `mention-pair-position-outside-team.json`,
 `mention-pair-team-size-one.json`, `mention-team-duplicate-mention.json`,
 `match-candidate-unsorted-block-keys.json`, `match-candidate-self-pair.json`.
 
-Phase 4 A4 (additive, proposed): one positive example, `unsupported-identifier.json` (26 positive
+Phase 4 A4 (additive; approved 2026-11-08, G2-10): one positive example, `unsupported-identifier.json` (26 positive
 files in total; `field-sets.json` gains its entry and no existing entry changes), and one negative,
 `unsupported-identifier-supported-namespace.json`.
 
@@ -2519,7 +2550,7 @@ the §3.1 encoding with the Python standard library only (no ScholarChain code) 
 `StableIdVectorSuite` checks every vector against the Scala functions, requires a vector for every
 hashed kind, and checks that the frozen sample IDs appear among the vectors.
 
-The proposed Phase 4 kinds have their own script and file, so `vectors-v1.json` stays
+The Phase 4 kinds (approved 2026-11-08, G2-1; the file keeps its original status text) have their own script and file, so `vectors-v1.json` stays
 byte-identical: `src/test/python/stable_id_vectors_p4.py` writes
 `src/test/resources/stable-ids/vectors-p4-proposed.json` (status field "proposed, awaiting human
 sign-off"; 12 vectors of `sw1`, `mp1` and `mc1`). To regenerate:
@@ -2576,7 +2607,7 @@ written by `src/test/python/stable_id_vectors_p9_ranking.py` from the frozen `ra
 unchanged). No frozen example changes, and `vectors-v1.json`, `vectors-p4-proposed.json` and
 `vectors-p6-proposed.json` stay byte-identical.
 
-Phase 10 D10-1 (additive; proposed): four positive v1 examples, `job-record.json` (a `RUNNING`
+Phase 10 D10-1 (additive; accepted 2026-11-26, G10-3): four positive v1 examples, `job-record.json` (a `RUNNING`
 job), `api-idempotency-record.json` (an asynchronous outcome), `query-execution-trace.json` (every
 availability marker) and `evidence-index-entry.json` (51 positive v1 files in `ContractSuite`;
 `field-sets.json` gains their four entries and no existing entry changes). There is one more file,
@@ -2637,6 +2668,9 @@ optional field, is a new schema version of that record.**
 
 
 ## 10. Items needing human sign-off
+
+Status: items 1-11 are signed off (D1 and D1a, 2026-11-07, `docs/agent-runs/phase-03/human-gate.md`).
+The list is kept as the record of what was signed off.
 
 1. The `hash-v1` encoding (§3.1), normalization and whitespace rules (§3.2), hash and rendering
    (§3.3), and versioning policy (§3.4).
@@ -3308,7 +3342,7 @@ formula, tag, field order, codec, validator, frozen example or wire value change
 ever fails after a uPickle or codec change, every stored `RANKING` evidence ID would change; that
 is a stable-ID change for human sign-off.
 
-### 11.17 Phase 10 work order D10-1 (API contracts; additive; proposed, pending review R-P10-1)
+### 11.17 Phase 10 work order D10-1 (API contracts; additive; accepted 2026-11-26, G10-3; `idempotencyKeySha256` ratified, G10-9)
 
 Authority: work order D10-1 (`docs/agent-runs/phase-10/work-orders/D10-1.md`) and human decisions
 D10-D3 to D10-D6 (`docs/agent-runs/phase-10/decision-register.md`).
@@ -3344,3 +3378,15 @@ it is treated as formula-class.
   Services must bound the request body size before parsing, because the list bounds are checked
   after reading.
 - tests (T10-1, T10-2): may assert on these contracts. hadoop, entity-resolution, spark: none.
+
+### 11.18 Phase 11 work order D11-1 (review R-P11-1A F2 and F5; text and test sources only)
+
+**Text and comments only.** No formula, tag, field order, record, field set, wire value, ordinal,
+codec, validator, frozen example, vector file or stable ID changes.
+
+| Finding | Change |
+|---|---|
+| F2 | The top status note no longer says that every formula awaits sign-off and that no data is durable. It lists each recorded approval (D1/D1a, G2, P4-l, D1 2026-11-12, the Phase 6 round 2 sign-off, G6-0, H8-4, H9-2 and G9-2 to G9-5, G10-3, G10-9) and names what is not separately signed off or still pending (O3 `DocumentType` values, P4-k, X1-X3). Same correction in the §3.5 `src1:` row, the §5.18, §7.4 and §11.17 headings, §9, a status line under §10, and the Scaladoc of `StableIds`, `SourceRecordIds`, `IdEncoding`, `Pairs`, `RunIds`, `Namespaces`, `ScholarChainConfig`, `PairConsolidation`, `PreResolutionRecords` and `TextNormalization`, and the comments of `UnsupportedIdentifierSuite`, `Phase4Samples` and `PreResolutionSuite`. `vectors-p4-proposed.json` (status field) and `vectors-p6-proposed.json` are **not** changed: vector files stay byte-identical (§9, §11.7) and `StableIdVectorSuite` pins both status fields; a comment there says the field is historical. Change-log headings §11.5 and §11.6 stay as written, as records of their time. |
+| F5 | `NormalizationSuite` writes its zero-width and byte order mark characters as `\u` escapes instead of raw characters; the runtime strings are identical. |
+
+**Downstream impact.** None: no type, value or behaviour changes.

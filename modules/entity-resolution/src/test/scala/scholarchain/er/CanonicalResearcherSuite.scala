@@ -248,7 +248,7 @@ class CanonicalResearcherSuite extends munit.FunSuite {
     val m = run.researchers.merges
     assertEquals(m.size, 1)
     assertEquals(m.head.rule, SharedIdMerge.Rule)
-    assertEquals(m.head.rule, "er-cluster-v1:merge-shared-verified-id")
+    assertEquals(m.head.rule, "er-cluster-v2:merge-shared-verified-id")
     assertEquals(m.head.sharedIds, Vector(SharedId("r1:orcid", s"r1:orcid:${Fixtures.OrcidA}")))
     assertEquals(m.head.clusters.size, 2)
     assertEquals(m.head.size, 4)

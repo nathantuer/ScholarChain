@@ -263,11 +263,18 @@ class T10ApiRequiredSuite extends FunSuite {
       assertEquals(a2.body("jobId"), a1.body("jobId"))
       assertEquals(a2.header("Idempotent-Replayed"), Some("true"))
       assertError(h.query(q(Breadth), headers = akey), 409, "IDEMPOTENCY_CONFLICT")
+      // T11-1 (review R-P11-1B MINOR-1): strict. The JDK client cannot send every such value, so
+      // the raw socket client sends the octets exactly; every one is a 400, never a 200, and the
+      // workflow never runs. (Before: a Try-wrapped JDK send that accepted a 200 or an exception.)
+      val ran = h.outcomes.size
       Vector("", " " * 3, "k" * 256, "café").foreach { bad =>
-        val r = scala.util.Try(h.query(q(Breadth), headers = Vector("Idempotency-Key" -> bad)))
-        // The JDK client refuses some header values itself; any answer the server gives is a 400.
-        r.foreach(res => if (res.status != 200) assertError(res, 400, "INVALID_IDEMPOTENCY_KEY"))
+        val octets = new String(bad.getBytes("UTF-8"), "ISO-8859-1")
+        val res = scholarchain.tests.phase11.RawHttp
+          .query(h, q(Breadth), Vector(s"Idempotency-Key: $octets"))
+        assertEquals(res.status, 400, s"'$bad': ${res.body}")
+        assertEquals(res.code, "INVALID_IDEMPOTENCY_KEY", s"'$bad': ${res.body}")
       }
+      assertEquals(h.outcomes.size, ran, "no invalid Idempotency-Key reached the runtime")
       val long = h.query(q(Breadth), headers = Vector("Idempotency-Key" -> "k" * 256))
       assertError(long, 400, "INVALID_IDEMPOTENCY_KEY")
     }

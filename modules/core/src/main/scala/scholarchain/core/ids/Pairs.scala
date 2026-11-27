@@ -3,7 +3,8 @@ package scholarchain.core.ids
 /**
  * The single undirected-pair canonicalization (CONTRACTS.md section 4). Used by
  * CoauthorPairCandidate, CoauthorEdge, the coauthor edge ID, and the graph edge ID of every
- * undirected edge type. Status: proposed, awaiting human sign-off.
+ * undirected edge type. Status: approved by the human 2026-11-07 (D1, CONTRACTS.md section 10 items
+ * 4 and 10).
  *
  * Total order: unsigned byte-wise comparison of the UTF-8 encodings ([[IdEncoding.compareUtf8]]),
  * which is locale-independent. The canonical pair is (smaller, larger). Equal IDs (a self-pair) are

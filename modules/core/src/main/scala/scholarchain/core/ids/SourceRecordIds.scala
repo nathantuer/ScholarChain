@@ -4,7 +4,8 @@ import scholarchain.core.model.SourceType
 
 /**
  * The one normalized form of a source record ID per source (shared contract S4 amendment A2;
- * CONTRACTS.md section 2.1). Status: proposed, awaiting human sign-off.
+ * CONTRACTS.md section 2.1). Status: approved by the human 2026-11-07 (D1, CONTRACTS.md section 10
+ * item 6).
  *
  * Every `Provenance.sourceRecordIds` entry, every `WorkRecord.sourceRecordId`, and every source
  * record ID that a stable-ID function hashes (am1, wf1, vnf1, inf1, tpf1) is in this form.

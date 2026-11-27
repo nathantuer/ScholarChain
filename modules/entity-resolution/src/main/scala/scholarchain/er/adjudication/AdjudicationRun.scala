@@ -519,36 +519,32 @@ final class ProvenanceStore(dir: Path) {
   }
 
   /**
-   * O18 P3: the decision's outcome is the mapping of the response's decision, and its reason codes
+   * O18 P3: the decision's outcome is the mapping of the response's decision and reason codes
+   * (`AdjudicationVocabulary.mapping`; G11-2: a weak ACCEPT is UNRESOLVED), and its reason codes
    * hold every response reason code.
    */
   private def responseFits(d: MatchDecision, p: AdjudicationProvenance): Boolean = {
-    val outcome = p.responseDecision match {
-      case "ACCEPT" => Some(MatchOutcome.Accepted)
-      case "REJECT" => Some(MatchOutcome.Rejected)
-      case "ABSTAIN" => Some(MatchOutcome.Unresolved)
-      case _ => None
-    }
+    val outcome =
+      AdjudicationVocabulary.mapping(p.responseDecision, p.responseReasonCodes).map(_._1)
     outcome.contains(d.decision) && p.responseReasonCodes.nonEmpty &&
     p.responseReasonCodes.forall(d.reasonCodes.contains)
   }
 
   /**
-   * N5: the decision's reason codes are exactly what `er-adjudication-map-v1` can write: the one
-   * LLM code of its outcome, every prior code except `LLM_ELIGIBLE`, and otherwise only response
-   * vocabulary codes; never `LLM_ELIGIBLE`.
+   * N5: the decision's reason codes are exactly what `er-adjudication-map-v2` can write: the LLM
+   * codes of the mapping of the response (`AdjudicationVocabulary.mapping`; G11-2 adds
+   * `LLM_ACCEPT_WEAK_EVIDENCE` to a weak ACCEPT), every prior code except `LLM_ELIGIBLE`, and
+   * otherwise only response vocabulary codes; never `LLM_ELIGIBLE`.
    */
   private def reasonCodesFit(d: MatchDecision, p: AdjudicationProvenance): Boolean = {
     import AdjudicationVocabulary.*
-    val llm = d.decision match {
-      case MatchOutcome.Accepted => LlmAccept
-      case MatchOutcome.Rejected => LlmReject
-      case _ => LlmAbstain
-    }
+    val llm = mapping(p.responseDecision, p.responseReasonCodes)
+      .map(_._2)
+      .getOrElse(Vector(LlmAbstain))
     val kept = p.priorReasonCodes.filterNot(_ == "LLM_ELIGIBLE")
     // O18 P3: only the response's own codes (each in the vocabulary), not the whole vocabulary.
-    val allowed = kept.toSet ++ p.responseReasonCodes.filter(ReasonCodes.contains) + llm
-    d.reasonCodes.contains(llm) && kept.forall(d.reasonCodes.contains) &&
+    val allowed = kept.toSet ++ p.responseReasonCodes.filter(ReasonCodes.contains) ++ llm
+    llm.forall(d.reasonCodes.contains) && kept.forall(d.reasonCodes.contains) &&
     d.reasonCodes.forall(allowed.contains) && !d.reasonCodes.contains("LLM_ELIGIBLE")
   }
 

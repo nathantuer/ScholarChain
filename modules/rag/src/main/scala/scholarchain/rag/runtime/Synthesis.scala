@@ -267,8 +267,9 @@ final class ModelSynthesizer(transport: ModelTransport, temperature: Double) ext
     val d = DeterministicSynthesizer.synthesize(in)
     d.copy(
       modelId = transport.modelId,
-      inputTokens = in0.orElse(Some(0L)),
-      outputTokens = out0.orElse(Some(0L)),
+      // R-P11-1D NIT-3: a count the provider did not report (or no call) stays absent, never 0.
+      inputTokens = in0,
+      outputTokens = out0,
       reasonCodes = (d.reasonCodes :+ code).distinct,
       promptVersions = d.promptVersions ++ ModelSynthesizer.promptVersions
     )
@@ -312,8 +313,8 @@ final class ModelSynthesizer(transport: ModelTransport, temperature: Double) ext
                 claims.take(in.budgets.maxClaims),
                 transport.modelId,
                 transport.modelId,
-                inTok.orElse(Some(0L)),
-                outTok.orElse(Some(0L)),
+                inTok,
+                outTok,
                 Option
                   .when(claims.size > in.budgets.maxClaims)(AnswerReasonCode.BudgetExceeded)
                   .toVector,

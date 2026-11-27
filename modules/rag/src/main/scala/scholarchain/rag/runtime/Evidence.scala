@@ -31,6 +31,24 @@ final case class CoauthorEdgeRead(
     supportingWorksRef: Option[String]
 ) derives ReadWriter
 
+/**
+ * A coauthor edge as the Q1 neighbour listing returns it: the pair in canonical order and the
+ * edge's counts, without its supporting works (the listing does not read them). Review R-P11-1D
+ * MINOR-2: it is its own record type with its own source URN
+ * (`neptune:<run>:edge-listing:<graphEdgeId>`), so its evidence ID never collides with the Q2
+ * [[CoauthorEdgeRead]] of the same edge, and it never states an empty supporting-work list.
+ */
+final case class CoauthorEdgeListingRead(
+    researcherA: String,
+    researcherB: String,
+    windowLabel: String,
+    graphEdgeId: String,
+    coauthorEdgeId: String,
+    jointPublicationCount: Long,
+    firstYear: Long,
+    lastYear: Long
+) derives ReadWriter
+
 /** A path read with the bounded Q3 template (no precomputed `PathEvidence` existed). */
 final case class PathRead(
     windowLabel: String,
@@ -241,10 +259,24 @@ object EvidenceFacts {
                   o = pair
                 ) +: e.supportingWorkIds.map(w => f(P.SupportingWork, e.researcherA, w, None, pair))
               }
+            case "CoauthorEdgeListingRead" =>
+              parse[CoauthorEdgeListingRead](pl.record).map { e =>
+                Vector(
+                  f(
+                    P.DirectCollaboration,
+                    e.researcherA,
+                    int(e.jointPublicationCount),
+                    Some(e.windowLabel),
+                    o = Some(e.researcherB)
+                  )
+                )
+              }
             case "WorkRead" =>
               parse[WorkRead](pl.record).map(w =>
                 Vector(
-                  w.title.filter(_.strip().nonEmpty).map(t => f(P.WorkTitle, w.workId, t, None)),
+                  // R-P11-1D MINOR-1: a stored title that is not clean text (DisplayText.safe)
+                  // states no WORK_TITLE fact, so it is never drafted, prompted or rendered.
+                  w.title.filter(DisplayText.safe).map(t => f(P.WorkTitle, w.workId, t, None)),
                   w.year.map(y => f(P.WorkYear, w.workId, int(y), None)),
                   w.authorCount
                     .filter(_ >= 1)

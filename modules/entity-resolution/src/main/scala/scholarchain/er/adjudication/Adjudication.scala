@@ -16,7 +16,12 @@ import scholarchain.er.exact.ExactNamespace
 object AdjudicationVersions {
   val PromptVersion: String = "er-adjudication-prompt-v1"
   val ResponseSchemaVersion: String = "er-adjudication-response-v1"
-  val MappingVersion: String = "er-adjudication-map-v1"
+
+  /**
+   * v2 (G11-2, amended by G11-7): an ACCEPT with a weak-evidence code maps to UNRESOLVED (ER.md
+   * section 14.4).
+   */
+  val MappingVersion: String = "er-adjudication-map-v2"
   val LimitsVersion: String = "er-adjudication-limits-v1"
   val PathRule: String = "path:llm-adjudicated"
 }
@@ -78,6 +83,47 @@ object AdjudicationVocabulary {
   val LlmAccept: String = "LLM_ACCEPT"
   val LlmReject: String = "LLM_REJECT"
   val LlmAbstain: String = "LLM_ABSTAIN"
+
+  /**
+   * G11-2 (human decision, review R-P11-1C MINOR-1): the response codes that state insufficient or
+   * contradictory evidence. An ACCEPT that carries any of them is treated as an abstain: it maps to
+   * UNRESOLVED with [[LlmAbstain]] and [[LlmWeakAccept]] and creates no edge. Included: every
+   * `*_INCONSISTENT` code (the evidence of that field contradicts a match), `EVIDENCE_TOO_WEAK`
+   * (insufficient) and `EVIDENCE_CONTRADICTORY` (contradictory). Not included: the `*_CONSISTENT`
+   * codes and `COAUTHORS_SHARED`, which support a match, and `COAUTHORS_DISJOINT` (human decision
+   * G11-7, amending G11-2: disjoint co-author histories do not by themselves show different people,
+   * so the code is neutral, neither supporting nor weak).
+   */
+  val WeakEvidenceCodes: Vector[String] = Vector(
+    "NAME_INCONSISTENT",
+    "AFFILIATION_INCONSISTENT",
+    "TITLE_INCONSISTENT",
+    "VENUE_INCONSISTENT",
+    "YEARS_INCONSISTENT",
+    "IDENTIFIER_INCONSISTENT",
+    "EVIDENCE_TOO_WEAK",
+    "EVIDENCE_CONTRADICTORY"
+  )
+
+  /** Mapping code of an ACCEPT treated as abstain (G11-2); written after [[LlmAbstain]]. */
+  val LlmWeakAccept: String = "LLM_ACCEPT_WEAK_EVIDENCE"
+
+  /**
+   * The outcome and the `LLM_*` codes of a validated response decision and its reason codes
+   * (`er-adjudication-map-v2`): ACCEPT is ACCEPTED (`LLM_ACCEPT`) unless a code of
+   * [[WeakEvidenceCodes]] is present, then UNRESOLVED (`LLM_ABSTAIN`, `LLM_ACCEPT_WEAK_EVIDENCE`);
+   * REJECT is REJECTED (`LLM_REJECT`); ABSTAIN is UNRESOLVED (`LLM_ABSTAIN`). None for a decision
+   * outside the vocabulary.
+   */
+  def mapping(decision: String, codes: Vector[String]): Option[(MatchOutcome, Vector[String])] =
+    decision match {
+      case "ACCEPT" if codes.exists(WeakEvidenceCodes.contains) =>
+        Some((MatchOutcome.Unresolved, Vector(LlmAbstain, LlmWeakAccept)))
+      case "ACCEPT" => Some((MatchOutcome.Accepted, Vector(LlmAccept)))
+      case "REJECT" => Some((MatchOutcome.Rejected, Vector(LlmReject)))
+      case "ABSTAIN" => Some((MatchOutcome.Unresolved, Vector(LlmAbstain)))
+      case _ => None
+    }
 
   /**
    * Retired codes: never written (H16 Q2). `LLM_O8_REFUSED` marked an UNRESOLVED decision from an
@@ -799,12 +845,11 @@ object Adjudication {
     else if (!response.citedFields.forall(request.fieldNames.contains))
       Left("response cites a field that is not in the request")
     else {
+      // G11-2: an ACCEPT with a weak-evidence code is an abstain (UNRESOLVED, no edge).
       val (outcome, llmCodes) =
-        response.decision match {
-          case "ACCEPT" => (MatchOutcome.Accepted, Vector(LlmAccept))
-          case "REJECT" => (MatchOutcome.Rejected, Vector(LlmReject))
-          case _ => (MatchOutcome.Unresolved, Vector(LlmAbstain))
-        }
+        AdjudicationVocabulary
+          .mapping(response.decision, response.reasonCodes)
+          .getOrElse((MatchOutcome.Unresolved, Vector(LlmAbstain)))
       val rules = Vector(AdjudicationVersions.PathRule, AdjudicationVersions.MappingVersion)
       val spec = DecisionSpec(
         decision = outcome,

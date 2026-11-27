@@ -110,6 +110,14 @@ object ServiceConfig {
   private val EntryKeys = Set("id", "sha256", "scopes")
 
   /**
+   * The fixed error when `auth.keys-env` names a variable the environment does not hold. It names
+   * the setting only, never the variable's name, a hash or a value.
+   */
+  val KeysEnvAbsent: String =
+    s"$Root.auth.keys-env names an environment variable that is not set; " +
+      "auth.keys is not used when keys-env is set"
+
+  /**
    * Reads the configuration text (no system properties, no `${?VAR}` environment substitution) and
    * the injected environment (only the variable named by `auth.keys-env` is read). Every error is
    * collected; no error repeats a key, a hash or a secret value.
@@ -131,28 +139,33 @@ object ServiceConfig {
   ): Either[Vector[String], ServiceConfig] = {
     val c = root.getConfig(Root)
     val errors = Vector.newBuilder[String]
-    def get[A](key: String)(f: String => A): Option[A] =
-      Try(f(key)).toOption.orElse { errors += s"$Root.$key is missing or has the wrong type"; None }
+    // Review R-P11-1D NIT-6: exactly one error per key. A missing key, a key of the wrong type and
+    // a value outside its range all give the key's single message (which names the key only).
+    def read[A](key: String)(f: String => A): Option[A] = Try(f(key)).toOption
+    def checked[A](key: String, message: String)(f: String => A)(ok: A => Boolean): Option[A] = {
+      val v = read(key)(f).filter(ok)
+      if (v.isEmpty) errors += s"$Root.$key $message"
+      v
+    }
     def int(key: String, min: Int, max: Int): Int =
-      get(key)(c.getInt).filter(n => n >= min && n <= max).getOrElse {
-        errors += s"$Root.$key must be an integer in $min..$max"; min
-      }
+      checked(key, s"must be an integer in $min..$max")(c.getInt)(n => n >= min && n <= max)
+        .getOrElse(min)
     def long(key: String, min: Long, max: Long): Long =
-      get(key)(c.getLong).filter(n => n >= min && n <= max).getOrElse {
-        errors += s"$Root.$key must be an integer in $min..$max"; min
-      }
-    def str(key: String): String = get(key)(c.getString).getOrElse("")
+      checked(key, s"must be an integer in $min..$max")(c.getLong)(n => n >= min && n <= max)
+        .getOrElse(min)
+    def oneOf[A](key: String, wires: Vector[String])(f: String => Option[A]): Option[A] =
+      checked(key, s"must be one of ${wires.mkString(", ")}")(c.getString)(f(_).isDefined)
+        .flatMap(f)
 
-    val role = ServiceRole.fromWire(str("role")).getOrElse {
-      errors += s"$Root.role must be one of ${ServiceRole.values.map(_.wire).mkString(", ")}"
-      ServiceRole.QueryApi
-    }
-    val backend = Backend.fromWireOpt(str("backend")).getOrElse {
-      errors += s"$Root.backend must be one of ${Backend.values.map(_.wire).mkString(", ")}"
-      Backend.LocalFixture
-    }
+    val role = oneOf("role", ServiceRole.values.toVector.map(_.wire))(ServiceRole.fromWire)
+      .getOrElse(ServiceRole.QueryApi)
+    val backend = oneOf("backend", Backend.values.toVector.map(_.wire))(Backend.fromWireOpt)
+      .getOrElse(Backend.LocalFixture)
+    val host = checked("http.host", "must be a non-blank host name or address")(c.getString)(h =>
+      h.trim.nonEmpty
+    ).getOrElse("")
     val http = HttpSettings(
-      str("http.host"),
+      host,
       int("http.port", 0, 65535),
       int("http.handler-threads", 1, 512),
       int("http.handler-queue", 0, 10000),
@@ -197,8 +210,9 @@ object ServiceConfig {
       ApiIdempotency.MinRetentionSeconds,
       ApiIdempotency.MaxRetentionSeconds
     )
-    val rps = get("rate-limit.requests-per-second")(c.getDouble).filter(d => d > 0.0 && d <= 1e6)
-    if (rps.isEmpty) errors += s"$Root.rate-limit.requests-per-second must be positive"
+    val rps = checked("rate-limit.requests-per-second", "must be a number in (0, 1000000]")(
+      c.getDouble
+    )(d => d > 0.0 && d <= 1e6)
     val cfg = ServiceConfig(
       role,
       backend,
@@ -240,12 +254,18 @@ object ServiceConfig {
       env: Map[String, String],
       errors: collection.mutable.Builder[String, Vector[String]]
   ): Vector[ApiKeyEntry] = {
-    val envName = Try(c.getString("auth.keys-env")).toOption.filter(_.nonEmpty)
-    envName.filterNot(n => EnvNamePattern.matches(n)).foreach { _ =>
+    // Review R-P11-1D MINOR-3: once `auth.keys-env` is set, the key hashes come only from that
+    // variable. A set but invalid name, or a variable that is absent from the environment, is a
+    // configuration error; `auth.keys` from the file is then never used (no silent fallback).
+    val envSet = c.hasPathOrNull("auth.keys-env")
+    val envName = Try(c.getString("auth.keys-env")).toOption.filter(n => EnvNamePattern.matches(n))
+    if (envSet && envName.isEmpty)
       errors += s"$Root.auth.keys-env must be an environment variable name"
+    envName.filterNot(env.contains).foreach { _ =>
+      errors += ServiceConfig.KeysEnvAbsent
     }
     val fromEnv: Option[Vector[(String, String, Vector[String], Set[String])]] =
-      envName.filter(n => EnvNamePattern.matches(n)).flatMap(env.get).map { json =>
+      envName.flatMap(env.get).map { json =>
         Try(ujson.read(json)).toOption match {
           case Some(ujson.Arr(xs)) =>
             xs.toVector.map {
@@ -263,21 +283,23 @@ object ServiceConfig {
             Vector.empty
         }
       }
-    val raw = fromEnv.getOrElse {
-      Try(c.getConfigList("auth.keys").asScala.toVector).toOption
-        .getOrElse {
-          errors += s"$Root.auth.keys must be a list of {id, sha256, scopes}"
-          Vector.empty
-        }
-        .map { k =>
-          (
-            Try(k.getString("id")).getOrElse(""),
-            Try(k.getString("sha256")).getOrElse(""),
-            Try(k.getStringList("scopes").asScala.toVector).getOrElse(Vector.empty),
-            k.root().keySet().asScala.toSet
-          )
-        }
-    }
+    val raw =
+      if (envSet) fromEnv.getOrElse(Vector.empty)
+      else {
+        Try(c.getConfigList("auth.keys").asScala.toVector).toOption
+          .getOrElse {
+            errors += s"$Root.auth.keys must be a list of {id, sha256, scopes}"
+            Vector.empty
+          }
+          .map { k =>
+            (
+              Try(k.getString("id")).getOrElse(""),
+              Try(k.getString("sha256")).getOrElse(""),
+              Try(k.getStringList("scopes").asScala.toVector).getOrElse(Vector.empty),
+              k.root().keySet().asScala.toSet
+            )
+          }
+      }
     val entries = raw.flatMap { (id, sha, scopes, fields) =>
       if (!fields.subsetOf(EntryKeys)) {
         errors += s"$Root.auth.keys entries may hold only id, sha256 and scopes (never a raw key)"

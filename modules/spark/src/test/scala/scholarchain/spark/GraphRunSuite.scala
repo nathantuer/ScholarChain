@@ -244,6 +244,143 @@ class GraphRunSuite extends munit.FunSuite {
     )
   }
 
+  test("SP11-1 (G11-1): output under the superseded er-cluster-v1 is refused, fail closed") {
+    assertEquals(InputDiscovery.ExpectedErPolicyVersions("cluster"), "er-cluster-v2")
+    val (t, cfg) = fresh(
+      "er-cluster-v1",
+      erPolicies = Some(
+        InputDiscovery.ExpectedErPolicyVersions ++ Map(
+          "cluster" -> "er-cluster-v1",
+          "scoring" -> "er-v1"
+        )
+      )
+    )
+    assertFailsWithoutOutput(t, cfg, "policy version 'cluster' is 'er-cluster-v1'")
+    val d = InputDiscovery.discover(t.curatedRoot, HadoopRun, t.erRoot, ErRun, new Configuration())
+    assertEquals(
+      d.left.toOption.get,
+      Vector("policy version 'cluster' is 'er-cluster-v1', expected 'er-cluster-v2'")
+    )
+  }
+
+  test("SP11-1 (G11-2): a present adjudication-mapping must be er-adjudication-map-v2") {
+    val v1 = fresh(
+      "er-adjudication-map-v1",
+      erPolicies = Some(
+        InputDiscovery.ExpectedErPolicyVersions ++ Map(
+          "adjudication-mapping" -> "er-adjudication-map-v1",
+          "scoring" -> "er-v1"
+        )
+      )
+    )
+    assertFailsWithoutOutput(
+      v1._1,
+      v1._2,
+      "policy version 'adjudication-mapping' is 'er-adjudication-map-v1'"
+    )
+    val d1 =
+      InputDiscovery.discover(
+        v1._1.curatedRoot,
+        HadoopRun,
+        v1._1.erRoot,
+        ErRun,
+        new Configuration()
+      )
+    assertEquals(
+      d1.left.toOption.get,
+      Vector(
+        "policy version 'adjudication-mapping' is 'er-adjudication-map-v1', expected " +
+          "'er-adjudication-map-v2'"
+      )
+    )
+    // The current label is accepted; a run without adjudication (no key) is accepted too (the
+    // default fixture, used by every end-to-end test).
+    val (t2, _) = fresh(
+      "er-adjudication-map-v2",
+      erPolicies = Some(
+        InputDiscovery.ExpectedErPolicyVersions ++ Map(
+          "adjudication-mapping" -> "er-adjudication-map-v2",
+          "scoring" -> "er-v1"
+        )
+      )
+    )
+    val d2 =
+      InputDiscovery.discover(t2.curatedRoot, HadoopRun, t2.erRoot, ErRun, new Configuration())
+    assert(d2.isRight, d2.toString)
+    val (t3, _) = fresh("er-adjudication-absent")
+    val d3 =
+      InputDiscovery.discover(t3.curatedRoot, HadoopRun, t3.erRoot, ErRun, new Configuration())
+    assert(d3.isRight, d3.toString)
+  }
+
+  test("SP11-1 F6: paths.max-hops is bounded by MaxMaxHops (50)") {
+    assertEquals(GraphRunConfig.MaxMaxHops, 50)
+    val ok = GraphRunConfig.parse(ConfigText.replace("max-hops = 4", "max-hops = 50"))
+    assertEquals(ok.map(_.maxHops), Right(50))
+    val bad = GraphRunConfig.parse(ConfigText.replace("max-hops = 4", "max-hops = 51"))
+    assertEquals(bad.left.toOption.get, Vector("paths.max-hops must be at most 50, got 51"))
+    val huge = GraphRunConfig.parse(ConfigText.replace("max-hops = 4", "max-hops = 500"))
+    assert(
+      huge.left.exists(_.contains("paths.max-hops must be at most 50, got 500")),
+      huge.toString
+    )
+  }
+
+  test("SP11-1 F3: a benchmark file over the byte cap fails closed before it is read") {
+    val dir = JFiles.createDirectories(tmp.resolve("f3-bytes"))
+    val pairs = dir.resolve("pairs.txt")
+    val text = s"$Ann $Bob\n"
+    JFiles.writeString(pairs, text)
+    val bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length.toLong
+    val cfg = GraphRunConfig
+      .parse(
+        ConfigText.replace("benchmark-pairs = \"default\"", s"benchmark-pairs = \"${pairs.toUri}\"")
+      )
+      .fold(es => fail(es.mkString), identity)
+    val conf = new Configuration()
+    // Exactly at a configured cap: read and parsed.
+    val at = GraphRun.benchmarkPairs(cfg, conf, maxBytes = bytes)
+    assertEquals(at.map(_.pairs.map(_.size)), Right(Some(1)))
+    // One byte over a small configured cap: refused with the typed paths.benchmark-pairs error.
+    val over = GraphRun.benchmarkPairs(cfg, conf, maxBytes = bytes - 1)
+    assertEquals(
+      over.left.toOption.get,
+      Vector(
+        s"paths.benchmark-pairs: '${pairs.toUri}' is too large: $bytes bytes exceed the limit " +
+          s"of ${bytes - 1} bytes"
+      )
+    )
+    assertEquals(PathsJob.MaxBenchmarkBytes, 8L * 1024 * 1024)
+  }
+
+  test("SP11-1 F3: GraphRun refuses an oversize benchmark file (default cap) with no output") {
+    val (t, _) = fresh("f3-oversize")
+    val pairs = tmp.resolve("f3-oversize").resolve("pairs.txt")
+    // A sparse file one byte over the default cap. Its bytes are zeros: if it were read, the
+    // parser would report a malformed line instead of the size error.
+    val raf = new java.io.RandomAccessFile(pairs.toFile, "rw")
+    try raf.setLength(PathsJob.MaxBenchmarkBytes + 1)
+    finally raf.close()
+    val cfg = tmp.resolve("f3-oversize").resolve("bench.conf")
+    JFiles.writeString(
+      cfg,
+      ConfigText.replace("benchmark-pairs = \"default\"", s"benchmark-pairs = \"${pairs.toUri}\"")
+    )
+    GraphRun.execute(args(t, cfg), new Configuration()) match {
+      case Right(s) => fail(s"expected a failure, got: $s")
+      case Left(f) =>
+        assertEquals(f.code, 1)
+        assertEquals(
+          f.messages,
+          Vector(
+            s"paths.benchmark-pairs: '${pairs.toUri}' is too large: ${PathsJob.MaxBenchmarkBytes + 1} " +
+              s"bytes exceed the limit of ${PathsJob.MaxBenchmarkBytes} bytes"
+          )
+        )
+    }
+    assertEquals(filesUnder(t.graphDir), Vector.empty)
+  }
+
   test("session ownership: GraphRun refuses to use or stop a session it did not create") {
     val (t, cfg) = fresh("live-session")
     val spark =

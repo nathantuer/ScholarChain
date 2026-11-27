@@ -80,6 +80,17 @@ object GraphRunConfig {
   val DefaultKcoreMaxIterations: Int = 100
 
   /**
+   * Upper bound of `paths.max-hops` (review R-P11-1A F6): 50. Job 5 rebuilds every found path with
+   * one join per hop in a single logical plan (`PathsJob.benchmark`), so the bound caps that plan
+   * at 50 chained joins and keeps Catalyst planning and plan depth bounded. 50 is the default hop
+   * cap of the estimate searches (`DefaultEstimateMaxHops`), so no benchmark query can search
+   * further than the estimates do by default; it is above every configured value (the Phase 6 EMR
+   * run used 6) and well above the runtime path bound of 3 hops (CONTRACTS.md, plan parameter
+   * `maxHops` 1..3).
+   */
+  val MaxMaxHops: Int = 50
+
+  /**
    * Parses configuration text. JSON is a subset of HOCON, so one parser reads both. Left with every
    * problem found.
    */
@@ -174,6 +185,10 @@ object GraphRunConfig {
       s"checkpoint-interval must be at least 1, got ${c.checkpointInterval}"
     )
     need(c.maxHops >= 1, s"paths.max-hops must be at least 1, got ${c.maxHops}")
+    need(
+      c.maxHops <= MaxMaxHops,
+      s"paths.max-hops must be at most $MaxMaxHops, got ${c.maxHops}"
+    )
     need(c.maxSources >= 0, s"paths.max-sources must not be negative, got ${c.maxSources}")
     need(
       c.sampledSources >= 0,

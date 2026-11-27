@@ -107,8 +107,8 @@ enum ConfigSource {
 }
 
 /**
- * Versioned HOCON configuration loader (CONTRACTS.md section 8). Status: proposed, awaiting human
- * sign-off.
+ * Versioned HOCON configuration loader (CONTRACTS.md section 8). Status: accepted with Phase 3 by
+ * the human 2026-11-07; the Hadoop keys of section 8.1 approved 2026-11-08 (G2-9).
  *
  * Precedence, highest first:
  *   1. an environment variable from [[ConfigLoader.EnvironmentMapping]] (the environment is an

@@ -675,7 +675,10 @@ class T10PersistenceTraceSuite extends FunSuite with T10Helpers {
       )
     )
     w.wf.run("How many distinct coauthors does Nadia Novak have?", Trace) match {
-      case Left(e) => assert(e.code.nonEmpty) // a refusal records nothing to check here
+      // T11-1 (review R-P11-1D MINOR-4): strict. "A retrieval failure is noted, never fatal"
+      // (Stages.scala), and the same question answers in the test above, so a refusal here is
+      // the regression itself. (Before: `case Left(e) => assert(e.code.nonEmpty)` passed on it.)
+      case Left(e) => fail(s"a failed semantic retrieval made the question fatal: ${e.code}")
       case Right(r) =>
         assertEquals(r.trace.indexesQueried.availability, TraceAvailability.NotInstrumented)
         assertEquals(r.trace.metadataFilters.availability, TraceAvailability.NotInstrumented)

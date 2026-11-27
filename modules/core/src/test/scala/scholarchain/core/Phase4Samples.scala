@@ -5,7 +5,7 @@ import scholarchain.core.model.*
 
 /**
  * Synthetic samples of the Phase 4 pre-entity-resolution records (CONTRACTS.md section 5.3;
- * proposed, awaiting human sign-off). They extend the frozen DBLP sample work of [[Samples]]
+ * approved 2026-11-08, G2-2). They extend the frozen DBLP sample work of [[Samples]]
  * (`conf/example/CarberryS24`, two authors) and a synthetic OpenAlex work `W1000000001`. Feature
  * names and the feature-set version are illustrative placeholders: the Hadoop stage owns the
  * feature definitions. Every sample is valid; tests derive invalid variants with `copy`.

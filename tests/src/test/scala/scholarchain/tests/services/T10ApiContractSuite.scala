@@ -143,6 +143,21 @@ class T10ApiContractSuite extends FunSuite {
       h.get("/metrics", None)
       h.get("/metrics", Some(h.keys.query))
       h.get("/metrics", Some("nope"))
+      // T11-2 (SV11-1, review R-P11-1B NIT-2): two Authorization header lines on GET /metrics are
+      // 400 DUPLICATE_HEADER, the documented (metrics, 400).
+      assertError(
+        h.send(
+          "GET",
+          "/metrics",
+          key = None,
+          headers = Vector(
+            "Authorization" -> s"Bearer ${h.keys.read}",
+            "Authorization" -> s"Bearer ${h.keys.read}"
+          )
+        ),
+        400,
+        "DUPLICATE_HEADER"
+      )
       h.send("POST", "/healthz", Some("{}"))
       h.get("/v1/unknown")
       h.get("/v1/query/")

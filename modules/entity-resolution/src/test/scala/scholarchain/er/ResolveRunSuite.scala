@@ -309,9 +309,10 @@ class ResolveRunSuite extends munit.FunSuite {
     assertEquals(m.policyVersions.size, 11)
     assertEquals(
       m.policyVersions.get("cluster-merge"),
-      Some("er-cluster-v1:merge-shared-verified-id")
+      Some("er-cluster-v2:merge-shared-verified-id")
     )
-    assertEquals(m.policyVersions.get("cluster"), Some("er-cluster-v1"))
+    // G11-1 (cannot-link) is er-cluster-v2.
+    assertEquals(m.policyVersions.get("cluster"), Some("er-cluster-v2"))
     assertEquals(m.policyVersions.get("resolved-works"), Some("er-resolved-works-v1"))
     assertEquals(m.policyVersions.get("authorship"), Some("er-authorship-v1"))
     assertEquals(
@@ -509,7 +510,7 @@ class ResolveRunSuite extends munit.FunSuite {
       val rep = ujson.read(Files.readAllBytes(runDir(out).resolve(ResolveRun.ClusterReportFile)))
       val m = rep("researchers")("merges")
       assertEquals(m.arr.size, 1)
-      assertEquals(m(0)("rule").str, "er-cluster-v1:merge-shared-verified-id")
+      assertEquals(m(0)("rule").str, "er-cluster-v2:merge-shared-verified-id")
       assertEquals(m(0)("sharedIds")(0)("namespace").str, "r1:orcid")
       assertEquals(m(0)("sharedIds")(0)("id").str, s"r1:orcid:${Fixtures.OrcidA}")
       assertEquals(m(0)("size").num, 4.0)
@@ -517,7 +518,7 @@ class ResolveRunSuite extends munit.FunSuite {
       val manifest = ujson.read(Files.readAllBytes(runDir(out).resolve("run-manifest.json")))
       assertEquals(
         manifest("policyVersions")("cluster-merge").str,
-        "er-cluster-v1:merge-shared-verified-id"
+        "er-cluster-v2:merge-shared-verified-id"
       )
       // A rerun into another root gives byte-identical cluster outputs.
       val other = root.resolve("out-2")

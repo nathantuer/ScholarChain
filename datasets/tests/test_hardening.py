@@ -10,6 +10,7 @@ throwaway repository, never this repository's history.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -47,8 +48,15 @@ def run(argv, fetcher, **kw):
     return code, out.getvalue(), err.getvalue()
 
 
-def full_argv(repo: Path, *extra, url: str = URL, out: str = OUT):
-    return ["full", "--source", "dblp", "--url", url, "--out", str(repo / out), "--full-retrieval", *extra]
+# R-P11-1C MINOR-2: the committed manifest lists a publisher MD5 for dblp, so --expected-md5 is
+# mandatory. A well-formed placeholder serves tests that end before the checksum step; tests that
+# complete a download pass the MD5 of the served body.
+PLACEHOLDER_MD5 = "0" * 32
+
+
+def full_argv(repo: Path, *extra, url: str = URL, out: str = OUT, md5: str | None = PLACEHOLDER_MD5):
+    md5_args = [] if md5 is None else ["--expected-md5", md5]
+    return ["full", "--source", "dblp", "--url", url, "--out", str(repo / out), "--full-retrieval", *extra, *md5_args]
 
 
 def make_nested_repo(outer: Path) -> Path:
@@ -305,7 +313,7 @@ class IfMatchTest(unittest.TestCase):
     def test_first_get_sends_if_match_with_the_strong_etag(self):
         f = support.StubFetcher({URL: (200, self.BODY)}, etags={URL: '"v1"'})
         with support.temp_git_repo() as repo:
-            code, out, err = run(full_argv(repo), f, repo_root=repo)
+            code, out, err = run(full_argv(repo, md5=hashlib.md5(self.BODY).hexdigest()), f, repo_root=repo)
             self.assertEqual(code, 0, err)
             self.assertEqual((repo / OUT).read_bytes(), self.BODY)
         self.assertEqual(self.streams(f), [("STREAM", URL, 0, 3000, None, '"v1"')])
@@ -324,7 +332,7 @@ class IfMatchTest(unittest.TestCase):
         for etag in ('W/"weak"', None):
             f = support.StubFetcher({URL: (200, self.BODY)}, etags={URL: etag})
             with support.temp_git_repo() as repo:
-                code, out, err = run(full_argv(repo), f, repo_root=repo)
+                code, out, err = run(full_argv(repo, md5=hashlib.md5(self.BODY).hexdigest()), f, repo_root=repo)
                 self.assertEqual(code, 0, err)
             self.assertEqual(self.streams(f)[0][5], None, etag)
 
@@ -420,7 +428,7 @@ class CommittedManifestTest(unittest.TestCase):
         f = support.StubFetcher({EXTRA: (200, body)})
         with support.temp_git_repo() as repo:
             support.commit_file(repo, self.MANIFEST, widened((repo / self.MANIFEST).read_text(encoding="utf-8")))
-            code, out, err = run(full_argv(repo, url=EXTRA), f, repo_root=repo)
+            code, out, err = run(full_argv(repo, url=EXTRA, md5=hashlib.md5(body).hexdigest()), f, repo_root=repo)
             self.assertEqual(code, 0, err)
             self.assertEqual((repo / OUT).read_bytes(), body)
 
@@ -435,8 +443,8 @@ def core_rejects(ch: str) -> bool:
     Character.isISOControl, U+00A0, U+2007, U+202F; emulated from the Unicode categories."""
     cp = ord(ch)
     iso_control = cp <= 0x1F or 0x7F <= cp <= 0x9F
-    java_whitespace = (unicodedata.category(ch) in ("Zs", "Zl", "Zp") and ch not in "   ") or ch in "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f"
-    return iso_control or java_whitespace or ch in "   "
+    java_whitespace = (unicodedata.category(ch) in ("Zs", "Zl", "Zp") and ch not in "\xa0\u2007\u202f") or ch in "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f"
+    return iso_control or java_whitespace or ch in "\xa0\u2007\u202f"
 
 
 class DoiSyntaxTest(unittest.TestCase):
@@ -469,7 +477,7 @@ class DoiSyntaxTest(unittest.TestCase):
         self.assertFalse(parsers.orcid_is_valid("0000-0000-0001-0015\n"))
 
     def test_figure_space_and_narrow_no_break_space_are_rejected(self):
-        for ch in (" ", " ", " "):
+        for ch in ("\u2007", "\u202f", "\xa0"):
             for doi in (f"10.1000/a{ch}b", f"10.1000/ab{ch}"):
                 self.assertFalse(parsers.doi_syntax_ok(doi), f"U+{ord(ch):04X}")
                 self.assertIsNone(parsers.DOI_URL_RE.fullmatch(f"https://doi.org/{doi}"), f"U+{ord(ch):04X}")
@@ -485,9 +493,9 @@ class DoiSyntaxTest(unittest.TestCase):
         self.assertEqual(mismatches, [])
 
     def test_characters_core_accepts_stay_accepted(self):
-        for ch in ("​", "﻿", "é", "-", "(", "<"):
+        for ch in ("\u200b", "\ufeff", "é", "-", "(", "<"):
             self.assertTrue(parsers.doi_syntax_ok(f"10.1000/a{ch}b"), f"U+{ord(ch):04X}")
-        for ch in ("\u0085", " ", " ", " ", "　", " ", "\t"):
+        for ch in ("\u0085", "\u1680", "\u2028", "\u2029", "\u3000", " ", "\t"):
             self.assertFalse(parsers.doi_syntax_ok(f"10.1000/a{ch}b"), f"U+{ord(ch):04X}")
 
 

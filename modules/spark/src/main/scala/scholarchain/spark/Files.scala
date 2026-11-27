@@ -44,6 +44,39 @@ object Files {
     finally in.close()
   }
 
+  /**
+   * Reads an operator-supplied text file as UTF-8 only if it holds at most `maxBytes` bytes (review
+   * R-P11-1A F3). The size is checked from the file status before any byte is read, and the read
+   * itself stops as soon as more than `maxBytes` bytes have arrived (at most one 64 KiB buffer
+   * beyond the limit), so a file that grows after the check is also refused without being held
+   * whole. Left with the reason when the file is too large.
+   */
+  def readTextBounded(uri: String, maxBytes: Long, conf: Configuration): Either[String, String] = {
+    require(maxBytes >= 0 && maxBytes < Int.MaxValue, s"maxBytes out of range: $maxBytes")
+    val f = fs(uri, conf)
+    val p = path(uri)
+    val len = f.getFileStatus(p).getLen
+    if (len > maxBytes) Left(s"$len bytes exceed the limit of $maxBytes bytes")
+    else {
+      val in = f.open(p)
+      try {
+        val out = new ByteArrayOutputStream()
+        val buf = new Array[Byte](64 * 1024)
+        var total = 0L
+        var n = in.read(buf)
+        while (n >= 0 && total <= maxBytes) {
+          if (n > 0) {
+            out.write(buf, 0, n)
+            total += n
+          }
+          if (total <= maxBytes) n = in.read(buf)
+        }
+        if (total > maxBytes) Left(s"more than $maxBytes bytes were read (the limit)")
+        else Right(new String(out.toByteArray, StandardCharsets.UTF_8))
+      } finally in.close()
+    }
+  }
+
   /** Writes a small text file as UTF-8, replacing any file at the path. */
   def writeText(uri: String, text: String, conf: Configuration): Unit = {
     val out = fs(uri, conf).create(path(uri), true)

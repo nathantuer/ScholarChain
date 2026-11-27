@@ -10,9 +10,8 @@ import scholarchain.core.validation.Validators.given
 
 /**
  * P4-3: unsupported identifiers are preserved as opaque, labelled values and reported, never
- * silently dropped, never stable-ID inputs or match keys (CONTRACTS.md section 5.6; proposed,
- * awaiting human sign-off). Values are synthetic, in the shapes of
- * `datasets/schemas/phase4-fixtures.md`.
+ * silently dropped, never stable-ID inputs or match keys (CONTRACTS.md section 5.6; approved
+ * 2026-11-08, G2-10). Values are synthetic, in the shapes of `datasets/schemas/phase4-fixtures.md`.
  */
 class UnsupportedIdentifierSuite extends munit.FunSuite {
 

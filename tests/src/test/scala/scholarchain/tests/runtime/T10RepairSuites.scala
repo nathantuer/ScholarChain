@@ -631,17 +631,27 @@ class T10RefusalNoEchoSuite extends FunSuite with T10Helpers {
   }
 
   test("NIT-C: the request entry point's refusals repeat no question token") {
+    // T11-1 (review R-P11-1D NIT-1): the refusals are counted, so the test cannot pass vacuously
+    // when runRequest answers everything. (Before: no count.) The request entry point must refuse
+    // exactly the questions the question entry point (`run`) refuses, and at least one.
+    var refused = 0
+    val viaRun = grammarQuestions.take(12).filter(q => run(q)._2.isLeft)
+    val viaRequest = Vector.newBuilder[String]
     grammarQuestions.take(12).foreach { q =>
       val fx = T9Fixture.build()
       val req = T10RefusalNoEchoSuite.request(q)
       T9Fixture.workflow(fx).runRequest(req, Trace) match {
         case Left(QueryRequestError.Failed(e)) =>
+          refused += 1; viaRequest += q
           assertEquals(leaks(e.code + " " + e.message), Vector(), s"echoed: $q -> $e")
         case Left(QueryRequestError.Rejected(rs)) =>
+          refused += 1; viaRequest += q
           assertEquals(leaks(rs.toString), Vector(), s"echoed in a rejection: $q -> $rs")
         case Right(_) => ()
       }
     }
+    assert(refused >= 1, "the request entry point must reach refusals: none refused")
+    assertEquals(viaRequest.result(), viaRun, "both entry points refuse the same questions")
   }
 
   test("NIT-C: no refusal of the scripted LLM path repeats a question or model token") {

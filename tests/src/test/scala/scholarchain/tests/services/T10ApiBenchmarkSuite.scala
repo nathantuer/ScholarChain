@@ -61,6 +61,14 @@ class T10ApiBenchmarkSuite extends FunSuite {
     36 -> Set(RC.SemanticContextOnly)
   )
   private val abstains = Set(25, 26, 27)
+
+  /**
+   * T11-1 (review R-P11-1D NIT-2): which questions the runtime refuses, from the T9 benchmark's
+   * independent expectations (T9BenchmarkSuite: only T9-30, UNSUPPORTED_OPERATION); every other
+   * question answers. (Before: the outcome kind came only from the direct run, so a runtime that
+   * refused every question passed with status and code parity.)
+   */
+  private val refusedByOracle = Set(30)
   private val rankings: Map[Int, (String, (Vector[T9Oracle.Ranked], Vector[T9Oracle.Ranked]))] =
     Map(
       1 -> (C, Wh.ranking(C, 3)),
@@ -114,6 +122,12 @@ class T10ApiBenchmarkSuite extends FunSuite {
       val r = h.query(q(bq.question), Some(h.keys.query))
       val trace = r.header("X-Trace-Id").get
       val apiRun = Option(h.outcomes.get(trace)).getOrElse(fail(s"no run for $trace: $r"))
+      assertEquals(
+        direct.isLeft,
+        refusedByOracle.contains(n),
+        s"${bq.questionId}: refused by the runtime vs the T9 expectation: ${direct.left.toOption}"
+      )
+      assertEquals(r.status != 200, refusedByOracle.contains(n), s"${bq.questionId}: $r")
       direct match {
         case Left(e) =>
           // Refused by the runtime: the typed status and code, nothing stored to explain.

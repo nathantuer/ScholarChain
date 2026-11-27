@@ -333,8 +333,8 @@ object GraphFixtures {
       Vector.empty,
       IdEncoding.sortedDistinct(mentions),
       Vector.empty,
-      "er-cluster-v1",
-      derived(mentions, erUps, ErRun, ErLabel, Some("er-cluster-v1"))
+      "er-cluster-v2",
+      derived(mentions, erUps, ErRun, ErLabel, Some("er-cluster-v2"))
     )
 
   val researchers: Vector[CanonicalResearcher] = Vector(

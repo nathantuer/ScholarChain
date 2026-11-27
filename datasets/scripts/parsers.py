@@ -63,12 +63,12 @@ class ParseResult:
 DOI_REJECTED_CHARS = (
     "\x00-\x20"  # ISO controls U+0000-U+001F and SPACE U+0020 (Zs)
     "\x7f-\xa0"  # ISO controls U+007F-U+009F and NO-BREAK SPACE U+00A0 (Zs)
-    " "  # OGHAM SPACE MARK (Zs)
-    " - "  # EN QUAD .. HAIR SPACE (Zs), including FIGURE SPACE U+2007
-    "  "  # LINE SEPARATOR (Zl), PARAGRAPH SEPARATOR (Zp)
-    " "  # NARROW NO-BREAK SPACE (Zs)
-    " "  # MEDIUM MATHEMATICAL SPACE (Zs)
-    "　"  # IDEOGRAPHIC SPACE (Zs)
+    "\u1680"  # OGHAM SPACE MARK (Zs)
+    "\u2000-\u200a"  # EN QUAD .. HAIR SPACE (Zs), including FIGURE SPACE U+2007
+    "\u2028\u2029"  # LINE SEPARATOR (Zl), PARAGRAPH SEPARATOR (Zp)
+    "\u202f"  # NARROW NO-BREAK SPACE (Zs)
+    "\u205f"  # MEDIUM MATHEMATICAL SPACE (Zs)
+    "\u3000"  # IDEOGRAPHIC SPACE (Zs)
 )
 _DOI_BODY = rf"10\.[0-9]{{4,9}}(?:\.[0-9]+)*/[^{DOI_REJECTED_CHARS}]+"
 # fullmatch at every call site, and \Z rather than $, so a trailing newline is never accepted
@@ -155,8 +155,8 @@ def is_canonical_in_carrier(raw: str, normal: str, carriers: tuple) -> bool:
 # U+0009-U+000D, U+001C-U+001F, and the Zs, Zl, Zp characters except U+00A0, U+2007, U+202F.
 JAVA_WHITESPACE = frozenset(
     "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f"
-    "            "
-    "   　"
+    " \u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a"
+    "\u2028\u2029\u205f\u3000"
 )
 
 

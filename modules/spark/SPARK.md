@@ -80,7 +80,8 @@ GraphRun arguments to use on the cluster, exactly:
   `_work/` after publication, or by the failure clean-up before publication.
 - **`s3a://` everywhere (read in the code; S6 Part C item 4):** every root is checked by
   `CuratedLayout.validateRoot`, which accepts `s3a://` (tested in `ClusterSessionSuite`).
-  `--config` and the benchmark file (`paths.benchmark-pairs`) are read by `Files.readText` when the
+  `--config` is read by `Files.readText` and the benchmark file (`paths.benchmark-pairs`) by
+  `Files.readTextBounded` (size-checked first, §8d.1) when the
   path contains `:/` (Hadoop `FileSystem.get(uri, conf)`); a path without a scheme is read from the
   driver's local disk. Input discovery (`_SUCCESS`, run manifests, `_RUN_COMPLETE.json`,
   listings), the refusal checks, the Parquet and text reads, every staged write, the reports, the
@@ -117,7 +118,7 @@ Every key is under `scholarchain.graph` (`GraphRunConfig`). All are required exc
 | `windows.query-window` | the optional since-2015 query window on or off |
 | `shuffle-partitions` | >= 1; sets `spark.sql.shuffle.partitions` and the write repartition count |
 | `checkpoint-interval` | >= 1; iterations between checkpoints in iterative jobs (S2 onward) |
-| `paths.max-hops` | >= 1; the hop bound H of every benchmark query (job 5) |
+| `paths.max-hops` | 1..50 (`GraphRunConfig.MaxMaxHops`, review R-P11-1A F6); the hop bound H of every benchmark query (job 5). The upper bound exists because job 5 rebuilds found paths with one join per hop in a single logical plan, so 50 caps that plan at 50 chained joins (Catalyst planning time and plan depth). 50 equals the default `paths.estimate-max-hops`, is above every configured value (the Phase 6 EMR run used 6), and is well above the runtime path bound (`maxHops` 1..3, core CONTRACTS.md) |
 | `paths.max-sources` | >= 0; most distinct sources a benchmark-pairs file may name (job 5) |
 | `paths.sampled-sources` | >= 0; k, the sampled sources per component of the path-length estimate (job 5; work order default 16) |
 | `paths.benchmark-pairs` | `default` (the DP-6 default benchmark, §8d) or the absolute URI of a benchmark-pairs file (§8d) |
@@ -146,7 +147,12 @@ and writes nothing under the graph root. Checks, in order:
    and validates; `_RUN_COMPLETE.json` exists and parses (`RunCompletion.parse`);
    `GraphValidators.discoveryErrors` passes (stage `entity-resolution`, the Hadoop run in
    `parentRunIds`, policy versions `resolved-works` = `er-resolved-works-v1`, `authorship` =
-   `er-authorship-v1`, `cluster` = `er-cluster-v1`, marker valid and of the given run); and the
+   `er-authorship-v1`, `cluster` = `er-cluster-v2`, marker valid and of the given run), and, when
+   the manifest records the key (only runs with an adjudication stage do), `adjudication-mapping` =
+   `er-adjudication-map-v2` (`InputDiscovery.ExpectedErPolicyVersionsIfPresent`). Phase 11 (human
+   decisions G11-1, G11-2): output under the superseded `er-cluster-v1` or
+   `er-adjudication-map-v1`, written before the cannot-link and weak-ACCEPT fixes, is refused (exit
+   1, nothing written), never silently accepted; and the
    whole run folder verifies against the marker (`RunCompletion.verify`: no missing, extra, size,
    hash or line-count mismatch; line counts by the §6.4 rule on decompressed content).
 3. Input folders, each rendered with core `CuratedLayout` or `ResolutionLayout`, never globbed:
@@ -484,7 +490,7 @@ Spark-owned formats, not core contracts:
 | `PathsJob.benchmark` | rebuilt paths `collect()` | one row per answered query (at most pairs × windows plus the reverse sample), each at most H + 1 IDs |
 | `PathsJob.benchmark` | hop edges `collect()` | at most queries × H rows |
 | `PathsJob.run` | `OutputRows.check` counts; per window estimate counts | scalars |
-| `GraphRun.benchmarkPairs` | the benchmark file read on the driver | at most `MaxBenchmarkPairs` (10000) pairs |
+| `GraphRun.benchmarkPairs` | the benchmark file read on the driver | at most `MaxBenchmarkBytes` (8 MiB), checked from the file size before the file is read (review R-P11-1A F3); then at most `MaxBenchmarkPairs` (10000) pairs |
 | `GraphRun.analyticsOutput` | `groupBy("code").count().collect()`, `rejects.count()` | one row per code; scalar |
 | `CommunitiesJob.propagate` | per iteration `groupBy("windowLabel").count().collect()` of changed labels | one row per window with a change (at most 5) |
 | `CommunitiesJob.split` | `ComponentsJob.propagate`'s per-iteration change `count()` (the connected split) | a scalar |
@@ -797,7 +803,9 @@ Code: `PathsJob`.
 - `paths.benchmark-pairs` = an absolute URI: a **benchmark-pairs file** (spark-owned format): one
   query per line, `<source researcher ID> <target researcher ID>` separated by white space; blank
   lines and lines starting with `#` are ignored; duplicates are dropped; every ID must be an `r1:` or
-  `sr1:` ID; at most 10000 pairs and at most `paths.max-sources` distinct sources, otherwise the run
+  `sr1:` ID; at most 8 MiB (`PathsJob.MaxBenchmarkBytes`; the size is checked before the file is
+  read, so a larger file never reaches driver memory, review R-P11-1A F3), at most 10000 pairs and
+  at most `paths.max-sources` distinct sources, otherwise the run
   fails (exit 1) before job 4 and nothing is published. The SHA-256 of the file's UTF-8 text is recorded in the
   run manifest (`paths.benchmark-pairs.sha256`); the file is versioned by that hash.
 - The file is read and validated **before input discovery and before any Spark work** (review

@@ -15,17 +15,38 @@ Later work orders (ER-B to ER-E) extend it. Nothing here changes a core contract
 | `er-v1` | Scoring policy: weights, priors, thresholds (§8.3, §10.7); `policyVersion` of every deterministic-bibliographic and probabilistic decision | `scholarchain.er.scoring.ScoringPolicy.V1` |
 | `er-deterministic-v1` | The deterministic-bibliographic rule set (§10.2); prefix of its rule IDs | `scholarchain.er.decision.Pipeline.Rules` |
 | `er-pipeline-v1` | Pipeline rule parameters that change outcomes without being weights or thresholds (§10.8). Every line, by key (review R-ER-B2 NIT-5): `pipeline.version`; `pipeline.dbW1.features`, `pipeline.dbW1.conditions`, `pipeline.dbW1.minTitleTokens`, `pipeline.dbW1.minAuthors`, `pipeline.dbW1.titleStopwords`, `pipeline.dbW1.genericTitleWords`; `pipeline.dbM1.features`, `pipeline.dbM1.blockingFeatures`, `pipeline.dbM1.conditions`; `pipeline.dbM2.conditions`; `pipeline.mentionPersonRecord`; `pipeline.features.sharedCoauthorCap`, `pipeline.features.yearDistanceCap`, `pipeline.features.affiliationStopwords`; `pipeline.cap.splitNamespaces`, `pipeline.cap.workAuthoritativeDifferent`, `pipeline.cap.llmEligible`, `pipeline.cap.genericWork`, `pipeline.cap.genericWork.llmEligible`; `pipeline.nameOnly.nonNameEvidence`; `pipeline.insufficient.researcher`, `pipeline.insufficient.work`; `pipeline.dbA1`; `pipeline.exactId.multiValued` (25 lines); written into `rulesFired` after the path entry of every deterministic-bibliographic and probabilistic decision and of the `MENTION_PERSON_RECORD` deferral, but **not** of exact-path ACCEPTED or CONFLICT decisions (which carry `er-exact-policy-v1`); part of the `er-v1` digest | `scholarchain.er.scoring.PipelineRules` |
-| `er-cluster-v1` | Cluster construction, edge order, the binding cluster-conflict check and canonical researchers (§12); `policyVersion` of every `CanonicalResearcher`; rule `er-cluster-v1:cluster-conflict` | `scholarchain.er.cluster.ClusterPolicy`, `Clusters`, `CanonicalResearchers` |
+| `er-cluster-v2` | Cluster construction, edge order, the binding cluster-conflict check including the G11-1 cannot-link rule (§12.3, §12.7), and canonical researchers (§12); `policyVersion` of every `CanonicalResearcher`; rules `er-cluster-v2:cluster-conflict`, `er-cluster-v2:link-refused`, `er-cluster-v2:link-unchecked`, `er-cluster-v2:merge-shared-verified-id` | `scholarchain.er.cluster.ClusterPolicy`, `Clusters`, `SharedIdMerge`, `CanonicalResearchers` |
+| `er-cluster-v1` (superseded) | `er-cluster-v2` without the cannot-link rule: a REJECTED decision did not block a merge (open question Q5). No longer written | `ClusterPolicy.PreviousVersion` (label only) |
 | `er-resolved-works-v1` | The representative work ID of each work cluster and the `resolved-works` record (§13.2) | `scholarchain.er.resolve.ResolvedWorks` |
 | `er-authorship-v1` | `AuthorshipRecord` construction (§13.3); `provenance.policyVersion` of every authorship | `scholarchain.er.resolve.Authorships` |
 | `er-adjudication-prompt-v1` | LLM adjudication prompt template and request (§14.1, §14.2); the prompt part of `modelVersion` | `scholarchain.er.adjudication.PromptTemplate`, `Adjudication.buildRequest`; resource `src/main/resources/scholarchain/er/adjudication/er-adjudication-prompt-v1.txt` |
 | `er-adjudication-response-v1` | The strict response schema and validator (§14.3) | `scholarchain.er.adjudication.AdjudicationResponse.validate` |
-| `er-adjudication-map-v1` | Mapping of a validated response to a v1 `MatchDecision`, with the O8 binding (§14.4) and its provenance (§14.5); a `rulesFired` entry of every LLM decision | `scholarchain.er.adjudication.Adjudication.adjudicate`, `toDecision` |
+| `er-adjudication-map-v2` | Mapping of a validated response to a v1 `MatchDecision`, with the O8 binding (§14.4) and its provenance (§14.5), and since v2 the G11-2 rule as amended by G11-7 (an ACCEPT with a weak-evidence code is an abstain; `COAUTHORS_DISJOINT` is not a weak-evidence code); a `rulesFired` entry of every LLM decision | `scholarchain.er.adjudication.Adjudication.adjudicate`, `toDecision`, `AdjudicationVocabulary.mapping` |
+| `er-adjudication-map-v1` (superseded) | `er-adjudication-map-v2` without the G11-2 rule: every ACCEPT was ACCEPTED. No longer written | (label only) |
 | `er-adjudication-limits-v1` | Request text and list caps (500 code points, 50 entries), response length and error-echo bounds (§14.2, §14.3); recorded in every request | `scholarchain.er.adjudication.AdjudicationLimits` |
 
 **Amendment ER-C2, label `er-cluster-v1` kept.** ER-C2 adds the rule `er-cluster-v1:link-unchecked`
 (O12, §13.1). No run had written `er-cluster-v1` output before ER-C2 (ER-C1 was not wired into the
 runner), so the label is kept and the rule is part of its v1 definition.
+
+**Phase 11, labels `er-cluster-v2` and `er-adjudication-map-v2` (human decisions G11-1 and G11-2,
+review R-P11-1C MAJOR-1 and MINOR-1).** `er-cluster-v1` output has been recorded by real runs
+(ER-F2 run h1, §12.7), so the cannot-link rule needs a new label: `er-cluster-v2` = `er-cluster-v1`
+plus the cannot-link rule (§12.3, §12.7). Every rule name derived from the label moves with it
+(`er-cluster-v2:cluster-conflict`, `:link-refused`, `:link-unchecked`,
+`:merge-shared-verified-id`). The G11-2 weak-ACCEPT rule changes the LLM mapping, so its label is
+`er-adjudication-map-v2` (§14.4). Mentions of `er-cluster-v1` and `er-adjudication-map-v1` below
+that describe earlier work orders, approvals or runs are kept as history.
+
+**Amendment ER11-2 (human decision G11-7, amending G11-2), label `er-adjudication-map-v2` kept.**
+G11-7 removes `COAUTHORS_DISJOINT` from the weak-evidence set (§14.4). No run has written
+`er-adjudication-map-v2` output: no live model has been called (every adjudication so far is
+scripted, in tests), and the G11-9 regeneration under the Phase 11 labels has not been performed.
+Phase 11 is not finally accepted (G11-3) until this repair is validated. Following the ER-C2 and
+ER-AR precedent (a label is kept when no recorded run used it), the amended rule is part of the v2
+definition, and the consumer pin (Spark `InputDiscovery.ExpectedErPolicyVersionsIfPresent`,
+`er-adjudication-map-v2`) needs no change. Any change after the first recorded v2 run needs a new
+label.
 
 A change to any rule is a new version label. `er-exact-policy-v1` is the `policyVersion` of
 every exact-path `MatchDecision`, and therefore an input of its `md1:` ID.
@@ -63,7 +84,8 @@ curated layout (`CuratedLayout`, `JsonLinesFiles`, `RecordKeys`).
   decided the pair. **Amendment (O11 Q1, review R-ER-C1 MINOR-2):** a decision rewritten by the
   cluster policy (§12.3: CONFLICT, or UNRESOLVED after a refused work link) keeps the pairwise
   `policyVersion`, so its `md1:` ID is unchanged; the cluster policy that changed the outcome is
-  named in `rulesFired` (`er-cluster-v1:cluster-conflict` or `er-cluster-v1:link-refused`).
+  named in `rulesFired` (`er-cluster-v2:cluster-conflict` or `er-cluster-v2:link-refused`; under
+  the superseded label, `er-cluster-v1:…`).
 - R6. `runId` and `decidedAt` are injected by the caller (`DecisionContext`). The logic never reads
   a clock or generates a run ID. A malformed run ID or a non-UTC timestamp is rejected.
 - R7. Every built decision is checked with the core `MatchDecision` validator before it is
@@ -956,7 +978,8 @@ or decision, so the part file must keep sha256 `16391204…d5c3`; `summary.json`
 ## 12. ER-C1: clusters, the binding cluster-conflict check, canonical researchers
 
 Code: `scholarchain.er.cluster.ClusterPolicy`, `Clusters`, `CanonicalResearchers`. Version label
-`er-cluster-v1`. Wired into `ResolveRun` by ER-C2 (§13). No core contract changed: only
+`er-cluster-v2` since Phase 11 (G11-1, cannot-link; `er-cluster-v1` before). Wired into
+`ResolveRun` by ER-C2 (§13). No core contract changed: only
 `MatchDecision`, `CanonicalResearcher`, `StableIds` and `IdentityAnchor` of core v1 are used.
 
 ### 12.1 Input and levels
@@ -970,13 +993,14 @@ clustered separately, works first:
 - **Researcher level:** universe = every `am1:` of `Bibliography.mentions` (author-mention records
   and `WorkRecord.authors`, §8.1); edges = decisions whose two sides are `am1:`.
 - A decision with any other side (a `MENTION_PERSON_RECORD` target `src1:dblp:homepages/…`) is no
-  edge in `er-cluster-v1`: person-record links, and with them the rank-0 DBLP-PID anchor, are
+  edge in `er-cluster-v2`: person-record links, and with them the rank-0 DBLP-PID anchor, are
   deferred (X2, DP-4). Under the current rules such a decision is never ACCEPTED (§10.1).
 - An edge with a side outside the universe is not applied and is listed in `outsideUniverse`.
 
 ### 12.2 Algorithm and edge order
 
-Union-find over **ACCEPTED** decisions only (REJECTED, UNRESOLVED and CONFLICT are never edges).
+Union-find over **ACCEPTED** decisions only (REJECTED, UNRESOLVED and CONFLICT are never edges;
+since `er-cluster-v2` a REJECTED decision is a cannot-link, §12.3).
 Edges are processed in one total order (`ClusterPolicy.edgeOrder`):
 
 1. verified before candidate (X3: `state:verified` in `rulesFired`, §10.4);
@@ -1007,6 +1031,7 @@ An edge is **not applied** when the merged cluster would contain any of:
 | Two or more distinct values in the merged cluster, whatever their overlap (O11, review R-ER-C1 BLOCKER-2), in a single-valued authoritative namespace: researcher ORCID, OpenAlex A, Semantic Scholar author; work arXiv, OpenAlex W, Semantic Scholar paper, Semantic Scholar corpus | `CLUSTER_CONFLICT_<NS>` (`ORCID`, `OPENALEX_A`, `S2_AUTHOR`, `ARXIV`, `OPENALEX_W`, `S2_PAPER`, `S2_CORPUS`) | the members of both sides that carry a value in that namespace |
 | Two distinct mentions of one work, unless both positions are known and equal (co-authors; O11 Q6, review R-ER-C1 MAJOR-3). One work is: the same source work `sw1:`; the same `AuthorMention.workId`; or the same **work cluster** (work clustering runs first, §12.2), which catches a DBLP record P and an OpenAlex record P' of one paper | `CLUSTER_CONFLICT_SAME_WORK` | the mentions of both sides on that work |
 | A member of a K1 conflict group together with a member whose values disagree with it in that group (the pair has disjoint values in a disagreement namespace of the group, §5.3) | `CLUSTER_CONFLICT_<NS>` of the disagreement namespace and `CLUSTER_CONFLICT_GROUP:<group key>` | the two disagreeing members |
+| **Cannot-link (`er-cluster-v2`, human decision G11-1, review R-P11-1C MAJOR-1):** a member of one side and a member of the other side connected by a pairwise decision stored as **REJECTED**, whatever produced it (a probabilistic score REJECT, an LLM REJECT, or a deterministic or exact-path REJECTED) | `CLUSTER_CONFLICT_REJECTED_DECISION` | the `md1:` ID of every such REJECTED decision and both of its sides |
 
 - Values are normalized valid values. **The earlier overlap rule is withdrawn (O11):** a merge
   that leaves two or more distinct values in the cluster is refused even when the two sides
@@ -1021,16 +1046,32 @@ An edge is **not applied** when the merged cluster would contain any of:
   the K1 rule, when the two works disagree inside a K1 conflict group (tested: OpenAlex W group,
   DOIs disagree, `CLUSTER_CONFLICT_DOI` and `CLUSTER_CONFLICT_GROUP:openalex:W…`).
 - Reason codes, in order: `CLUSTER_CONFLICT`; the namespace codes in namespace declaration order;
-  `CLUSTER_CONFLICT_SAME_WORK`; the group codes sorted.
-- The causes cited are the members named above, without the edge's own two sides when other
-  members exist.
+  `CLUSTER_CONFLICT_SAME_WORK`; the group codes sorted; `CLUSTER_CONFLICT_REJECTED_DECISION`.
+- The causes cited are the members named above (and, for the cannot-link rule, the REJECTED
+  `md1:` IDs), sorted and distinct, without the edge's own two sides when other causes exist.
+- **Cannot-link rule (G11-1), fail closed.** Before an edge joins clusters A and B, every REJECTED
+  decision of the same level (both sides `am1:`, or both `sw1:`; copies of one `decisionId` count
+  once) with one side in A and the other in B refuses the edge. Only REJECTED is a cannot-link:
+  UNRESOLVED and CONFLICT decisions keep their earlier meaning in union-find (tested controls);
+  a REJECTED decision with a side outside the universe blocks nothing. Because every merge is
+  checked, no cluster ever contains both sides of a REJECTED decision, so a REJECTED pair can no
+  longer sit silently inside one cluster (the R-P11-1C three-mention scenario: a-b and b-c
+  ACCEPTED, a-c REJECTED gives {a, b}, {c}; b-c is refused and rewritten to CONFLICT; tested for
+  a score REJECT and an LLM REJECT, at both levels, and under input shuffles). Which edge is
+  refused follows the edge order (§12.2): the first applied edge wins, the later one is refused.
+- **Rewrite choice (G11-1).** The refused ACCEPTED edge is rewritten to CONFLICT by the existing
+  convention below (`er-cluster-v2:cluster-conflict`, the cannot-link code first after
+  `CLUSTER_CONFLICT`, the REJECTED `md1:` cited in provenance), because every refused edge is
+  rewritten that way and a refused ACCEPTED left as ACCEPTED would contradict the clusters. The
+  **REJECTED decision itself is not rewritten**: it already states the outcome the clusters now
+  respect, and its `md1:` is what the refusal cites.
 
 **Rewrite of a refused edge.** Its pairwise decision is rewritten to **CONFLICT** before output
 (`Clusters.rewrite`):
 
 - `decision` CONFLICT; `confidence` 1.0 (R4: the outcome follows deterministically from the
   cluster rule; not a probability);
-- `rulesFired`: the original path entry and pairwise rules, then `er-cluster-v1:cluster-conflict`,
+- `rulesFired`: the original path entry and pairwise rules, then `er-cluster-v2:cluster-conflict`,
   then exactly one `state:candidate` (the original `state:verified` is removed; X3: CONFLICT is
   candidate);
 - `reasonCodes`: the cluster codes above, then the original codes (so the original path evidence,
@@ -1038,7 +1079,7 @@ An edge is **not applied** when the merged cluster would contain any of:
   rewrite>`;
 - **MINOR-3 (documented):** the rewritten CONFLICT keeps the original path entry and reason codes
   (for example the `exact-id` rules and codes of an exact ACCEPTED), although the CONFLICT comes
-  from the cluster rule; the cluster rule is the `er-cluster-v1:cluster-conflict` entry. The
+  from the cluster rule; the cluster rule is the `er-cluster-v2:cluster-conflict` entry. The
   probabilistic confidence is replaced by 1.0 and is kept only as the `ORIGINAL_SCORE:<v>` code;
 - `provenance.sourceRecordIds`: the original IDs plus the causing members, sorted and distinct;
 - `sourceId`, `targetId`, `features`, `policyVersion`, `provenance.policyVersion`, `runId`,
@@ -1049,15 +1090,15 @@ An edge is **not applied** when the merged cluster would contain any of:
 inputs changes, so the `md1:` ID is unchanged: there is still exactly one decision per candidate,
 and every citation of the ID (for example the work link a DB-M1 decision cites) still resolves.
 The cost is that `policyVersion` keeps naming the pairwise policy that produced the evidence, while
-the CONFLICT outcome comes from `er-cluster-v1`, named only in `rulesFired`. Writing
-`er-cluster-v1` as `policyVersion` would change the `md1:` ID and break those citations. This
+the CONFLICT outcome comes from `er-cluster-v2`, named only in `rulesFired`. Writing
+`er-cluster-v2` as `policyVersion` would change the `md1:` ID and break those citations. This
 choice is an open point for the human (§12.6).
 
 **Rewrite of a DB-M1 decision whose work link was refused (O11 Q5, review R-ER-C1 MAJOR-1).**
 Work clustering runs first. Every ACCEPTED DB-M1 decision (`er-deterministic-v1:DB-M1-…`) whose
 `provenance.sourceRecordIds` cite a work-link `md1:` that the work-level check refused is
 rewritten (`Clusters.rewriteLinkRefused`) before researcher clustering: `decision` UNRESOLVED;
-`rulesFired` the original entries without the state, then `er-cluster-v1:link-refused`, then
+`rulesFired` the original entries without the state, then `er-cluster-v2:link-refused`, then
 `state:candidate`; `reasonCodes` `CLUSTER_LINK_REFUSED`, then the original codes; the refused
 link(s) cited in provenance; `confidence` 1.0; `md1:`, `policyVersion` and the other kept fields as
 above. It is not an edge. Tested: the chain scenario below plus an "Ann Lee" mention pair across b
@@ -1097,7 +1138,7 @@ validator.
   clusters sharing OpenAlex A100 whose members assert two different ORCIDs, tested). The run
   fails; nothing is returned. (Before H21 every collision failed with the prefix
   `RESEARCHER_ID_COLLISION (DP-5 pending):`, interim O11 Q3.)
-- The rank-0 DBLP PID is never used in `er-cluster-v1`: no supported format supplies it for a
+- The rank-0 DBLP PID is never used in `er-cluster-v2`: no supported format supplies it for a
   mention, and the entity-resolution-attached form needs a person-record link with `md1:` and
   `src1:` citations (§3.6), which is deferred (X2, DP-4).
 
@@ -1110,8 +1151,8 @@ validator.
 | `externalIds` | every normalized OpenAlex author ID (`openalex`) and ORCID (`orcid`) the members carry, **as asserted by the sources, verified or not**, sorted by namespace then ID; Semantic Scholar author IDs have no core namespace and are omitted |
 | `mentionIds` | the members, sorted |
 | `institutionIds` | the union of the members' institution IDs, sorted and distinct |
-| `policyVersion` | `er-cluster-v1` |
-| provenance | `SCHOLARCHAIN`, the ER run; `sourceRecordIds` = the member `am1:` IDs and the `md1:` IDs of every ACCEPTED decision inside the cluster, applied or redundant (NIT-5); `upstreamSnapshots` = the members' own snapshots and their upstream snapshots; `policyVersion` `er-cluster-v1` |
+| `policyVersion` | `er-cluster-v2` |
+| provenance | `SCHOLARCHAIN`, the ER run; `sourceRecordIds` = the member `am1:` IDs and the `md1:` IDs of every ACCEPTED decision inside the cluster, applied or redundant (NIT-5); `upstreamSnapshots` = the members' own snapshots and their upstream snapshots; `policyVersion` `er-cluster-v2` |
 
 **Stability.** With the same decisions and index, the clusters, the rewritten decisions and the
 researcher records are byte-identical whatever the input order (tested). **Across run IDs**
@@ -1143,6 +1184,16 @@ runs is not recorded yet (ER-C2 or DP-4).
   author-mention record, so every slot gets a position. It is tested directly on
   `Clusters.cluster` with hand-built members (`ResolvedSuite`, "WorkSlot(k, None)").
 - (Resolved, MAJOR-1) A refused work edge now demotes every DB-M1 ACCEPTED that cites it (§12.3).
+- (Resolved, R-P11-1C MAJOR-1, G11-1) A REJECTED decision between two clusters now blocks their
+  merge on both paths (§12.3, §12.7). Limits of the rule: (1) it is fail closed, so a wrong
+  REJECTED (for example a low probabilistic score on a true match) now also splits a researcher
+  who would otherwise have been joined through other mentions, and at the shared-ID merge it turns
+  a mergeable collision into an unmergeable one, which fails the run (§12.7); the effect on real
+  data has not been measured (no real run under `er-cluster-v2` yet). (2) Which of two
+  competing ACCEPTED edges is refused depends on the edge order (§12.2), not on the evidence of
+  the REJECTED decision. (3) The rule does not change the pairwise evaluation (§16): precision and
+  recall are measured over pairwise decisions, which the rule never changes except for the refused
+  ACCEPTED edges rewritten to CONFLICT.
 - NIT-2 (documented, not changed): cluster member lists are concatenated on each merge, O(n^2) in
   the largest cluster size; acceptable at gold-set and sample scale, to be revisited for the full
   run.
@@ -1156,6 +1207,8 @@ runs is not recorded yet (ER-C2 or DP-4).
 - DP-5: decided by H21 (option b, merge; §12.7). The "verified" definitions of §12.7, the
   unmergeable fail-closed rule (orchestrator interpretation of H21) and keeping the label
   `er-cluster-v1` are approved (H24 B1-B5).
+- Q5 (whether a REJECTED decision blocks a merge): **closed** by the human decision G11-1
+  (cannot-link, fail closed, on both paths; label `er-cluster-v2`).
 - An `sr1:` researcher keeps unverified asserted ORCIDs in `externalIds` with `orcid` None.
 - Output location, file names and identity lineage of clusters and canonical researchers (DP-4).
 - Person-record links and the DBLP-PID anchor (X2).
@@ -1202,13 +1255,26 @@ with `UNMERGEABLE_CLUSTER_CONFLICT` followed by `CLUSTER_CONFLICT_DECISION` when
 decision stored as CONFLICT connects members of two of the clusters being joined. At the work
 level this includes an ACCEPTED edge the cluster check refused (it is stored as CONFLICT after the
 §12.3 rewrite); at the researcher level the decisions are already rewritten. The causes list the
-decision IDs and their two sides. A REJECTED decision does **not** block (tested); whether it
-should is an open human question (Q5).
+decision IDs and their two sides.
+
+**A REJECTED decision blocks the merge (`er-cluster-v2`, human decision G11-1, closes Q5).**
+Under `er-cluster-v1` a REJECTED decision did not block (Q5 was open). Now a group is refused,
+fail closed, when a pairwise decision stored as REJECTED (a probabilistic, LLM, deterministic or
+exact-path REJECTED) connects members of two of the clusters being joined, at both levels. It is
+reported as for CONFLICT: a `ClusterUnmergeable` with reason codes `UNMERGEABLE_CLUSTER_CONFLICT`,
+then any §12.3 codes of `Clusters.violations`, then `CLUSTER_CONFLICT_DECISION` if a CONFLICT
+decision also connects them, then `CLUSTER_CONFLICT_REJECTED_DECISION` (the same code as the
+union-find refusal, §12.3); the causes list each blocking decision's `md1:` ID and both of its
+sides (with any §12.3 causes), sorted and distinct. The REJECTED decision is not rewritten (the merge rewrites no
+decision). The clusters stay apart, so the collision check fails the run with the existing
+`*_UNMERGEABLE:` diagnostic (tested: researcher and work level, the `resolveClusters` failure, and
+controls in which an UNRESOLVED decision or no decision lets the merge happen).
 
 A resolvedWorkId collision is always also a record work ID collision (a representative is a
 record work ID of a member of its cluster), so the work level merges on record work IDs only.
 
-**Merge rule `er-cluster-v1:merge-shared-verified-id`.**
+**Merge rule `er-cluster-v2:merge-shared-verified-id`** (`er-cluster-v1:merge-shared-verified-id`
+before Phase 11).
 
 - Work level: clusters whose members carry one verified record work ID are joined transitively
   into components (through several shared IDs); each component is merged or refused **as a
@@ -1226,7 +1292,7 @@ record work ID of a member of its cluster), so the work level merges on record w
   (each `namespace` and `id`; namespaces `r1:orcid`, `sr1:openalex`, `w1:doi`, `w1:arxiv`,
   `w1:openalex`), `clusters` (first member of each joined cluster), `mergedCluster` (its first
   member) and `size`. `cluster-report.json` lists them per level under `merges`, and the run
-  manifest adds `policyVersions.cluster-merge` = `er-cluster-v1:merge-shared-verified-id` (11
+  manifest adds `policyVersions.cluster-merge` = `er-cluster-v2:merge-shared-verified-id` (11
   entries without adjudication).
 - **Determinism.** Groups, components and merges are ordered by sorted IDs and cluster indices of
   the sorted clusters; the result does not depend on input order, and a rerun gives byte-identical
@@ -1235,10 +1301,11 @@ record work ID of a member of its cluster), so the work level merges on record w
 **Unmergeable (fail closed).** A refused group is a `ClusterUnmergeable` in
 `ClusterResult.unmergeable` (`sharedIds`, `clusters`, `reasonCodes`, `causes`), listed under
 `unmergeable` per level in the cluster report (also inside the collision diagnostic's
-`clusterReport`). Reason codes: `UNMERGEABLE_CLUSTER_CONFLICT` followed by the §12.3 codes, or
-`UNMERGEABLE_UNVERIFIED_SHARED_ID` (with `CLUSTER_CONFLICT_GROUP:<key>` for a K1 key). The
-`sharedIds` namespace of an unverified researcher collision is `r1:orcid` or `sr1:openalex` when
-the anchor kind is one of those (for example a K1 key), else the anchor kind. The clusters stay
+`clusterReport`). Reason codes: `UNMERGEABLE_CLUSTER_CONFLICT` followed by the §12.3 codes and
+the decision codes (`CLUSTER_CONFLICT_DECISION`, and `CLUSTER_CONFLICT_REJECTED_DECISION` since
+G11-1, see above), or `UNMERGEABLE_UNVERIFIED_SHARED_ID` (with `CLUSTER_CONFLICT_GROUP:<key>` for
+a K1 key). The `sharedIds` namespace of an unverified researcher collision is `r1:orcid` or
+`sr1:openalex` when the anchor kind is one of those (for example a K1 key), else the anchor kind. The clusters stay
 apart, so the existing collision check (§13.1 step 4) fails the run: exit 1, the existing
 diagnostic file, no run directory. Prefixes: `RESEARCHER_ID_COLLISION_UNMERGEABLE:`,
 `RESOLVED_WORK_ID_COLLISION_UNMERGEABLE:`, `RECORD_WORK_ID_COLLISION_UNMERGEABLE:`. **Explicit
@@ -1252,7 +1319,9 @@ decision-level F9 check (§13.4) with `cr.works`, which is the work `ClusterResu
 merge. A work link decision whose two sides were joined only by a merge is therefore checked
 against the merged cluster.
 
-**Versions (bookkeeping).** The cluster label stays `er-cluster-v1`, approved (H24 B3). Before ER-F2 no
+**Versions (bookkeeping).** Phase 11: the label is now `er-cluster-v2` (G11-1, cannot-link; §1);
+no real run has been recorded under `er-cluster-v2` yet. History: the cluster label stayed
+`er-cluster-v1` through ER-F2, approved (H24 B3). Before ER-F2 no
 successful real run had been recorded under it (every earlier real run failed on a collision,
 §13.6). ER-F2 run h1 (`run1:5a1e3c00-0000-4000-8000-0000000000e1`, scratchpad only) is the first
 successful real run under it: its manifest records `cluster` `er-cluster-v1` and `cluster-merge`
@@ -1304,9 +1373,11 @@ sides, features, `runId` and `decidedAt`; X3: each ends with exactly one `state:
 
 | Cause | Outcome | Rule entry | First reason code | Listed in |
 |---|---|---|---|---|
-| the edge's merge breaks a §12.3 rule | CONFLICT | `er-cluster-v1:cluster-conflict` | `CLUSTER_CONFLICT` | `ClusterResult.refused` |
-| a DB-M1 decision cites a refused work link (O11 Q5) | UNRESOLVED | `er-cluster-v1:link-refused` | `CLUSTER_LINK_REFUSED` | researcher `ClusterResult.linkRefused` |
-| a DB-M1 decision cites a work link with a side outside the work universe, so never cluster-checked (O12, N-MINOR-1) | UNRESOLVED | `er-cluster-v1:link-unchecked` | `CLUSTER_LINK_UNCHECKED` | researcher `ClusterResult.linkUnchecked` |
+| the edge's merge breaks a §12.3 rule, including the G11-1 cannot-link rule (then `CLUSTER_CONFLICT_REJECTED_DECISION` follows) | CONFLICT | `er-cluster-v2:cluster-conflict` | `CLUSTER_CONFLICT` | `ClusterResult.refused` |
+| a DB-M1 decision cites a refused work link (O11 Q5) | UNRESOLVED | `er-cluster-v2:link-refused` | `CLUSTER_LINK_REFUSED` | researcher `ClusterResult.linkRefused` |
+| a DB-M1 decision cites a work link with a side outside the work universe, so never cluster-checked (O12, N-MINOR-1) | UNRESOLVED | `er-cluster-v2:link-unchecked` | `CLUSTER_LINK_UNCHECKED` | researcher `ClusterResult.linkUnchecked` |
+
+REJECTED decisions are never rewritten by the cluster stage (G11-1, §12.3).
 
 Link-refused takes precedence over link-unchecked when a decision cites both. Copies of one
 `decisionId` whose content differs are reduced to one (smallest canonical JSON) and listed in
@@ -1634,13 +1705,37 @@ request and are not expressible in the static schema.
 `YEARS_INCONSISTENT`, `IDENTIFIER_CONSISTENT`, `IDENTIFIER_INCONSISTENT`, `EVIDENCE_TOO_WEAK`,
 `EVIDENCE_CONTRADICTORY`. None collides with a pipeline or mapping code (tested).
 
-### 14.4 Mapping to v1 outcomes (O1) `er-adjudication-map-v1`
+### 14.4 Mapping to v1 outcomes (O1) `er-adjudication-map-v2`
 
 `Adjudication.toDecision(candidate, prior, request, response, modelId, ctx)`:
 
 - ACCEPT → ACCEPTED (`LLM_ACCEPT`), REJECT → REJECTED (`LLM_REJECT`), ABSTAIN → UNRESOLVED
-  (`LLM_ABSTAIN`).
-- `rulesFired`: `path:llm-adjudicated`, `er-adjudication-map-v1`, then `state:candidate` (X3: an
+  (`LLM_ABSTAIN`), except the G11-2 rule below (`AdjudicationVocabulary.mapping`).
+- **Weak ACCEPT is an abstain (`er-adjudication-map-v2`, human decision G11-2 as amended by
+  G11-7, review R-P11-1C MINOR-1), fail closed.** An ACCEPT whose response reason codes include
+  any code of `AdjudicationVocabulary.WeakEvidenceCodes` maps to **UNRESOLVED** with
+  `LLM_ABSTAIN` then `LLM_ACCEPT_WEAK_EVIDENCE` (instead of `LLM_ACCEPT`), so it is no cluster
+  edge; the pair keeps the abstain outcome (it is not resent: it is already adjudicated). The
+  included codes, the eight vocabulary codes that state insufficient or contradictory evidence:
+  `NAME_INCONSISTENT`, `AFFILIATION_INCONSISTENT`, `TITLE_INCONSISTENT`, `VENUE_INCONSISTENT`,
+  `YEARS_INCONSISTENT`, `IDENTIFIER_INCONSISTENT` (each says the evidence of that field
+  contradicts a match), `EVIDENCE_TOO_WEAK` (insufficient) and `EVIDENCE_CONTRADICTORY`
+  (contradictory). Not included: the seven supporting codes (`*_CONSISTENT`, `COAUTHORS_SHARED`)
+  and the one neutral code `COAUTHORS_DISJOINT`. **G11-7:** disjoint co-author histories do not by
+  themselves show different people (a researcher's coauthors change across institutions and
+  years), so an ACCEPT whose only weak-looking code is `COAUTHORS_DISJOINT` stays ACCEPTED
+  (`LLM_ACCEPT`, the code stays recorded); an ACCEPT with `COAUTHORS_DISJOINT` plus any of the
+  eight weak codes still abstains. (Before G11-7, within the unreleased v2, `COAUTHORS_DISJOINT`
+  was the ninth weak code.) A test checks that the weak, supporting and neutral lists partition
+  the vocabulary, so a new code must be classified. REJECT and ABSTAIN are not
+  changed by these codes. The response codes, the confidence and `responseDecision` `ACCEPT` stay
+  recorded in the decision and its provenance (§14.5); the summary counts the pair as
+  `abstained`. `ProvenanceStore` verification (O18 P3, N5) uses the same mapping. Under
+  `er-adjudication-map-v1` every ACCEPT was ACCEPTED. Limit: `TITLE_INCONSISTENT` and
+  `VENUE_INCONSISTENT` are common for one researcher's different papers, so a real model's ACCEPT
+  may often carry them; the rule then routes those pairs to abstain (fail-closed direction, not
+  measured: no live model is run).
+- `rulesFired`: `path:llm-adjudicated`, `er-adjudication-map-v2`, then `state:candidate` (X3: an
   LLM outcome is never verified).
 - `modelVersion` = `<model-id>@<prompt-version>`; the model ID must match
   `[A-Za-z0-9][A-Za-z0-9._:/-]*`.
@@ -1676,7 +1771,8 @@ request and are not expressible in the static schema.
   8. after the record is built: its `decisionId` equals the prior's `decisionId` (O15 P1).
 - The code `LLM_O8_REFUSED` and the rule `er-adjudication-map-v1:o8-refused` are **retired**
   (H16 Q2 supersedes O15 P2): no decision carries them (`AdjudicationVocabulary.Retired`,
-  tested). The mapping writes only `LLM_ACCEPT`, `LLM_REJECT` and `LLM_ABSTAIN`.
+  tested). The mapping writes only `LLM_ACCEPT`, `LLM_REJECT`, `LLM_ABSTAIN` and (G11-2, with
+  `LLM_ABSTAIN`) `LLM_ACCEPT_WEAK_EVIDENCE`.
 - The record is built by `ExactDecisions.buildRecord` and validated again by the core
   `MatchDecision` validator after `modelVersion` is set. An LLM ACCEPTED still passes the ER-C
   cluster-conflict check when ER-D2 wires it into the run.

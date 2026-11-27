@@ -146,6 +146,22 @@ private[runtime] object StageSupport {
       graphPath = Some(Vector(e.researcherA, e.researcherB))
     )
 
+  /**
+   * A Q1 neighbour-listing edge (R-P11-1D MINOR-2): its own URN part `edge-listing`, so the
+   * evidence ID differs from the Q2 [[edgeDraft]] of the same edge, whose content also holds the
+   * supporting works. One evidence ID therefore always denotes one content.
+   */
+  def listingDraft(e: CoauthorEdgeListingRead, graphRunId: String): EvidenceDraft =
+    EvidenceDraft.payload(
+      EvidenceType.CoauthorEdge,
+      EvidenceDraft.urn("neptune", graphRunId, "edge-listing", e.graphEdgeId),
+      graphRunId,
+      "CoauthorEdgeListingRead",
+      e,
+      Vector(e.graphEdgeId, e.coauthorEdgeId),
+      graphPath = Some(Vector(e.researcherA, e.researcherB))
+    )
+
   def researcherNames(
       graph: Option[GraphQuery],
       ids: Vector[String],
@@ -276,15 +292,15 @@ final class ResearcherResolver(
                     // R9-8 NIT-1: the mention is quoted only when it occurs in the question
                     // (PlanGrammar.occursIn, as for every other quoted mention); otherwise, and
                     // when no question is given, the line opens with fixed text.
-                    notes =
-                      Vector(
-                        (if (question.exists(PlanGrammar.occursIn(_, mention)))
-                           s"The name \"$mention\""
-                         else "A requested researcher name") +
-                          s" matches one researcher, ${ls.head.displayName} " +
-                          s"(${ls.head.researcherId}), whose identity is not decided " +
-                          s"(${ls.head.identityStatus}); no researcher was chosen."
-                      ),
+                    notes = Vector(
+                      (if (question.exists(PlanGrammar.occursIn(_, mention)))
+                         s"The name \"$mention\""
+                       else "A requested researcher name") +
+                        " matches one researcher, " +
+                        DisplayText.label(ls.head.researcherId, Some(ls.head.displayName)) +
+                        ", whose identity is not decided " +
+                        s"(${ls.head.identityStatus}); no researcher was chosen."
+                    ),
                     undecidedMentions = Vector(mention)
                   )
                 )
@@ -871,7 +887,7 @@ object CollaborationMetrics {
   ): Option[String] =
     Option.when(ids.nonEmpty) {
       val shown = ids.take(max)
-      val listed = shown.map(id => names.get(id).fold(id)(n => s"$n ($id)")).mkString(", ")
+      val listed = shown.map(id => DisplayText.label(id, names.get(id))).mkString(", ")
       val more =
         if (ids.size > shown.size) s", and ${ids.size - shown.size} more (${ids.size} in all)"
         else ""
@@ -895,7 +911,7 @@ object CollaborationMetrics {
   ): Option[String] =
     Option.when(ids.nonEmpty) {
       val shown = ids.take(max)
-      val listed = shown.map(id => names.get(id).fold(id)(n => s"$n ($id)")).mkString(", ")
+      val listed = shown.map(id => DisplayText.label(id, names.get(id))).mkString(", ")
       val more =
         if (ids.size > shown.size) s", and ${ids.size - shown.size} more (${ids.size} in all)"
         else ""
@@ -1155,7 +1171,7 @@ final class PathFinder(
       case Right((ns, cut)) =>
         val reads = ns.map { n =>
           val (x, y) = StageSupport.pair(r, n.coauthorId)
-          CoauthorEdgeRead(
+          CoauthorEdgeListingRead(
             x,
             y,
             w,
@@ -1163,12 +1179,10 @@ final class PathFinder(
             n.coauthorEdgeId,
             n.jointPublicationCount,
             n.firstYear,
-            n.lastYear,
-            Vector.empty,
-            None
+            n.lastYear
           )
         }
-        StageSupport.items(reads.map(StageSupport.edgeDraft(_, graphRunId)), prov) match {
+        StageSupport.items(reads.map(StageSupport.listingDraft(_, graphRunId)), prov) match {
           case Left(e) => StageOutput.failed("neighbours", e)
           case Right(is) =>
             StageOutput(
@@ -1530,23 +1544,36 @@ final class SemanticContextStage(
             score = i.score
           )
         )
-        StageSupport.items(drafts, prov) match {
-          case Left(_) => (ctx.items, StageOutput.empty, Some(ctx))
-          case Right(is) =>
-            (
-              ctx.items,
-              StageOutput(
-                items = is,
-                notes = Option
-                  .when(ctx.items.nonEmpty)(
-                    s"Semantic context for $windowLabel is descriptive only and supports no number, edge, path, component, community or metric."
-                  )
-                  .toVector
-              ),
-              Some(ctx)
-            )
-        }
+        // R-P11-1D NIT-4: each chunk is kept or dropped on its own. A chunk whose evidence item
+        // fails validation is left out of the bundle and of the context, and a fixed note counts
+        // the dropped chunks; the valid chunks and the "descriptive only" note stay.
+        val built = chunks.zip(drafts).map((c, d) => (c, StageSupport.item(d, prov)))
+        val dropped = built.collect { case (c, Left(_)) => c.vectorKey }.toSet
+        val is = built.collect { case (_, Right(i)) => i }
+        val kept = ctx.items.filterNot(i => dropped.contains(i.vectorKey))
+        (
+          kept,
+          StageOutput(
+            items = is,
+            notes = Option
+              .when(kept.nonEmpty)(
+                s"Semantic context for $windowLabel is descriptive only and supports no number, edge, path, component, community or metric."
+              )
+              .toVector ++ SemanticContextStage.droppedNote(dropped.size)
+          ),
+          Some(ctx)
+        )
     }
+}
+
+object SemanticContextStage {
+
+  /** The fixed note of chunks left out because their evidence item failed validation (NIT-4). */
+  def droppedNote(n: Int): Option[String] =
+    Option.when(n > 0)(
+      s"$n semantic context chunk(s) were left out because their evidence record failed " +
+        "validation (EVIDENCE_INVALID)."
+    )
 }
 
 /**

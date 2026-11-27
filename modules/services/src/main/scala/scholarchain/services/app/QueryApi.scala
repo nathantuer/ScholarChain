@@ -12,7 +12,14 @@ import scholarchain.core.model.*
 import scholarchain.core.validation.ApiValidators.given
 import scholarchain.core.validation.Validation
 import scholarchain.rag.runtime.{QueryRequestError, RuntimeWorkflow}
-import scholarchain.services.http.{ApiError, ErrorCatalog, FieldIssue, Reply, RequestContext}
+import scholarchain.services.http.{
+  ApiError,
+  ApiServer,
+  ErrorCatalog,
+  FieldIssue,
+  Reply,
+  RequestContext
+}
 import scholarchain.services.resilience.{Bounded, BoundedExecutor, CircuitBreaker, StoreCalls}
 import scholarchain.storage.repo.{IdempotencyPut, IdempotencyUpdate, IdempotentOutcome}
 
@@ -75,6 +82,9 @@ final class QueryApi(
       _ <- QueryApi.questionCheck(request).left.map(err(_))
       _ <- Validation.validate(request).left.map(es => err(ErrorMapping.invalid(es)))
       keySha <- ctx.header("Idempotency-Key") match {
+        // Review R-P11-1B NIT-2: two or more Idempotency-Key values are refused, never keyed on one.
+        case Some(_) if ctx.repeated("Idempotency-Key") =>
+          Left(err(ErrorCatalog(ApiServer.DuplicateHeader)))
         case None => Right(None)
         case Some(k) =>
           ApiHashes

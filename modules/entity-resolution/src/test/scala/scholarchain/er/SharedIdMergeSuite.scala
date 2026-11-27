@@ -207,11 +207,102 @@ class SharedIdMergeSuite extends munit.FunSuite {
     assertEquals(r.decisions, Vector(conflict))
   }
 
-  test("Q5 stays open: a REJECTED decision between the clusters does not block the merge") {
+  // G11-1 (human decision, closes Q5; replaces the ER-F1R test "Q5 stays open: a REJECTED
+  // decision between the clusters does not block the merge", which expected one merge and no
+  // unmergeable entry): cannot-link, fail closed, on the shared-ID merge path.
+  test("G11-1 researcher: a REJECTED decision between the clusters blocks the shared-ID merge") {
     val rejected = decision(cab, Pipeline.PathProbabilistic, Vector("T"), MatchOutcome.Rejected)
     val r = run(cIdx, Vector(rejected))
+    assertEquals(r.researchers.merges, Vector.empty)
+    val u = r.researchers.unmergeable
+    assertEquals(u.size, 1)
+    assertEquals(
+      u.head.reasonCodes,
+      Vector(SharedIdMerge.ConflictCode, SharedIdMerge.RejectedDecisionCode)
+    )
+    assertEquals(SharedIdMerge.RejectedDecisionCode, "CLUSTER_CONFLICT_REJECTED_DECISION")
+    assertEquals(
+      u.head.causes,
+      Vector(rejected.decisionId, ca.mention(1), cb.mention(1)).sorted,
+      "the REJECTED decision ID and both of its sides"
+    )
+    assertEquals(u.head.clusters, Vector(ca.mention(1), cb.mention(1)).sorted)
+    assertEquals(u.head.sharedIds.map(_.namespace), Vector("sr1:openalex"))
+    // The pairwise decision is not rewritten, and the clusters stay apart.
+    assertEquals(r.decisions, Vector(rejected))
+    assertNotEquals(
+      r.researchers.clusterIndex(ca.mention(1)),
+      r.researchers.clusterIndex(cb.mention(1))
+    )
+  }
+
+  test("G11-1 researcher: the REJECTED-blocked collision fails closed in resolveClusters") {
+    val rejected = decision(cab, Pipeline.PathProbabilistic, Vector("T"), MatchOutcome.Rejected)
+    val col = resolveFails(cIdx, Vector(rejected))
+    assert(col.message.startsWith(CanonicalResearchers.CollisionPrefix), col.message)
+    assert(col.message.contains(ResolveRun.UnmergeablePrefix), col.message)
+    val u = col.diagnostic("clusterReport")("researchers")("unmergeable")
+    assertEquals(u.arr.size, 1)
+    assertEquals(
+      u(0)("reasonCodes").arr.map(_.str).toVector,
+      Vector(SharedIdMerge.ConflictCode, SharedIdMerge.RejectedDecisionCode)
+    )
+    assert(u(0)("causes").arr.map(_.str).contains(rejected.decisionId), u.toString)
+  }
+
+  test("G11-1 researcher: CONFLICT and REJECTED between the clusters report both codes") {
+    val cc = solo("conf/cd/C", Au("V. Xu", openAlexA = Some("A200")))
+    val ix = index(Seq(ca, cb, cc), Seq(cab, mm(cb.mention(1), cc.mention(1))))
+    val rejected = decision(cab, Pipeline.PathProbabilistic, Vector("T"), MatchOutcome.Rejected)
+    val conflict = decision(
+      mm(cb.mention(1), cc.mention(1)),
+      Pipeline.PathProbabilistic,
+      Vector("T"),
+      MatchOutcome.Conflict
+    )
+    val u = run(ix, Vector(rejected, conflict)).researchers.unmergeable
+    assertEquals(u.size, 1)
+    assertEquals(
+      u.head.reasonCodes,
+      Vector(
+        SharedIdMerge.ConflictCode,
+        SharedIdMerge.ConflictDecisionCode,
+        SharedIdMerge.RejectedDecisionCode
+      )
+    )
+    assert(
+      u.head.causes.contains(rejected.decisionId) && u.head.causes.contains(conflict.decisionId)
+    )
+  }
+
+  test("G11-1 control: UNRESOLVED or ACCEPTED decisions between the clusters do not block") {
+    val unresolved =
+      decision(cab, Pipeline.PathProbabilistic, Vector("T"), MatchOutcome.Unresolved)
+    val r = run(cIdx, Vector(unresolved))
     assertEquals(r.researchers.unmergeable, Vector.empty)
     assertEquals(r.researchers.merges.size, 1)
+    assertEquals(run(cIdx, Vector.empty).researchers.merges.size, 1, "no decision at all")
+  }
+
+  test("G11-1 work: a REJECTED work decision between the clusters blocks the shared-ID merge") {
+    val x = doiPaper("conf/rj/WX", Some("10.1000/rj"), "10.1000/rj", None)
+    val y = doiPaper("conf/rj/WY", Some("10.1000/rj"), "10.1000/rj", None)
+    val link = ww(x.sw, y.sw)
+    val ix = index(Seq(x, y), Seq(link))
+    val rejected = decision(link, Pipeline.PathProbabilistic, Vector("T"), MatchOutcome.Rejected)
+    val r = run(ix, Vector(rejected))
+    assertEquals(r.works.merges, Vector.empty)
+    val u = r.works.unmergeable
+    assertEquals(u.size, 1)
+    assertEquals(
+      u.head.reasonCodes,
+      Vector(SharedIdMerge.ConflictCode, SharedIdMerge.RejectedDecisionCode)
+    )
+    assertEquals(u.head.clusters, Vector(x.sw, y.sw).sorted)
+    assertEquals(u.head.causes, Vector(rejected.decisionId, x.sw, y.sw).sorted)
+    assertEquals(r.decisions, Vector(rejected), "the REJECTED decision is not rewritten")
+    // Control: without the REJECTED decision the two clusters merge.
+    assertEquals(run(ix, Vector.empty).works.merges.size, 1)
   }
 
   test("MAJOR-1 work: a CONFLICT work decision between the clusters blocks the merge") {

@@ -5,7 +5,7 @@ import scholarchain.core.validation.{Validation, Validators}
 
 /**
  * Deterministic consolidation of duplicate coauthor pairs (CONTRACTS.md section 4.3). Status:
- * proposed, awaiting human sign-off.
+ * approved by the human 2026-11-07 (D1, CONTRACTS.md section 10 item 4).
  *
  * Two candidates for the same canonical pair merge into one: `workIds` (dated works) is the sorted,
  * distinct union (so the same work counted twice is counted once), `firstYear` is the minimum,

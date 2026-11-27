@@ -31,7 +31,9 @@ Inputs: the graph run's `S3` load manifest (every Parquet table, SHA-256 verifie
 before reading) and its `S3_VECTORS` manifest (the Phase 6 summaries). The builder reads tables,
 never raw datasets. `H` = headline window `w1985-2026`; non-headline = `w1985-2015`,
 `w2016-2020`, `w2021-2026`, `w2015-2026` (the windows of the graph run manifest, never
-hard-coded).
+hard-coded). Review R-P11-1D NIT-5: Phase 6 summaries are taken one per summary ID; identical
+repeats are kept once and counted (`phase6SummaryRepeats`), and repeats whose content differs are
+rejected, every copy (`PHASE6_SUMMARY_CONFLICT`, with the summary ID), and produce no unit.
 
 | Index | Subject (ID kind) | Window | Phase 6 (`p6-summary-v1`, unchanged) | rag (`rag-summary-v1`) |
 |---|---|---|---|---|
@@ -1040,8 +1042,17 @@ Item `text` holds the stored record: a `RANKING` item the core `RankingRecord` (
 `RankingEvidence`); every other deterministic item an `EvidencePayload` (`rag-evidence-v1`:
 `graphRunId`, `recordType`, `record`), with record types `ResearcherMetricsV2`,
 `ComponentMembership`, `CommunityMembership`, `CrossCommunityEdge`, `BridgeMetric`, `Coreness`,
-`PathEvidence` (core codecs) and `PathRead`, `CoauthorEdgeRead`, `WorkRead`, `IdentityLinkRead`,
-`AffiliationRead` (rag). `sourceUri`: an S3 row is the manifest file path plus a fragment
+`PathEvidence` (core codecs) and `PathRead`, `CoauthorEdgeRead`, `CoauthorEdgeListingRead`,
+`WorkRead`, `IdentityLinkRead`, `AffiliationRead` (rag). Review R-P11-1D MINOR-2: one evidence ID
+always denotes one content. The Q2 pair read of an edge is a `CoauthorEdgeRead` at
+`neptune:<run>:edge:<graphEdgeId>` with the stored supporting works; the Q1 neighbour listing,
+which does not read supporting works, is a `CoauthorEdgeListingRead` (no supporting-work field;
+facts: `DIRECT_COLLABORATION` only) at `neptune:<run>:edge-listing:<graphEdgeId>`, so the two never
+share an ID. Review R-P11-1D MINOR-1: a stored display name or title is shown (claim labels, notes,
+uncertainty lines, the model's FACTS block) only when it passes `DisplayText.safe` (core text rule,
+plus no Unicode format character and no line or paragraph separator); otherwise the ID alone is
+shown, a `WorkRead` states no `WORK_TITLE` fact, and the fixed `DisplayText.WithheldNote` is added
+to the uncertainty section. `sourceUri`: an S3 row is the manifest file path plus a fragment
 `<recordType>/<key>`; DynamoDB and Neptune reads are `urn:scholarchain:<store>:…` with
 percent-encoded parts. `graphPath`: the canonical pair for `COAUTHOR_EDGE`, the stored path for
 `GRAPH_PATH`. Provenance: `SCHOLARCHAIN`, the request run, the graph run as upstream snapshot,
@@ -1050,7 +1061,9 @@ re-derived from this content and refused for another graph run. Bound: `max-evid
 (deduplicated; deterministic before descriptive; stage order is the priority); a cut adds
 `BUDGET_EXCEEDED`. Semantic hits: `ch1:` chunks become `TEXT_CHUNK` items (core requires a chunk
 ID); `ss1:` summaries are returned only as `WorkflowResult.descriptiveContext`. Neither ever
-verifies a claim.
+verifies a claim. Review R-P11-1D NIT-4: a chunk whose `TEXT_CHUNK` item fails validation is left
+out of the bundle and of the context on its own, the other chunks and the "descriptive only" note
+stay, and the fixed note `SemanticContextStage.droppedNote` counts the dropped chunks.
 
 ### 13.6 Prompts and schemas
 
@@ -1201,7 +1214,9 @@ semantic top-k 5 and 4,000 characters.
 `metricPolicyVersions` (`graph-policy`), window labels (the plan window and temporal windows),
 graph run, prompt versions (`answer-templates` offline; plus `answer-synthesis` with a model),
 `jsonSchemaVersions` (`answer-draft-v1`, `query-plan-v1`), model ID and version
-(`offline-deterministic`, `rag-deterministic-synthesizer-v1`) with token counts only for a model,
+(`offline-deterministic`, `rag-deterministic-synthesizer-v1`) with token counts only for a model
+and only as the provider reported them (review R-P11-1D NIT-3: an unreported count is absent,
+never 0),
 latency per stage (`plan`, `resolve`, `metrics`, `paths`, `communities`, `semantic`, `evidence`,
 `synthesis`, `verification`, `audit`) and total, status, reason codes, abstention, `AnswerHash`,
 `recordedAt` (seconds, UTC). LLM planner (review R-P9 m2, no core change): when it made the plan,
