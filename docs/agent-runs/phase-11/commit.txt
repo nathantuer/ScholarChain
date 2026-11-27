@@ -1,0 +1,14 @@
+Phase 11 commit: 4afde7ea46dfdf1003775d70523877308032dca1
+Subject: Phase 11: adversarial testing and full repository review
+Author: Nathan Tueres (the human, sole Git author; CLAUDE.md rule 10). Commit date: 2026-11-27 01:34:37 -0600.
+Parent: 1b7fd3a4f1c3232ed4d03a2f2efbcfb1173964a0 (Phase 10: record human gate and commit evidence).
+Pushed by the human to origin/main. HEAD, main, origin/main and origin/HEAD equal
+4afde7ea46dfdf1003775d70523877308032dca1 (orchestrator read-only check, git rev-parse, 2026-11-27).
+No Co-Authored-By or other AI attribution trailer in the commit message (checked).
+Contents (git show --stat): 114 files changed, 7281 insertions(+), 348 deletions(-); 51 added, 63 modified;
+76 implementation and test files (63 modified, 13 new) plus 37 files under docs/agent-runs/phase-11/ and
+docs/agent-runs/phase-10/retrospective-note-2026-11-27-agent-report-format.md.
+Final local validation recorded at the gate: sbt -batch check EXIT=0, 4,177 Scala tests passed, 0 failed,
+8 ignored; 387 dataset Python tests passed; benchmarks 36/36 runtime and HTTP; final independent reviews
+R-P11-2 APPROVE and R-P11-3 APPROVE. Acceptance G11-3: local only; no AWS validation performed.
+This file and the post-commit gate updates are not part of that commit.

@@ -4,8 +4,10 @@ Phase 11: adversarial testing and full repository review (README.md:1660-1747, a
 by the orchestrator on 2026-11-26 from commit `1b7fd3a` plus the uncommitted working tree; updated
 2026-11-27. **Status: ACCEPTED LOCALLY by the human (G11-3, 2026-11-27); the G11-7 repair it required
 is done, validated (`sbt -batch check` EXIT=0, 4,177 passed) and independently reviewed (R-P11-3
-APPROVE). AWS validation has not been performed.** Nothing is committed; no commit hash exists for
-Phase 11 yet. Awaiting the human staging, commit and push.
+APPROVE). AWS validation has not been performed.** **Committed and pushed by the human:
+`4afde7ea46dfdf1003775d70523877308032dca1`** (`HEAD` = `main` = `origin/main` = `origin/HEAD`, verified
+read-only); see `commit.txt` and `human-gate.md`. Final local validation: 4,177 Scala tests and 387 Python
+tests passing, 0 failures, 8 ignored; final independent reviews R-P11-2 and R-P11-3 APPROVE.
 
 Evidence (this directory): `decision-register.md`, `progress-ledger.md`, `repair-record.md`,
 `work-orders/`, `agent-reports/` (verbatim), `reviews/` (verbatim), `human-gate.md`.
@@ -244,7 +246,9 @@ placeholder-not-a-secret" (`modules/rag/src/test/scala/scholarchain/rag/embed/Pr
 
 ## 12. Manual human acceptance checklist
 
-See `human-gate.md` (all items unchecked until the human performs them).
+See `human-gate.md`. The human performed the staging review, filename security check,
+`git diff --cached --check`, commit and push (2026-11-27); AWS validation, the G11-9 regeneration and the
+G11-10 release-time verification remain outstanding.
 
 ## 13. Proposed human staging and commit commands (not run)
 

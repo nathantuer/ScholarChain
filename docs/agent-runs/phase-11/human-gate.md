@@ -1,9 +1,11 @@
 # Phase 11 human gate
 
-> **STATUS (2026-11-27): ACCEPTED LOCALLY by the human (G11-3).** The G11-7 repair required by that
-> acceptance is done, validated and independently reviewed (R-P11-3 APPROVE). **AWS validation has not
-> been performed.** No Phase 11 commit exists yet; the commit hash is recorded only after the human
-> creates the commit. Awaiting the human staging, commit and push.
+> **STATUS (2026-11-27): ACCEPTED LOCALLY by the human (G11-3), committed and pushed by the human.**
+> Commit `4afde7ea46dfdf1003775d70523877308032dca1` ("Phase 11: adversarial testing and full repository
+> review"), equal to `HEAD`, `main`, `origin/main` and `origin/HEAD` (orchestrator read-only check).
+> Final local validation: 4,177 Scala tests and 387 Python tests passing, 0 failures, 8 ignored; final
+> independent reviews APPROVE. **AWS validation has not been performed.** This record and `commit.txt`
+> are not part of that commit. Phase 12 has not begun.
 >
 > **Legend:** ☑ = completed (observed by the orchestrator, or decided or reported by the human) ·
 > ☐ = outstanding.
@@ -41,20 +43,27 @@
 | ☑ | AG-03, AG-04 likely false positives; final verification before release | G11-10 |
 | ☑ | Phase 8 ruling O3 ratified | G11-11 |
 
-## 3. Human checks (outstanding)
+## 3. Human checks
 
-| | Check | Notes |
-|---|---|---|
-| ☐ | Working-tree review (`git status --short`, `git diff --stat`) against `acceptance-gate.md` §11 | |
-| ☐ | Human filename security check of the staged files | distinct from the orchestrator's content scan |
-| ☐ | `git diff --cached --check` | |
-| ☐ | Commit (human-authored, no AI trailer) | hash to be recorded in `commit.txt` |
-| ☐ | Push | |
-| ☐ | AWS validation of any Phase 11-touched component | not performed; later phases |
+| | Check | Result | Reported by |
+|---|---|---|---|
+| ☑ | Staged inventory | 114 files, 7,281 insertions, 348 deletions | Human |
+| ☑ | Human filename security check of the staged files | No matches (distinct from the orchestrator's content scan) | Human |
+| ☑ | `git diff --cached --check` | No errors | Human |
+| ☑ | Commit (human-authored, no AI trailer) | `4afde7e`; author Nathan Tueres; no AI trailer (orchestrator read-only check agrees) | Human; orchestrator verified |
+| ☑ | Push | origin/main succeeded; HEAD, main, origin/main, origin/HEAD match | Human; orchestrator verified (`git rev-parse`) |
+| ☑ | Untracked files after commit | only `docs/autograder-repair-backlog.md`, intentionally (G11-6) | Human; orchestrator verified (`git status --short`) |
+| ☑ | Committed contents reconcile with the gate inventory | 114 = 76 implementation/test files (63 modified + 13 new) + 37 Phase 11 evidence files + 1 Phase 10 retrospective note | Orchestrator (read-only `git show`) |
+| ☐ | AWS validation of any Phase 11-touched component | not performed; later phases | — |
 | ☐ | Regeneration of er-cluster-v1 output (G11-9) | not performed; planned with the deployment and experiment phases |
 | ☐ | Final security and hard-coding verification (G11-10) | before release |
 
 ## 4. Not done in Phase 11 (by authorization)
 
-No AWS calls, live integration tests, paid model calls, Terraform, deployment, Git mutations, data
-regeneration, or hook, guard, permission or safety-control changes. Phase 12 has not begun.
+No AWS calls, live integration tests, paid model calls, Terraform, deployment, Git mutations by an
+agent, data regeneration, or hook, guard, permission or safety-control changes. Phase 12 has not begun.
+
+## 5. Still to do (human only)
+
+- ☐ Commit and push these post-commit records (`commit.txt` and the updates to `human-gate.md`,
+  `acceptance-gate.md`, `decision-register.md`, `progress-ledger.md`); the orchestrator does not run Git.
