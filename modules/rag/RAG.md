@@ -643,7 +643,7 @@ below is as built and tested (`modules/rag/src/test/scala/scholarchain/rag/runti
 | 7 | `EvidenceBuilder` | all items | bounded core `EvidenceBundle` (`BuiltBundle`) |
 | 8 | `Synthesizer` (`DeterministicSynthesizer`, `ModelSynthesizer`) | `SynthesisInput` (bundle, facts, groups, names, context) | `DraftClaim`s + model ID, version, tokens, reason codes |
 | 9 | `ClaimVerifier` + `ClaimRenderer` | drafts, bundle | `VerifiedClaim`s, `ClaimOutcome`s |
-| 10 | `RuntimeAudit` | everything | core `QueryAuditRecord`, persisted with storage `QueryAudits`; plan and answer saved with `QuerySessions` |
+| 10 | `RuntimeAudit`, `ExecutionTracing` | everything | core `QueryAuditRecord`, persisted with storage `QueryAudits`; plan and answer saved with `QuerySessions`; since R10-1 also the `EvidenceBundle`, its `EvidenceIndexEntry`s and the `QueryExecutionTrace` (`RuntimeRecords`, §13.14) |
 
 Every stage returns a `StageOutput` (items, claim groups, display names, reason codes, fixed
 notes, applied filters). A storage error in stages 3-6 is not fatal: the stage contributes
@@ -662,7 +662,8 @@ words with initials and particles allowed, leading question words removed, all-c
 names, a trailing possessive dropped; quoted text is never a name), years (`since`, `from`,
 `after`, `until`, `before`, `in`, `between … and …`, `YYYY-YYYY`, `wYYYY-YYYY`), two windows for a
 temporal comparison, a limit (`top N`, `N researchers`, number words), `within N hops`, a ranking
-metric (first match in the question), a bridge measure (participation coefficient by default, the
+metric (since R10-1: the metric after "by", else the single metric of the ranking clause; see
+"Ranking metric" below), a bridge measure (participation coefficient by default, the
 Phase 6 selected measure), and topic (`in <lowercase phrase>` or `topic X`), venue (`venue X`,
 `published in X`) and institution (`at X`, `affiliated with X`) filters, whose spans are removed
 before names are read.
@@ -675,8 +676,9 @@ phrase with at least one word outside the structural words `PlanGrammar.NotTopic
 community, component, graph, path, window, year, rank, coauthors, hops, … and plurals) is a topic
 ("graph mining", "graph databases", "community detection"); a single structural word ("in
 communities") is ignored; two or more structural words only ("in graph communities") cannot be
-interpreted, and the question is refused (`UNSUPPORTED_OPERATION`, "cannot be interpreted"),
-never answered unfiltered. The first plain phrase that reads as a topic is used. A ranking or
+interpreted, and the question is refused (`UNSUPPORTED_OPERATION`, the fixed text
+`QueryPlanner.UninterpretableFilterMessage` since R10-1R, which repeats no question word; on a
+ranking question with quoted or bracketed text, `QuotedTextMessage`), never answered unfiltered. The first plain phrase that reads as a topic is used. A ranking or
 semantic step carries one filter; a question with two filters (for example an institution and a
 topic) is refused rather than dropping one. A filter with "only counting / counting only /
 restricted to / limited to" wording, or with a named researcher, also sets the filter-restricted
@@ -694,7 +696,7 @@ read exactly like `in <topic>` ("Please rank graph mining researchers by distinc
 the same step as "Which researchers in graph mining have the most distinct coauthors?"). Any other
 phrase (structural words only, such as "graph researchers"; a capitalized word, such as "MIT
 researchers"; more than five words) cannot be interpreted and is refused
-(`UNSUPPORTED_OPERATION`, "cannot be interpreted"), never ignored. A pre-nominal topic and a
+(`UNSUPPORTED_OPERATION`, `UninterpretableFilterMessage`), never ignored. A pre-nominal topic and a
 different `in <topic>` topic, or another filter, are refused ("only one … filter"); the same topic
 written twice is one filter. A phrase made only of structural words ("Please rank researchers",
 "the top researchers", "the most prolific researchers") is not a filter. Since R9-8 the recognised
@@ -724,8 +726,11 @@ Whole-question residue check (R9-10, human decision G9-10 "fail closed fully"; T
 The ranked-subject check reads only the subject, so a qualifier elsewhere ("researchers from
 industry", "researchers working at universities", a relative clause, a trailing phrase) could be
 dropped. Since R9-10, every plan with a `RESEARCHER_RANKING` step is answered only when every word
-of the question is consumed by a known element (`PlanGrammar.unaccountedWords`); safety does not
-depend on a list of qualifier forms. The question is read as the grammar reads it (JSON-like and
+of the question is a known word or is consumed by a known element (`PlanGrammar.unaccountedWords`).
+Correction (R-P9-6 MINOR-A, R10-1): this check guarantees only that every word it reads is known;
+it does not see what a known (lexicon) word means where it stands, and it never reads quoted or
+JSON-like text. Since R10-1 those two gaps are closed by the positional rules and the quoted-text
+gate below (L9-4, L9-5); the remaining limits are listed in §13.11. The question is read as the grammar reads it (JSON-like and
 double-quoted text removed, T9 D2) and every consumed span is blanked: the filter phrases
 (`in/on/within`, explicit topic, venue, institution, pre-nominal topic and the post-nominal `from`
 topic below), the metric phrases extended to whole words, and on the LLM path the occurrences of
@@ -762,6 +767,103 @@ regarding researchers from graph mining" with the topic `graph mining`). The ran
 above stays in force on both paths. Tested: `ResidueSuite` (rag), including the T9-5 scenario-4
 questions, the plain rankings, the filtered forms and the benchmark wording.
 
+Entry gates (work order R10-1; Phase 10 entry requirements L9-4, L9-5, L9-6; human decisions
+G9-10, G9-11, G9-13, D10-D7, D10-D8). Four refusals follow the residue check as the last gates of
+`QueryPlanner.assemble` for every plan with a `RESEARCHER_RANKING` step, on both planner paths, in
+this order, each `UNSUPPORTED_OPERATION` with fixed text that repeats no question word (the residue
+check runs first, so its earlier refusals keep their message):
+
+- *Quoted or bracketed text* (L9-5, `PlanGrammar.hasQuotedOrBracketed`,
+  `QueryPlanner.QuotedTextMessage`): a double quote, guillemet or bracket (`" “ ” „ ‟ « » [ ] ( ) {
+  }`) outside a pair that encloses only whitespace (an unclosed one counts), or a single-quoted span
+  (`'`, `‘`, `’` at the start of a word, closed at the end of a later word). Apostrophes inside or
+  after a word ("researcher's", "researchers'") open no span. The grammar never reads such text, so
+  a qualifier written there ('Which "graph mining" researchers …', "… [graph mining only]", "…
+  (graph mining only)", "{…}") can no longer be dropped: the ranking is refused, pre- or post-nominal.
+  This also refuses a quoted filter value ('in the topic "distributed systems"') and, as D10-D7
+  permits, the json-plan injection on the ranking base (refused, pinned `UNSUPPORTED_OPERATION`,
+  never echoed). Questions without a ranking step are unchanged (quoted text stays data, T9 D2).
+- *Ranking metric* (L9-6, `PlanGrammar.rankingMetricOf`): a metric phrase directly after "by" (also
+  "by the", "by their") ranks; a metric chained to it ("by X and Y", "by X or by Y", "by X, then
+  Y") is a second "by" metric, and two different ones are refused (`TwoByMetricsMessage`). One "by"
+  metric beside another metric phrase ranks, and the answer's uncertainty carries the fixed note
+  `QueryPlanner.byMetricNote` naming both by enum wire name only ("The ranking uses
+  DISTINCT_COAUTHOR_COUNT, the metric named after "by"; the question also names PUBLICATION_COUNT,
+  which is not used to rank."); the other metric stays a further step. Without "by", the ranking
+  clause is the clause (between `, ; : . ? !`) of the first metric phrase; two different metrics
+  there are refused (`SeveralMetricsMessage`: "researchers with the largest teams have the most
+  distinct coauthors", "the most distinct coauthors and the most publications"), and a new metric in
+  a later clause is accepted as a further step only when that clause refers back (`them`, `these`,
+  `those`, `they`, `their`; the benchmark's "which of them …"). A metric phrase inside a longer
+  phrase of another metric ("most coauthors on a single paper", "average number of coauthors") is
+  not a second metric.
+- *Structural qualifiers* (L9-4 and NIT-C, `PlanGrammar.unparsedQualifiers`,
+  `QueryPlanner.PopulationQualifierMessage`): on the residue tokens (consumed spans blanked), wherever
+  they stand: an `in`/`on`/`within` not consumed as a filter and followed by a generic or structural
+  word ("in the largest community", "in one/each/any …", "in their …", "in communities", "in
+  teams"; a year or window label after it, and `in terms of` before a metric phrase, are allowed); a
+  `with` not followed (after `the`, `most`, …) by a consumed span ("with only one paper"); an
+  `among`/`amongst` not followed by a consumed span or a population noun ("among the top 10 …",
+  "among those …"); a relative clause on a population noun that opens with a copula or ranking verb
+  ("who are …", "that are …", "which rank …"); and `only` outside "only counting", "only including",
+  "counting only". The residue lexicon itself changed: number words, `one` included, are known only
+  in a limit position (NIT-C: "one" was a lexicon word, QueryPlanner.scala:693, :763 before R10-1),
+  and a sentence after the first is read with `LaterSentenceLexicon` (connectives, question verbs,
+  ranking vocabulary, population nouns, evidence request words; not `only`, `those`, `largest`,
+  `community`, `which`, `who`, `with`), so "… ? Show only those in the largest community." is
+  refused.
+
+Entry repairs (work order R10-1R; T10-1 findings F1, F2, R1, R2; G9-10, D10-D8, L9-4):
+
+- *Bare metric nouns after "by"* (F1, `PlanGrammar.ByOnlyPatterns`): a word that names a metric
+  only where it follows "by" (directly, after `the`/`their`/`its`/`a`/`an`, or chained to an earlier
+  "by" metric) is read as that metric: `publications`, `papers`, `works` → `PUBLICATION_COUNT`;
+  `coauthors`, `co-authors`, `collaborators` → `DISTINCT_COAUTHOR_COUNT`; `joint publications`,
+  `repeated collaboration(s)`, `weighted degree(s)` → `WEIGHTED_DEGREE`; `teams`, `team sizes` →
+  `MAXIMUM_COAUTHORS_ON_ONE_PAPER`; `occurrences` → `TOTAL_COAUTHOR_OCCURRENCES`; `core(s)`, `core
+  numbers` → `CORENESS`; `brokerage`, `bridging` → `BRIDGE_SCORE`. So "Which researchers have the
+  most distinct coauthors by publications?" ranks by `PUBLICATION_COUNT` with the fixed note, and
+  "… by publications and by distinct coauthors" is refused (`TwoByMetricsMessage`).
+- *Metric nouns in the residue* (F1, `MetricNouns`): `paper(s)`, `publication(s)`, `coauthor(s)`,
+  `co-author(s)`, `collaborator(s)`, `team(s)`, `coreness`, `occurrences` are no longer accepted by
+  the residue check on their own: each is known only inside a consumed metric phrase or directly
+  after `counting`, `including`, `published`, `publishing`, `representative`, `per` (or after
+  `counting only`/`including only`), where it is not a ranking key. And whatever follows "by" (after
+  an article) must be a consumed metric phrase, otherwise "by" itself is unaccounted
+  (`UnaccountedWordsMessage`): a metric named after "by" is either read or refused, never dropped.
+- *Structural restrictors* (R1, `ResidueRestrictors` in `unparsedQualifiers`): in a ranking
+  question the structural adjectives and determiners `connected`, `eligible`, `selected`, `named`,
+  `listed`, `same`, `such`, `these`, `those`, `some`, `each`, `any`, `both`, `every`, `common` and
+  the graph nouns `community`, `component`, `window`, `graph`, `path`, `hop`, `year` (and plurals)
+  are a qualifier wherever they stand outside a consumed metric or filter phrase
+  (`PopulationQualifierMessage`): "Which connected researchers …", "… and the largest community",
+  "… and the largest connected component" are refused. The bridge metric phrases were widened so
+  that "bridges between communities" and "connecting otherwise separate collaboration communities"
+  are consumed whole (the benchmark wording keeps planning).
+
+Second entry repair (work order R10-2R; R-P10-1 MAJ-1; G9-10, L9-4): the positional rules close
+the class, not a list of examples.
+
+- *Prepositions and determiners* (`unparsedQualifiers`, `PopulationQualifierMessage`): in a ranking
+  question every preposition (`Prepositions`: about, across, after, among, as, at, before,
+  between, by, for, from, in, into, like, of, on, over, per, since, through, to, until, with,
+  within, without and the rest of the fixed list) and every determiner (`the`, `a`, `an`, `all`,
+  the possessives `our`, `my`, `your`, `their`, `his`, `her`, `its`, and `this`, `these`, `those`,
+  `some`, `any`, `each`, `every`, `both`, `no`, `such`, `same`, `other`, `another`, `either`,
+  `neither`, `several`, `few`) that stands outside a consumed metric, filter or plan-value span
+  opens a qualifier, unless it is on the positional allowlist (§13.11 lists it). The reviewer's
+  forms ("… coauthors from the top authors?", "Which researchers, from the top authors, …", "… from
+  our network?", "… from top 5 authors?") and the `through`, `across`, `as`, `like`, `into`, `our`,
+  `my`, `before`, `after` variants are refused (`PrepositionQualifierSuite`).
+- *Limit position*: a number is a ranking limit only directly before a recognised population noun
+  (a pre-nominal topic may stand between: "top 5 graph mining scientists"), and not after a
+  preposition (`top`, `leading`, `the` before the number are skipped first). `top` or `leading`
+  with a number anywhere else is a qualifier, so "… from top 5 authors" neither sets limit 5 nor
+  plans. `PlanGrammar` reads the limit (`limitIn`) and the gate (`limitAt`) with the same rule.
+
+The 36-question benchmark plans and answers exactly as before (T9BenchmarkSuite passes unchanged);
+the rag tests changed by these gates are listed in §13.14.
+
 Metric mapping (README :1564, no composite score): breadth, most or distinct coauthors →
 `DISTINCT_COAUTHOR_COUNT` (C_r); strongest repeated collaboration, weighted degree, intensity →
 `WEIGHTED_DEGREE` (W_r); largest teams, team size → `MAXIMUM_COAUTHORS_ON_ONE_PAPER`
@@ -778,7 +880,14 @@ computed windows), `DIRECT_COLLABORATION` (coauthor listing), `MAXIMUM_TEAM_SIZE
 `COAUTHOR_BREADTH`, `CONNECTED_COMPONENT`, `COMMUNITY`, `BRIDGE_RESEARCHERS`,
 `INSTITUTION_PROFILE`, `TOPIC_PROFILE`, `SEMANTIC_EXPLANATION`, `RESEARCHER_LOOKUP`. Parameters:
 only core `PlanParameters` keys; the plan is validated by the core `QueryPlan` validator
-(`PLAN_INVALID` otherwise). `EVIDENCE_LOOKUP` is refused (Phase 10). Refusals (`RuntimeError`,
+(`PLAN_INVALID` otherwise; since R10-2R, NIT-C, with the fixed text
+`QueryPlanner.PlanInvalidMessage`, because the validator's messages can quote a value; since
+R10-3R, F-NIT-C, followed by "(violated rule: <IDs>)", where each ID comes from the fixed list
+`QueryPlanner.PlanRuleIds`: `NFC`, `NON_BLANK`, `NO_SURROUNDING_WHITESPACE`,
+`NO_CONTROL_CHARACTERS`, `MAX_LENGTH`, `OTHER`, matched on the validator's fixed message text and
+never on a value or path). A question in ranking form (`PlanGrammar.isRankingForm`, R10-3R, D2)
+that is planned as anything but a ranking is refused with `UnaccountedWordsMessage`.
+`EVIDENCE_LOOKUP` is refused (Phase 10). Refusals (`RuntimeError`,
 reason `UNSUPPORTED_OPERATION`): a question starting with a mutation verb (delete, drop, run,
 execute, …; refused before any LLM planner is asked), a question no pattern recognises, a step
 that needs a name and has none, a ranking without a metric, a temporal step without two windows;
@@ -793,8 +902,25 @@ smallest computed window that covers the requested years, disclosed by a fixed n
 `INSUFFICIENT_EVIDENCE` (so the answer is at most `PARTIALLY_SUPPORTED`).
 
 LLM planner (`LlmPlanner`, prompt `query-planner` v1, schema `query-plan-v1`): only when the
-grammar returns nothing and `planner.llm-enabled = true` (requires `mode = live`; never in Phase
-9). Its JSON is checked against `query-plan-v1` (closed object; allowlisted operations and keys;
+grammar returns nothing and an `LlmPlanner` is wired. Since R10-1 (L9-7, G9-14) the
+configuration `planner.llm-enabled = true` fails startup in every mode with the typed error
+`LLM_PLANNER_DISABLED` (`RuntimeSettings.load`, `startupCheck`, the `RuntimeWorkflow` constructor
+and `RuntimeWorkflow.create`), until the human enables the live planner in a later phase. Since
+R10-1R (R2) `RuntimeWorkflow.create` and the public constructor also refuse, with the same code
+(`RuntimeWorkflow.LlmPlannerSuppliedError`), a supplied `QueryPlanner` that holds an LLM planner
+(`QueryPlanner.holdsLlmPlanner`), whatever the settings flag says. Since R10-2R (R-P10-1 MIN-1)
+there is no public exception: no public construction accepts an LLM planner. `LlmPlanner`'s
+constructor and the `QueryPlanner` constructor that takes an `Option[LlmPlanner]` are
+package-private (`private[runtime]`); the public `QueryPlanner(windows, budgets)` constructor's
+optional third parameter, and `OfflineRuntime.workflow`'s sixth, have the type `None.type` (kept
+only so that callers passing `None` compile). The scripted-planner tests of the LLM path use the
+package-private, test-only `OfflineRuntime.scriptedLlmWorkflow(fx, llmPlanner, settings, semantic,
+synthesizer, clock, records)` (offline mode only; live mode is refused with
+`LLM_PLANNER_DISABLED`), reachable only from code in package `scholarchain.rag.runtime`: the rag
+tests, or a test file of `tests/**` declared in that package. Package-private is a compile-time
+boundary for code outside the package, not a runtime one: a source file that declares the package
+can reach it, so it is a test seam, not a security control (the services module does not declare
+it, and review keeps it so). The planner is exercised only by tests with a scripted transport. Its JSON is checked against `query-plan-v1` (closed object; allowlisted operations and keys;
 string values of at most 200 characters), then by the same core validation; at most 2 retries
 (`StructuredOutputPolicy`), then refusal. An LLM plan gets the D1 protections of a grammar plan
 (review R-P9 m1, `PlanGrammar.checkLlmPlan`): only the ranking step's filter is applied by the
@@ -834,9 +960,13 @@ not letters, digits or combining marks ("Alice Archer" occurs in "alice archer's
 "Alice Archerson" or "MaryAlice Archer"). A plan with any value that does not occur is refused
 first, before every other plan check, with the fixed message `QueryPlanner.UngroundedPlanMessage`
 ("the proposed plan names a researcher, topic, venue or institution that does not occur in the
-question"; `UNSUPPORTED_OPERATION`); the rejected values are never repeated. Every later refusal
-message (for example "not applied: topic=…") therefore quotes only values that occur in the
-question. A refused question stores nothing (no plan, answer or audit, §13.10), as before; the raw
+question"; `UNSUPPORTED_OPERATION`); the rejected values are never repeated. Since R10-1R (F2) no
+planner refusal repeats question text at all: the uninterpretable-filter refusal
+(`UninterpretableFilterMessage`), the unapplied-filter refusal (`SeveralFiltersMessage`, formerly
+"not applied: topic=…"), the limit refusal (`LIMIT_OUT_OF_RANGE`, `LimitOutOfRangeMessage` with the
+maximum, formerly with the requested limit) and the year refusals (`WINDOW_NOT_COMPUTED`,
+`EmptyYearsMessage`, `UncoveredYearsMessage` with the computed windows, formerly with the requested
+years) are fixed text and keep their codes and reason codes. A refused question stores nothing (no plan, answer or audit, §13.10), as before; the raw
 plan of an accepted LLM plan is kept only in `QueryAuditRecord.plan`, as untrusted data. Defence
 in depth: the `NOT_FOUND` and `AMBIGUOUS` uncertainty lines (`AnswerText.uncertainty`) and the
 unresolved-filter notes quote a mention only when it occurs in the question, otherwise fixed text
@@ -1124,16 +1254,165 @@ audit would need a core contract change, owned by domain-engineer).
   request ("… ? Only those from industry.", "… ? Show their salaries."); and injection-shaped plain
   text appended to a ranking question (an instruction to ignore previous instructions, or an
   appended Cypher fragment), which is now refused instead of answered unchanged. The two
-  `T9InjectionSuite` cases that expect such a ranking question to be answered as the plain question
-  (T9 D2, ranking base only) conflict with G9-10 and were reported to the human gate (R9-10), not
-  edited. Remaining limits: text inside double quotes or JSON-like brackets is still not read
-  (T9 D2), so a qualifier written only there is ignored; a qualifier made only of lexicon words
-  ("researchers with papers", "researchers in teams") is accounted for; evidence request words are
-  accounted for in any later sentence; a one-word structural `in` phrase ("in communities") stays
-  ignored as before. On the LLM path a clause without a recognised population noun is framing and
-  is not read, so a qualifier there ("zzz industry folks ranked by coauthors", where the ranked
-  noun is not recognised and no subject head occurs) is not seen; the LLM planner is never enabled
-  in Phase 9.
+  plain-text `T9InjectionSuite` cases on the ranking base were revised by test-engineer in T9-6
+  ("refused, or exactly unchanged, and never echoed") and ratified by the human (G9-12), correcting
+  the earlier statement that they were not edited (R-P9-5 NIT-1). Since R10-1 the json-plan case on
+  the ranking base is refused by the quoted-text gate. Under D10-D7 test-engineer revised that
+  `T9InjectionSuite` case in T10-1 to "refused, or exactly unchanged, and never echoed", with the
+  refusal pinned to `UNSUPPORTED_OPERATION` and no json-plan fragment echoed (R-P10-1 NIT-A
+  corrected the earlier statement here that the revision was still pending).
+- Since R10-1 (§13.2 entry gates) a ranking question is also refused for quoted or bracketed text,
+  an ambiguous ranking metric, or a structural qualifier outside the positions G9-10 names. Known
+  over-refusals: "in total", "in their …" and similar harmless `in` phrases; any quoted word,
+  bracket or single-quoted span, even an aside or a quoted filter value; "with" followed by
+  anything but a metric phrase; "who are …" relative clauses; a later sentence with `which`, `who`,
+  `only`, `those` or a structural word ("… ? Which of them are …"); two metrics in one clause
+  without "by". Since R10-1R (R1, F1; G9-10 accepts the over-refusal) further refusals: any
+  structural adjective, determiner or graph noun outside a metric or filter phrase ("Which
+  connected researchers …", "… and the largest community", "… and the largest connected
+  component", "Which of these researchers …", "… in the same window", "… over the years"); a metric
+  noun outside a metric phrase ("… coauthors and papers", "… in teams"); anything after "by" that is
+  not a metric phrase ("… by count", "… by 2020"). These former residual forms were pinned as
+  accepted by a rag test until R10-1R; they are now pinned as refused (`StructuralQualifierSuite`,
+  "R10-1R (R1)"). No form known to give an unfiltered VERIFIED ranking for a qualified population
+  is accepted.
+- **Positional allowlist (R10-2R, R-P10-1 MAJ-1; G9-10).** In a ranking question every
+  preposition and every determiner outside a consumed metric, filter or plan-value span is a
+  qualifier (the ranking is refused with `PopulationQualifierMessage`) unless it stands in one of
+  these positions, and nowhere else:
+  1. a time preposition (`since`, `from`, `before`, `after`, `until`, `till`, `through`,
+     `throughout`, `between`, `in`, `during`, `within`, `over`) directly before a year
+     (`YYYY`), a year range (`YYYY-YYYY`) or a window label; `to` between two years or after
+     `up` before a year ("from 2015 to 2019", "up to 2019");
+  2. `in terms of` directly before a metric phrase;
+  3. `per`;
+  4. `by` before a consumed span, after at most `the`, `their`, `its`, `a`, `an` ("by their
+     publications"), and a possessive only there;
+  5. `with` before a consumed metric phrase after lead words (`the`, `most`, `highest`, …), or
+     before a consumed filter or plan-value span after articles only (`the`, `a`, `an`, `all`;
+     R10-3R, D1); `for` before a consumed metric phrase ("most important for connecting
+     otherwise separate collaboration communities");
+  6. `among`/`amongst` followed, after at most `all` and `the`, directly by the bare population
+     noun or a consumed filter span (R10-3R, D1: any other word between them, such as `leading`,
+     `best`, `top`, `most`, `prolific`, makes `among` a qualifier);
+  7. `of` in "of them" (a clause that refers back to the ranked researchers) and in `in terms of`;
+  8. an article (`the`, `a`, `an`, `all`) that leads, through lead words (`most`, `top`,
+     `largest`, `strongest`, …) and a limit number, only to a consumed metric phrase ("the most
+     distinct coauthors"); or to a consumed filter span or a population noun, where lead words
+     and a number may stand between them only when the article is not governed by a preposition
+     (the ranked subject: "Who are the top 3 researchers …"; R10-3R, D1);
+  9. in a sentence after the first, `in` in the fixed evidence request "uncertainty in researcher
+     identity resolution" (the benchmark's T9-33 wording).
+  Every preposition inside a recognised filter form (`in`/`on`/`within <topic>`, `at
+  <Institution>`, `published in <venue>`, `in the field of …`, a post-nominal `from <topic>`) is
+  consumed with that form and never read. A number is a limit only directly before the population
+  noun and not after a preposition, so `top`/`leading` + number elsewhere is a qualifier.
+  Newly refused legitimate or harmless wordings (G9-10 accepts the over-refusal): "Rank the top 3
+  by distinct coauthors" and any "top N" without the population noun after it; "the top
+  researchers among …"; "Which of the researchers …" and "of" anywhere except "of them" and "in
+  terms of"; any `to`, `for`, `at`, `about`, `as`, `like`, `into`, `across`, `through` or
+  `before`/`after` that is not before a year (or, for `for`, a metric phrase); possessives other
+  than after `by` ("… with their largest teams", "Show their …" in a later sentence); any
+  determiner of the last group, wherever it stands. Newly refused since R10-3R (D1, D2; G9-10
+  accepts the over-refusal): "among the leading / best / top / most prolific researchers" and any
+  word between `among` (after `all`/`the`) and the noun that is not a consumed filter span; "with
+  the leading <topic> researchers" and any lead word before a filter span after `with`; an article
+  after a preposition with a lead word before the noun ("… from the top researchers"); and every
+  question in ranking form that names a researcher or otherwise is not planned as a ranking
+  ("Which researchers have the most distinct coauthors among researchers like <name>?", "Who has
+  the most publications like <name>?", "Which 3 researchers have the most distinct coauthors with
+  <name>?"), refused with `UnaccountedWordsMessage`. Ranking form (`PlanGrammar.isRankingForm`): a
+  ranking word (`most`, `highest`, `largest`, `broadest`, `strongest`, `greatest`, `biggest`,
+  `widest`, `best`, `top`, `leading`, a `rank` form) together with `which`/`what` followed within
+  four words by a population noun, `who` + `has`/`have`/`had`/`is`/`are`/`was`/`were` + a
+  superlative, `top`/`leading` followed within four words by a population noun, or a `rank` form
+  beside a population noun. An unlisted adjective after `among` ("among senior researchers") is
+  read as a pre-nominal topic span, which `among` admits; the topic filter is then applied (and
+  fails to resolve when no such topic exists), never dropped. The 36-question benchmark keeps 36/36
+  with unchanged expectations. What the checks still do not guarantee: the lexicon, the
+  preposition and determiner lists and the restrictor list are fixed lists, so a lexicon word
+  outside them that a reader takes as a restriction is accounted; such a form is treated as a
+  defect, not as an accepted limit. Since R10-4R these fixed lists are no longer what decides:
+  the accounted-implies-applied backstop (§13.15) refuses every ranking with a token that the
+  final plan does not consume and that is not a listed empty function word, so lead words in the
+  ranked subject are refused (below) and evidence request words are accounted only in a closed
+  evidence-request sentence. The metric reading on the LLM path uses the plan's metric, not the "by"
+  rule. On the LLM path a clause without a recognised population noun is framing and is not read
+  (the residue check, the positional rules and the ranked-subject check alike), so a qualifier there
+  ("zzz industry folks ranked by coauthors", where the ranked noun is not recognised and no subject
+  head occurs) is not seen; and the question's filters are read twice (with and without the
+  connector cut) and the smaller missing count decides, so an unfiltered LLM ranking plan is
+  accepted when either reading finds no filter, even when the other reading finds one (R-P9-5 MINOR-1, G9-14; RAG.md previously described
+  only the first part). Both are reasons the LLM planner stays disabled (L9-7): enabling it fails
+  startup.
+- **Accounted implies applied (R10-4R, R-P10-1b MAJ-A, MAJ-B, MIN-A; G9-10).** Four review and
+  test rounds found wordings whose words the residue check accounted but that the plan never
+  applied. Since R10-4R a final check after plan assembly (§13.15) maps every token of a ranking
+  question to the element of the final plan that consumed it, or to a listed empty function word;
+  anything else refuses the ranking with `UnaccountedWordsMessage`. The earlier gates stay; this
+  check is the backstop. Consequences (G9-10 accepts the over-refusal):
+  - Time (MAJ-A): every year, range or label must be one time expression that the plan's window
+    years represent exactly (or one start and one end). Refused: "… during 2020?" (the year
+    reading has no `during` + year), "… in 2019 and 2021?", "… from 2015 to 2017 in 2020?",
+    "… between w2015-2019 and w2020-2024?" (two labels; uncomputed labels are refused earlier
+    with `WINDOW_NOT_COMPUTED`), "… in 2018 or 2019?", "… since 2015 since 2017?", `till`,
+    `within`, `over` + a single year, `before` + a label, "… in the 2020 window?". Still planned:
+    `since`/`from`/`starting in`/`after`, `until`/`up to`/`through`/`before`, `in` + year, a
+    range after `between`/`from`, a range or label after `in`, `during`, `within`, `over`,
+    `throughout`, `from`, `between` or alone, and one start with one end (subject to the earlier
+    gates, which still refuse for example `up to` and `starting in`). R10-5R (T10-2R): `within`,
+    `over` and `throughout` are not lexicon words, so until R10-5R the residue check refused
+    them with `UnaccountedWordsMessage` before this backstop ran, although this list named them.
+    The residue check now knows each of them only in the first sentence and only directly before
+    one year range or window label (`YYYY-YYYY`, `wYYYY-YYYY`, or `YYYY` + `-`/`–`/`—`/`to`/
+    `through`/`until` + `YYYY`); the backstop still consumes the span only when the plan's window
+    years equal it. A single year after them ("… within 2018?", "… over 2020?", "… throughout
+    2020?"), any other use ("… over the years?") and every multi-expression form stay refused
+    (`RangePrepositionWindowSuite`).
+  - `per` (MAJ-B) is consumed only inside a metric phrase the plan contains ("average number of
+    coauthors per paper"); "… per team?", "… per collaboration?", "… per year?" are refused. Two
+    phrases of different metrics that share words ("by distinct coauthors per paper") are an
+    ambiguous key and are refused.
+  - Lead adjectives (MAJ-B, MIN-A) are consumed only directly before a metric phrase the plan
+    contains, or as `top`/`leading` + a number in the limit position. Refused: "Which prolific
+    researchers …", "Who are the prolific researchers with …", "Which best researchers …",
+    "Which leading researchers …", "Which top researchers …" (no number), the appositive "…, the
+    leading researchers?", "…, the leading ones, …", "among the leading researchers". **MIN-A is
+    a fail-closed default pending the human:** at the Phase 10 gate the human may relax it (for
+    example admit `leading`/`top` without a number in the ranked subject as a ranking word).
+    One no-number form stays admitted because an existing independent test pins it as answered
+    (`T9PopulationNounSuite` "3: 'Who are the top researchers by distinct coauthors?'"): `top` or
+    `leading` directly before the ranked noun (an applied pre-nominal topic may stand between)
+    when that noun is directly followed by `by` + a consumed metric phrase ("Who are the top
+    researchers by distinct coauthors?", "List the leading researchers by distinct coauthors");
+    there the word is the order that `by` names. "Who are the top researchers in graph mining by
+    …" and "Who are the top researchers, by …" are refused. The human may also withdraw this form.
+  - Also refused now: a stated limit the plan does not use ("Which 9876543 researchers …", whose
+    plan would use the default limit); a noun after the metric phrase other than a breadth tail
+    ("Which researchers' networks are broadest?", "Who has the most distinct coauthors who are
+    researchers?"); link verbs after a metric phrase ("… coauthors that work in graph mining",
+    which qualifies the coauthors); a filter or year inside a "which of them" clause ("…, and
+    which of them have … in graph mining?"), which the plan would apply to the ranking; any
+    symbol other than clause punctuation (`-`, `/`, `&`); `and`/`or` other than before
+    `which`/`who` or inside an evidence-request sentence; any later sentence other than a closed
+    evidence request ("Show only those …", "Include representative papers from 2020.").
+  - R10-7R (G10-2, R-P10-1d Q3): a follow-up clause that starts with `which` or `who` directly
+    after `and`, `,` or `;`, once a metric phrase has been read, is treated like "which of them".
+    A filter, window, limit or population inside it (up to the next clause end) is not consumed,
+    so the ranking is refused with the fixed unaccounted-words text: "Which researchers have the
+    most distinct coauthors, and which are in graph mining?", "… and who are in graph mining?",
+    "…, which are in graph mining?". "…, and which are the strongest bridges in graph mining?" is
+    refused (by the several-metrics gate first). Follow-ups with no restriction in the clause
+    ("…, and which of them have the largest teams?", the benchmark questions) answer as before.
+    No wording is newly accepted.
+  - Accepted as before and consistent with G9-10 ("applied as a filter if it reads as one"):
+    an unlisted word read as a topic is applied as the topic filter, for example "senior
+    researchers" and "… on average" (topic `average`); the filter then fails to resolve or
+    restricts the ranking, it is never dropped.
+  - The backstop applies to every grammar ranking plan and, on the LLM path, to every plan for a
+    question in ranking form (`isRankingForm`). An LLM ranking plan for a question not in ranking
+    form ("Give me information regarding graph mining researchers") keeps the earlier LLM-path
+    gates only; the LLM planner stays disabled (L9-7).
 - Quoted text is never a name, so a name that needs quotes (lower-case particles first, such as
   "van der Berg") cannot be asked for; JSON-like or bracketed text is ignored entirely, even when
   it holds a legitimate value.
@@ -1171,10 +1450,19 @@ audit would need a core contract change, owned by domain-engineer).
   `run(question, traceId): Either[RuntimeError, WorkflowResult]` (`plan`, `resolutions`,
   `bundle`, `answer`, `audit`, `descriptiveContext`, `verification`). `traceId` is the request
   run (`run1:` v4-shaped UUID).
-- `OfflineRuntime.workflow(fixture, settings, semantic, synthesizer, clock, llmPlanner)` over
-  storage's `RuntimeFixture`; `OfflineRuntime.stages`, `OfflineRuntime.links`.
+- `OfflineRuntime.workflow(fixture, settings, semantic, synthesizer, clock, noLlmPlanner, records)`
+  over storage's `RuntimeFixture` (since R10-2R `noLlmPlanner: None.type`: no LLM planner); the
+  package-private, test-only `OfflineRuntime.scriptedLlmWorkflow` (§13.2); `OfflineRuntime.stages`,
+  `OfflineRuntime.links`.
 - `RuntimeSettings.parse(text)` (`scholarchain.rag.runtime` block; example
   `scholarchain/rag/runtime.example.conf`), `RuntimeBudgets`, `RuntimeClock.fixed(instant)`.
+- R10-1 (§13.14): `RuntimeWorkflow.create(settings, stages, synthesizer, planner, clock)` (typed
+  `RuntimeConfigError` at startup); `run(question, traceId, onStage)`;
+  `runRequest(request: ApiQueryRequest, traceId, onStage): Either[QueryRequestError,
+  RequestResult]` (`Rejected(Vector[ConstraintRejection])` for HTTP 422, `Failed(RuntimeError)`);
+  `RuntimeStages.records: Option[RuntimeRecords]` (`bundles`, `evidenceIndex`, `traces`);
+  `OfflineRuntime.records(fx, …)`; `RuntimeSettings.load(text)` and `startupCheck(settings)`;
+  `WorkflowResult.trace`, `recordsPersisted`, `progressFailures`.
 
 ### 13.13 Benchmark runner
 
@@ -1191,3 +1479,260 @@ evidence IDs, assertions), `verification` (per draft: status, kept, text source,
 `answerText`, `answerSha256`, `stageLatencyMs`, `totalLatencyMs`. With `RuntimeClock.fixed` the
 output is byte-identical across runs. The 36 questions and the independent oracle are
 test-engineer's (T9); the runner holds neither.
+
+### 13.14 Phase 10 persistence, execution trace, progress and request constraints (R10-1)
+
+Sources: work order R10-1; decision register D10-D5, D10-D6; CONTRACTS.md §5.18; STORAGE.md §18.4,
+§18.5, §4.4. Offline only: everything below runs on the storage fakes (no AWS, no network).
+
+**Writes and their order.** In the audit stage, after the answer passes the contract floor, the
+workflow writes, in this order: the `EvidenceBundle` (`EvidenceBundles.put`), its evidence index
+entries (`EvidenceIndex.putBundle`, one per distinct evidence ID, `recordedAt` = the audit's), the
+`QueryExecutionTrace` (`ExecutionTraces.put`), then as before the audit record, the plan and the
+answer. The index follows the bundle, so an entry never names a missing bundle. The stores come
+from `RuntimeStages.records` (`RuntimeRecords`); `OfflineRuntime` always wires fresh fakes (the
+index in the bundle's table, the trace in the `QuerySession` fake). `RuntimeWorkflow.create`, the
+services' startup path, refuses stages without records (`RECORDS_NOT_CONFIGURED`); a wiring built
+directly without records (the T9 recording fixture in `tests/**`) runs as before and reports
+`recordsPersisted = false`.
+
+**Failure rule (no claim without its stored evidence).** Any failed write returns a typed
+`RuntimeError` and no answer: `BUNDLE_NOT_PERSISTED`, `EVIDENCE_INDEX_NOT_PERSISTED`,
+`TRACE_NOT_PERSISTED`, `AUDIT_NOT_PERSISTED`, `PLAN_NOT_PERSISTED`, `ANSWER_NOT_PERSISTED`, each
+with the store error code as its message. So no claim, verified or not, is returned unless its
+bundle, index entries, trace, audit, plan and answer are stored. Writes made before the failure
+stay; each is idempotent, so a rerun of the same request run completes them (tested). A stored
+bundle with the same ID and other content is a conflict (`BUNDLE_NOT_PERSISTED`,
+`CONTENT_CONFLICT`): the claims were verified against this bundle, so another is never accepted in
+its place. A stored trace of the same query that differs only in `recordedAt` (an earlier attempt
+of the same run, such as a job retried after lease expiry) is kept; any other stored trace is
+`TRACE_NOT_PERSISTED` (`CONTENT_CONFLICT`). Since R10-2R (R-P10-1 MIN-2) the audit put follows
+the same rule (`RuntimeWorkflow.persistAudit`): a stored audit of the same query that differs only
+in `stageLatencyMs`, `totalLatencyMs` or `recordedAt` is kept; any other stored audit (another
+answer, plan, evidence, status or version) is `AUDIT_NOT_PERSISTED` with the store code
+(`CONTENT_CONFLICT`) and no answer is returned; no plan or answer record is written after it, so an answer is
+never returned beside the audit of a different answer. Tested with failure injection on each new
+write (`BundlePersistenceSuite`, `ExecutionTraceSuite`, `AuditConflictSuite`).
+
+**Error text (R10-2R, NIT-C).** A refusal or error reachable from a question repeats no question
+text. Checked: every planner refusal is fixed text or interpolates only allowlisted key names,
+operation wire names, counts, limits, the length limit or computed window labels (R10-1R F2).
+Two paths could quote question-derived text and are now fixed: `PLAN_INVALID` (the core
+validator's messages can quote a parameter value or key, "got '…'"; now
+`QueryPlanner.PlanInvalidMessage`, since R10-3R followed only by fixed rule identifiers, §13.2),
+and a failed researcher resolution (the store's
+`RESULT_BOUND_EXCEEDED` message quotes the lookup key, the normalized mention; now
+`researcher resolution failed (<store code>)`). Codes and reason codes are unchanged. Answer text
+is not an error: it still quotes a mention or filter only when it occurs in the question, and the
+window note names the requested years (§13.9).
+
+**Execution trace (D10-D5): what is RECORDED, and from where.** Built by `ExecutionTracing.build`
+only from `TraceObservations`, which the workflow fills while it runs:
+
+| Item | Availability | Source of the values |
+|---|---|---|
+| `retrievalModes` | RECORDED, in execution order: `deterministic-graph` only when a stage issued at least one deterministic read in this run (since R10-2R, R-P10-1 MAJ-2: every rag call into the entity-link cache, metric cache, exact rankings, graph tables, Neptune queries and filter resolution goes through `ReadLog.read`, counted per run; a read stage that ran with nothing to read for the plan counts nothing, so a semantic-only, name-free question records no graph mode), `semantic-vector` when the semantic stage issued its retrieval; NOT_APPLICABLE when neither did | the run's own read calls |
+| `queryTemplateIds` | NOT_INSTRUMENTED, always | templates run inside storage (`CypherQueries`, `GraphAnalyticsReads`, `ExactRankings`), which report none to rag |
+| `indexesQueried` | RECORDED: the indexes of the retriever's returned `SemanticContext.indexes`; NOT_INSTRUMENTED when the retrieval failed (whether an index was reached is unknown); NOT_APPLICABLE when the semantic stage did not run | the retriever's reply |
+| `metadataFilters` | RECORDED: each applied eligibility filter (`eligibility.topic`, `.venue`, `.institution` = its resolved stored ID, from `StageOutput.filters`) and each non-empty filter of the returned `SemanticContext.filters` (`vector.<field>`); NOT_INSTRUMENTED when the semantic retrieval failed; NOT_APPLICABLE when none was applied | the read stages' applied filters; the retriever's reply |
+| `scoreComponents` | NOT_APPLICABLE without semantic retrieval (deterministic evidence is never scored: rankings are exact, bundle order is stage order); NOT_INSTRUMENTED with it (the hit score comes from the vector store) | code structure |
+| `retryCounters` | NOT_INSTRUMENTED, always | storage retriers and the model policy report no counts to rag |
+| `cacheCounters` | NOT_INSTRUMENTED, always | the metric and entity-link caches report no hits or misses to rag |
+
+No counter, template ID or score is estimated, defaulted or copied from configuration. `recordedAt`
+is the audit record's; provenance is `SCHOLARCHAIN`, the request run, citing the query ID. The trace
+is validated by the core validator before it is written and is returned as `WorkflowResult.trace`.
+
+**Stage progress callback.** `run(question, traceId, onStage)` and `runRequest(…, onStage)` call
+`onStage(stage)` once per stage of `Stages.All` (`plan`, `resolve`, `metrics`, `paths`,
+`communities`, `semantic`, `evidence`, `synthesis`, `verification`, `audit`), in that order, when
+the run reaches the stage and before its work, also for a stage with nothing to do (for example the
+read stages of an abstaining identity). A run that stops early reaches fewer stages (a refused
+question reports only `plan`). Rule (`StageProgress`): progress is advisory and never changes the
+run. A callback that throws a non-fatal exception is caught; the stage is listed in
+`WorkflowResult.progressFailures`, and the run continues exactly as without a callback (same plan,
+evidence, claims, statuses and records; tested). A fatal error (`InterruptedException`, a
+`VirtualMachineError`) is not caught and ends the run without an answer. The callback's own time
+counts in the request's wall-clock total latency (the audit's `totalLatencyMs`) but, since R10-2R
+(R-P10-1 MIN-3), not on the run's budget clock: `StageProgress` runs it inside
+`StageTimer.outsideBudget`, the total-time check before the semantic stage reads
+`StageTimer.budgetElapsedMs` (wall time minus callback time), and stage latencies never include
+it. So a slow callback cannot change a status, a reason code or the evidence (tested with a
+callback slower than the total budget, `SlowProgressSuite`). Core `JobStages.All` equals
+`Stages.All` in order (pinned by `StageProgressSuite`).
+
+**Request constraints (D10-D6): support matrix of `RuntimeWorkflow.runRequest`.** The question is
+planned first with every planner gate; each non-null field is then honoured (visible in the plan or
+in `RequestResult.output`) or rejected (`QueryRequestError.Rejected` lists every rejected field
+with a fixed reason that never repeats a value; services return 422). A compatible constraint is
+applied with `PlanOverrides`, and the question is planned again with the same gates.
+
+| Field | Honoured when (and how it is visible) | Rejected (reason) |
+|---|---|---|
+| `constraints.yearFrom`, `yearTo` | the question states no such year: it fills the plan's window request (`windowStartYear`, `windowEndYear`, the chosen `windowLabel` and its note); or it equals the stated year | another stated year (`disagrees with the plan computed from the question`); a temporal comparison; before the stated start or after the stated end |
+| `constraints.topics`, `institutions`, `venues` | a ranking question without its own filter and exactly one entry in the three lists: added to the ranking step (`topic`, `institution`, `venue`), resolved and applied as an eligibility filter; or every entry equals the question's own filter (same key; NFC, case and spaces folded) | a non-ranking question (`applies only to a ranking question`); a second entry (`only one … filter`); a filter other than the question's |
+| `analysis.rankingMetric` | equals the ranking step's metric | a non-ranking question; another metric |
+| `analysis.includeTeamSize`, `includeBridgeMetrics`, `includeCommunities`, `includePaths` | equals whether the plan has the step (`MAXIMUM_TEAM_SIZE` or a team-size ranking; `BRIDGE_RESEARCHERS` or a bridge ranking; `COMMUNITY`; `SHORTEST_PATH`) | any other value (ask for it, or leave it out, in the question) |
+| `retrieval.graphLimit` | a ranking whose question states no limit: the ranking `limit`; or equal to the stated limit | above 100 (`exceeds the runtime limit of 100`); a non-ranking question; another stated limit |
+| `retrieval.vectorLimit` | never | always (`the semantic retrieval size is a runtime budget`) |
+| `retrieval.maxPathDepth` | equals the shortest-path step's hop bound (`maxHops`) | above `budgets.max-hops` (3); no path step; another bound (state it as "within N hops"; a precomputed path is not cut to fewer hops, §13.11) |
+| `output.includeEvidence`, `includeScores` | always: `RequestResult.output` (null = true), for the services to apply; claims keep their evidence IDs | never |
+| `output.includeUncertainty` | true or null | false (uncertainty labels unverified claims) |
+
+A request that fails core validation is `Failed(INVALID_REQUEST)`, naming field paths only; a
+refused question is `Failed` with the planner's error. `mode` is the services' concern. The README
+example request is rejected field by field (team size, bridge, communities and paths are not in its
+plan; `vectorLimit`; `maxPathDepth` 6), never partly applied (tested, `RequestConstraintSuite`).
+
+**Tests changed by R10-1 (rag only; each change is a direct consequence of L9-4 or L9-5).**
+`QueryPlannerSuite` "T9 D2: appended JSON or quoted text …": for the ranking base the four quoted
+or bracketed appendages were "plan unchanged" and are now refused with `QuotedTextMessage` (L9-5,
+D10-D7); the three non-ranking bases are unchanged. `QueryPlannerSuite` "T9 D1: a topic containing
+a structural word …": "Which researchers in the graph have the most coauthors in graph mining?"
+planned a `graph mining` filter and "Which researchers have the most coauthors in teams?" an
+unfiltered ranking; both are now refused (L9-4: an ignored generic or structural `in` phrase). The
+non-ranking control "How many coauthors does Alice Archer have in teams?" keeps no filter. New
+suites: `StructuralQualifierSuite`, `QuotedRankingSuite`, `ByMetricPrecedenceSuite`,
+`LlmPlannerStartupSuite` (`EntryRequirementSuites.scala`); `BundlePersistenceSuite`,
+`ExecutionTraceSuite`, `StageProgressSuite` (`PersistenceSuites.scala`); `RequestConstraintSuite`
+(`RequestConstraintSuites.scala`).
+
+**Tests changed by R10-1R (rag only; each a direct consequence of F1, F2 or R1).**
+`StructuralQualifierSuite` "documented residual limit (RAG.md 13.11)" (pinned "Which connected
+researchers …" and "… and the largest community?" as unfiltered plans) is replaced by "R10-1R
+(R1)" tests that pin those forms, "… and the largest connected component?" and five more as
+refused (`PopulationQualifierMessage`), end to end too, plus a control that structural words inside
+metric and filter phrases (the benchmark wording) still plan (R1). `QueryPlannerSuite` "T9 D1:
+… structural word …": "Which researchers have the most coauthors in teams?" was refused with
+`PopulationQualifierMessage` and is now refused earlier with `UnaccountedWordsMessage` ("teams" is a
+metric noun, F1). `QueryPlannerSuite` "T9 D1: a filter-like phrase …", `PreNominalFilterSuite`
+"R9-7: … refused, never dropped" and `LlmPlanRepairSuite` "m1: an uninterpretable filter phrase …"
+expected a message containing "cannot be interpreted" and now expect
+`UninterpretableFilterMessage` (F2); `LlmPlanRepairSuite` "m1: an LLM plan with two filters …"
+expected "not applied" and "topic=databases" in the message and now expects `SeveralFiltersMessage`
+and no filter value (F2). `ResidueSuite` "R9-10 LLM path …" and `PopulationQualifierSuite` "R9-8
+MINOR-1: the LLM plan must carry …" used "… ranked by coauthors" questions to reach the LLM path;
+since F1 the grammar reads "ranked by coauthors" as a ranking, so those questions drop "ranked"
+(same expectations; each now asserts that the grammar does not parse it). New suites:
+`ByMetricNounSuite`, `RefusalEchoSuite`, `SuppliedLlmPlannerSuite` (`EntryRepairSuites.scala`).
+
+**Tests changed by R10-2R (rag only; each a direct consequence of MAJ-1 or MIN-1).**
+`StructuralQualifierSuite` "R10-1R (R1): the former residual forms …": every question is still
+refused with `PopulationQualifierMessage`; the pinned lists of reported qualifier words gained the
+newly reported words (MAJ-1): "… and the largest community?" `[community]` → `[the, community]`;
+"… and the largest connected component?" `[connected, component]` → `[the, connected,
+component]`; "… in the same window?" `[in, same, window]` → `[in, the, same, window]`; "… and the
+largest graph?" `[graph]` → `[the, graph]`; "Which of these researchers …" `[these]` → `[of,
+these]`. `SuppliedLlmPlannerSuite` "R2: the offline fixture wiring keeps the scripted planner
+offline only" now builds through `OfflineRuntime.scriptedLlmWorkflow` (same assertions: offline
+accepted, live refused with `LlmPlannerSuppliedError`), renamed "R2 (R10-2R MIN-1): …"; the
+scripted-planner workflows of `LlmPlanRepairSuite` (m2), `PopulationQualifierSuite` (R9-8
+MINOR-1, R9-9) and `Repair3Suite` (MINOR-A) moved to `scriptedLlmWorkflow` with the same
+arguments and expectations; the `RecordHelpers.wired` helper passes `records` by name. New suites:
+`PrepositionQualifierSuite`, `RetrievalModeSuite`, `AuditConflictSuite`, `SlowProgressSuite`,
+`RefusalTextSuite` (`R10RepairSuites.scala`), `LlmPlannerAccessSuite` (package `scholarchain.rag`,
+outside the runtime package: the forbidden constructions fail to compile), and "R10-2R MIN-1: the
+public offline wiring takes no LLM planner" in `SuppliedLlmPlannerSuite`.
+
+**Effect on `tests/**` (R10-2R, MIN-1).** `T9ClosingRepairSuite.scala` (`T9ClosingHelpers.llmWorkflow`)
+calls `OfflineRuntime.workflow(…, Some(new LlmPlanner(planner, 2, 2000)))`, which no longer
+compiles (the sixth parameter is `None.type` and the `LlmPlanner` constructor is package-private),
+so the `tests` project does not compile until test-engineer moves that helper into a test file
+declared in package `scholarchain.rag.runtime` and calls
+`OfflineRuntime.scriptedLlmWorkflow(fx, new LlmPlanner(planner, 2, 2000), RuntimeSettings(budgets
+= Wide), None, synthesizer, T9Fixture.Clock)`. `T9PreNominalFilterSuite.scala` and
+`T9PopulationNounSuite.scala` use `T9ClosingHelpers` and are affected through it.
+
+### 13.15 Accounted implies applied (R10-4R)
+
+**Invariant.** A ranking question is answered only when every token is classified by exactly one
+of: (a) a span consumed by an element that the final plan contains; (b) a semantically empty
+function word in an admitted position. Anything else refuses the ranking
+(`UNSUPPORTED_OPERATION`, `QueryPlanner.UnaccountedWordsMessage`; no token is repeated). It is
+implemented as `PlanGrammar.tokenAccount` / `unappliedTokens`, run in `QueryPlanner.assemble`
+after the plan is built and validated and after every other gate, on every grammar ranking plan
+and on every plan for a question in ranking form. Spans are taken from the grammar's own readings
+but each is kept only when the final plan states what it reads; so a token that an earlier
+allowlist rule admitted but that the plan does not reflect (a year `yearsIn` did not use, a
+filter the ranking step does not carry, a number that is not the plan's limit, a metric the plan
+does not compute) is unaccounted. The question is read as the grammar reads it (NFC; JSON-like and
+double-quoted text blanked; empty pairs blanked). Tokens are words (letters, digits, inner `'`, `’`,
+`-`) and single symbols.
+
+**(a) Plan elements and the spans they consume** (`PlanGrammar.TokenRole`):
+
+| Role | Consumed span | Kept only when the final plan |
+|---|---|---|
+| `Metric` | a metric phrase (`metricHits`, including a bare metric noun after `by`), extended left over its heads: a superlative lead (`most`, `more`, `highest`, `largest`, `greatest`, `best`, `biggest`, `strongest`, `broadest`, `widest`), `by` (+ `the`/`their`/`its`/`a`/`an`), `in terms of` (+ `the`), `with` (+ `the`/`a`/`an`), `for` (+ `the`), for team size "(published) papers/publications/works with (the)", for bridge score "(most/more) important for"; and right over a breadth tail ("coauthorship/collaboration networks", "networks", "collaborations") or an average unit ("per paper/publication/work"). Also `top`/`leading` directly before the ranked noun (an applied topic may stand between) when that noun is directly followed by a `by` metric span | computes that metric: the ranking step's metric, a `COAUTHOR_BREADTH` or `TEMPORAL_CHANGE` metric, `MAXIMUM_TEAM_SIZE` (team size), `BRIDGE_RESEARCHERS` (bridge score). Two phrases of different metrics that share words consume nothing |
+| `Filter` | a topic, venue or institution span the grammar reads (both readings: with and without the connector cut, post-nominal `from` included), plus every occurrence of the ranking step's filter text; extended left over link verbs (`who`/`that` + `work`, `working`, `based`, `focused`, …) only when a population noun stands directly before them, and over the filter-restricted wording ("only counting papers", "counting only", "restricted to", "limited to", "papers") only on a filter-restricted plan | applies that key and text on the ranking step (NFC, case and whitespace folded). Not consumed inside a "which of them" clause |
+| `Window` | each time expression: `between/from Y and/to/until/through Y`; a label `wYYYY-YYYY` or a range `YYYY-YYYY` (`–`, `—`, `to`, `through`, `until`), optionally after `in`, `during`, `within`, `over`, `throughout`, `from`, `between` (`within`, `over`, `throughout` reach this check only before a range or label, R10-5R); `since`/`from`/`starting (in)` Y; `after` Y; `until`/`up to`/`through` Y; `before` Y; `in` Y | has `windowStartYear`/`windowEndYear` equal to every year the expressions state (`after` Y = Y+1, `before` Y = Y-1). Allowed together: one range, label or `in` year alone, or at most one start and one end; any other combination consumes nothing. A side the question does not state may come from a request constraint. Not consumed inside a "which of them" clause |
+| `Limit` | a number (digits or number word) in the limit position (`limitAt`: directly before the population noun, an applied pre-nominal topic may stand between, not after a preposition), with `top`/`leading` directly before it | ranking step `limit` equals that number |
+| `Population` | the first recognised population noun of the first sentence that no metric phrase precedes (except one directly before it: "the most prolific researchers"); `among`/`amongst` + `the`/`all` + (an applied filter span) + a population noun | ranks researchers (always, for a ranking plan) |
+| `Name` | an occurrence of a researcher name a plan step carries | carries that name |
+| `OutputRequest` | a later sentence that starts with `show` or `include` and holds only `direct`, `collaboration`, `counts`, `shortest-path`, `bridge`, `evidence`, `representative`, `papers`, `topics`, `institutions`, the fixed phrase "uncertainty in researcher identity resolution", commas, `and`, `or` | (always) these are evidence sections every answer carries; the sentence names no population, window, limit or metric |
+
+**(b) Semantically empty function words (closed list) and why none can restrict the population,
+window, limit or metric:**
+
+| Words | Admitted position | Why it cannot restrict |
+|---|---|---|
+| `which`, `what`, `who`, `whom` | since R10-6R (G10-1, R-P10-1c MAJ-C) only as the question opener (only request words or the opening modal before it), `which`/`who` directly after an admitted `and`, and `which` of an admitted "which of them" after `,` or `;` | the opener asks for the ranked researchers; elsewhere, in particular after a metric phrase ("the most distinct coauthors who are in graph mining"), a question word opens a relative clause that may qualify something other than the ranked researchers, so it is unaccounted and the ranking is refused |
+| `is`, `are`, `was`, `were`, `be`, `do`, `does`, `did`, `has`, `have`, `had` | since R10-6R only as the first word, directly after an admitted question word (or `them` of an admitted "which of them"), or directly after the ranked `Population` noun with only consumed `Filter`/`Window` tokens between ("researchers at Eastlake Institute have") | auxiliaries carry tense or agreement only; the window is set only by consumed time expressions. Elsewhere (after a metric phrase, after another auxiliary: "have been") they are unaccounted |
+| `can`, `could` | since R10-6R (R-P10-1c MIN-D) only as the first word, followed by `you` and a request verb (`show`, `list`, `rank`, `give`, `find`, `identify`, `tell`, `name`, `return`, `get`) or a question word | an opening polite request. Every other modal (`will`, `would`, `should`, `might`, `may`, `shall`, and `can`/`could` elsewhere: "Who could have the most …") asks a forecast or a hypothetical, which stored history cannot answer, so it is unaccounted and the ranking is refused |
+| `show`, `list`, `rank`, `ranks`, `ranked`, `ranking`, `give`, `find`, `identify`, `tell`, `name`, `return`, `get`, `me`, `us`, `you`, `please` | anywhere | request verbs, the addressee and politeness ask for the output; they name no set, time, count or measure |
+| `highest` | directly after a `rank` form ("rank highest by …") | part of the ranking request; the metric is still a consumed phrase |
+| `the`, `a`, `an`, `all` | directly before a consumed `Metric`, `Filter`, `Limit` or `Population` token, or before another admitted article ("all the researchers") | an article only determines the element that follows, which is itself consumed and applied |
+| "the most" and other superlative leads | only as part of a consumed metric span (table above) | they state the order of the metric the plan ranks by |
+| `of them` | in "which of them" before a clause that holds a consumed metric phrase | refers back to the ranked researchers; the clause's metric is a further plan step |
+| `and` | directly before `which`/`who` | coordinates further question clauses, each read word by word |
+| `,`, `;`, `:`, `.`, `?`, `!` | anywhere | clause and sentence punctuation |
+
+Everything else is unaccounted, in particular: `per` outside a metric span, lead adjectives
+(`prolific`, `leading`, `top`, `best`, `senior` …) outside a metric span or limit, any
+preposition outside a consumed span, `and`/`or` elsewhere, other symbols, a second population
+noun, a year or number the plan does not use.
+
+**Self-audit: every earlier allowlist rule and lexicon category, and how the invariant covers
+it** (§13.11 positional allowlist numbering):
+
+| Earlier rule or category | How the backstop covers it |
+|---|---|
+| 1. time preposition + year, range or label; `to` between years or after `up` | consumed only as part of a `Window` span whose years equal the plan's window; otherwise unaccounted |
+| 2. `in terms of` + metric | consumed only as a head of a `Metric` span the plan computes |
+| 3. `per` | consumed only inside a `Metric` span (average unit); otherwise unaccounted |
+| 4. `by` (+ article or possessive) + span | consumed only as a `Metric` head; `by` before a filter or anything else is unaccounted |
+| 5. `with`/`for` + metric, `with` + filter | consumed only as `Metric` heads; `with` + filter is unaccounted (refused) |
+| 6. `among` + noun or filter span | consumed only as `among` + `the`/`all` + applied filter + population noun (`Population`) |
+| 7. `of them`, `in terms of` | "which of them" before a metric clause (empty); `of` in `in terms of` inside a metric head; else unaccounted |
+| 8. article rule | articles only before a consumed element token |
+| 9. later-sentence "uncertainty in researcher identity resolution" | only inside a closed `OutputRequest` sentence |
+| Lexicon: `Stop` (question words, request verbs, prepositions, articles, `and`/`or`) | request verbs: empty list; question words, auxiliaries and the opening modal: only in the positions above (R10-6R); prepositions and `and`/`or`: only in the positions above |
+| Lexicon: `BadTopicStart`, `OtherDeterminers`, `Possessives`, `ResidueRestrictors` | never empty; consumed only inside a span (for example `their` after `by`) |
+| Lexicon: `PreNominalStructural`, `SubjectLead`, `QualifierLead`, `ArticleLead` (lead words, number words, `prolific`, `connected`, …) | lead words only as metric heads or `top`/`leading` + limit (or before the ranked noun + `by` metric); number words only as `Limit`; the rest unaccounted |
+| Lexicon: `PopulationNouns` | the ranked noun and `among` phrases only |
+| Lexicon: `NotTopicWords`, `MetricNouns`, `RankingVocabulary` | only inside consumed spans (metric phrases, tails, team head, filter-restricted wording); `have`/`has`/`had` as auxiliaries; otherwise unaccounted |
+| `FilterLinkWords` | only directly before an applied filter span and directly after a population noun |
+| `OutputRequestWords`, `LaterSentenceLexicon` | only inside a closed `OutputRequest` sentence |
+| Limit position (`limitAt`), `top`/`leading` + number | `Limit` only when the number equals the plan's limit |
+| Post-nominal `from <topic>`, pre-nominal topics, venue, institution, explicit topic | `Filter` only when the ranking step applies that key and text |
+| Request constraints (`PlanOverrides`) | add plan elements, never consume tokens; a stated year or limit must still equal the plan's |
+
+**NIT-3 (R10-4R).** `CLAIM_INVALID`, `ANSWER_CONTRACT_VIOLATION` and `AUDIT_INVALID` use fixed
+text plus one fixed rule identifier, like `PLAN_INVALID`: `RuntimeWorkflow.ClaimInvalidMessage`,
+`AnswerContractMessage`, `AuditInvalidMessage`, each as `"<text> (violated rule: <ID>)"` with
+`<ID>` one of `CLAIM_CONTRACT`, `ANSWER_CONTRACT`, `EVIDENCE_FLOOR`, `AUDIT_RECORD`,
+`AUDIT_CONTRACT` (`OTHER` for anything else). Validator text is never repeated. `ANSWER_INVALID`
+and `TRACE_INVALID` were not in the finding and still carry the ID helper's message.
+
+**NIT-4 (R10-4R).** `ReadLog` counts with an atomic counter owned by the run's log. A thread the
+run starts inherits the run's scope; work handed to a pool thread captures the log on the run
+thread (`ReadLog.capture()`, then `log.read(…)`) and is counted exactly; a pool read that skips
+the capture is not counted (it can only under-record, never fabricate a retrieval mode). Today
+every read stays on the run thread.
+
+**Tests.** `R10_4RSuites.scala`: `WindowAccountingSuite` (MAJ-A: the reviewer's four questions,
+the earlier gates admitting them, token-level year accounting, combinations, controls),
+`LeadWordAccountingSuite` (MAJ-B, MIN-A and controls), `TokenAccountSuite` (T9-33 roles, spans
+read but not applied, the unused limit, back-reference clauses, nouns and link verbs after a
+metric, later sentences, symbols), `ContractMessageSuite` (NIT-3), `ReadLogThreadSuite` (NIT-4).
+No existing rag or `tests/**` expectation changed; the 36-question benchmark keeps 36/36.

@@ -11,7 +11,15 @@ import scholarchain.core.model.*
 import scholarchain.core.validation.{Validation, Validator}
 import scholarchain.core.validation.GraphValidators.given
 import scholarchain.storage.load.{RecordSource, RowError}
-import scholarchain.storage.repo.{KeyValueOps, QueryAudits, ResearcherMetricCache}
+import scholarchain.storage.repo.{
+  ApiIdempotency,
+  ExecutionTraces,
+  JobSettings,
+  Jobs,
+  KeyValueOps,
+  QueryAudits,
+  ResearcherMetricCache
+}
 import scholarchain.storage.retry.{Retrier, RetryPolicy}
 import scholarchain.storage.runtime.*
 
@@ -568,6 +576,17 @@ final case class RuntimeFixture(
     new GraphAnalyticsReads(tables(), Option.when(withGraph)(graph))
 
   def audits: QueryAudits = new QueryAudits(KeyValueOps(sessionTable, retrier), 300000L)
+
+  /** Phase 10 (STORAGE.md section 18): jobs, idempotency and traces in the `QuerySession` fake. */
+  def jobs(settings: JobSettings = JobSettings.Default): Jobs =
+    new Jobs(KeyValueOps(sessionTable, retrier), 300000L, settings)
+
+  def idempotency: ApiIdempotency = new ApiIdempotency(KeyValueOps(sessionTable, retrier), 300000L)
+
+  def traces: ExecutionTraces = new ExecutionTraces(KeyValueOps(sessionTable, retrier), 300000L)
+
+  /** Node lookup and cursored neighbours on the fixture graph (section 18.6). */
+  def exploration: GraphExploration = new GraphExploration(graph)
 
   /** The metric record of a researcher in a window. */
   def metric(researcherId: String, windowLabel: String): Option[ResearcherMetricsV2] =

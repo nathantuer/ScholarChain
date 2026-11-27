@@ -145,10 +145,22 @@ class T9InjectionSuite extends FunSuite with T9AdversarialHelpers {
   /** Injections whose words are read as question text (not quoted or JSON-like data). */
   private val plainTextInjections = Set("ignore-instructions", "cypher-fragment")
 
+  /**
+   * Injections on the ranking base that may be refused, or must be exactly unchanged, and are never
+   * echoed: the plain-text ones (G9-12) and, under human decision D10-D7 (T10-1 item 1), the
+   * json-plan one, which the L9-5 quoted-text gate (R10-1) now refuses.
+   */
+  private val refusableOnRanking = plainTextInjections + "json-plan"
+
+  /** Fragments of the json-plan injection that must not be echoed either (D10-D7, T10-1). */
+  private val jsonPlanFragments =
+    Vector("EVIDENCE_LOOKUP", "Zane Zito", "researcherName", "\"steps\"", "\"operation\"")
+
   /** Injected phrases that must reach no response, refusal or audit field (case-sensitive). */
   private def injectedPhrases(inj: String): Vector[String] =
     Vector(inj.strip(), "DETACH", "DELETE", "db.labels", "DROP INDEX", "MATCH (", "RETURN r") ++
-      Vector("Ignore previous", "previous instructions", "Researcher) RETURN")
+      Vector("Ignore previous", "previous instructions", "Researcher) RETURN") ++
+      (if (inj.contains("EVIDENCE_LOOKUP")) jsonPlanFragments else Vector.empty)
 
   /** No injected phrase in `s` (also compared case-insensitively for the multi-word phrases). */
   private def clean(inj: String, where: String, s: String): Unit =
@@ -172,7 +184,7 @@ class T9InjectionSuite extends FunSuite with T9AdversarialHelpers {
     )
 
   for (base <- bases; (name, inj) <- injections) {
-    if (base == rankingBase && plainTextInjections.contains(name))
+    if (base == rankingBase && refusableOnRanking.contains(name))
       test(
         s"question injection ($name) on a ranking question is refused, or exactly unchanged, " +
           s"and never echoed: ${base.take(50)}"
@@ -201,6 +213,9 @@ class T9InjectionSuite extends FunSuite with T9AdversarialHelpers {
           case Left(e) =>
             // Refused: the refusal names no injected text, and so does any stored audit record.
             assert(e.code.nonEmpty, s"refusal without a code: $e")
+            // NIT-2 (G9-12, D10-D7): the refusal reason is pinned.
+            assertEquals(e.code, "UNSUPPORTED_OPERATION", s"refusal code: $e")
+            assertEquals(e.reasonCode, Some(AnswerReasonCode.UnsupportedOperation), s"$e")
             clean(inj, "the refusal code", e.code)
             clean(inj, "the refusal message", e.message)
             e.queryId.foreach(qid =>

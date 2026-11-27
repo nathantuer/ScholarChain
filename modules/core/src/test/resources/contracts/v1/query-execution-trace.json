@@ -1,0 +1,65 @@
+{
+  "cacheCounters": {
+    "availability": "NOT_INSTRUMENTED",
+    "values": []
+  },
+  "indexesQueried": {
+    "availability": "NOT_APPLICABLE",
+    "values": []
+  },
+  "metadataFilters": {
+    "availability": "RECORDED",
+    "values": [
+      {
+        "key": "windowLabel",
+        "value": "w2015-2026"
+      }
+    ]
+  },
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "schemaVersion": 1,
+    "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "sourceRecordIds": [
+      "qp1:71d9fc9e65b5d12122794137f07ce3619df5ac243c4c0643709d112b445fc8b8"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceType": "SCHOLARCHAIN"
+      }
+    ]
+  },
+  "queryId": "qp1:71d9fc9e65b5d12122794137f07ce3619df5ac243c4c0643709d112b445fc8b8",
+  "queryTemplateIds": {
+    "availability": "RECORDED",
+    "values": [
+      "researcher-ranking-v1"
+    ]
+  },
+  "recordedAt": "2026-09-14T18:00:20Z",
+  "retrievalModes": {
+    "availability": "RECORDED",
+    "values": [
+      "GRAPH",
+      "METRIC_LOOKUP"
+    ]
+  },
+  "retryCounters": {
+    "availability": "RECORDED",
+    "values": [
+      {
+        "dependency": "metric-store",
+        "retries": 0
+      }
+    ]
+  },
+  "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+  "schemaVersion": 1,
+  "scoreComponents": {
+    "availability": "NOT_INSTRUMENTED",
+    "values": []
+  }
+}

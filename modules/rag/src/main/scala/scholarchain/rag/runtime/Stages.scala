@@ -117,8 +117,8 @@ private[runtime] object StageSupport {
   ): Either[StoreError, Vector[(EvidenceDraft, WorkRead)]] =
     if (workIds.isEmpty) Right(Vector.empty)
     else
-      graph
-        .works(workIds.take(20))
+      ReadLog
+        .read(graph.works(workIds.take(20)))
         .map(_.map { w =>
           val r = WorkRead(w.workId, w.title, w.year, w.authorCount)
           (
@@ -155,7 +155,7 @@ private[runtime] object StageSupport {
       ids.distinct.flatMap { id =>
         CypherQueries
           .researcherVertex(id, graphRunId)
-          .flatMap(c => CypherQueries.run(g, c))
+          .flatMap(c => ReadLog.read(CypherQueries.run(g, c)))
           .flatMap(CypherQueries.decodeResearcher)
           .toOption
           .flatten
@@ -202,7 +202,7 @@ final class ResearcherResolver(
           )
         )
       case Right(key) =>
-        links.lookup(key, graphRunId).flatMap { ls0 =>
+        ReadLog.read(links.lookup(key, graphRunId)).flatMap { ls0 =>
           val ls = ls0
             .distinctBy(_.researcherId)
             .sortWith((a, b) => IdEncoding.compareUtf8(a.researcherId, b.researcherId) < 0)
@@ -233,13 +233,16 @@ final class ResearcherResolver(
                   .take(20)
               )
               StageSupport.item(d, prov).map { it =>
-                val insts = analytics.affiliations(l.researcherId).toOption.getOrElse(Vector.empty)
+                val insts = ReadLog
+                  .read(analytics.affiliations(l.researcherId))
+                  .toOption
+                  .getOrElse(Vector.empty)
                 val context = graph
                   .flatMap(g =>
                     (for {
                       lim <- ResultLimit.forRequest(5)
                       call <- CypherQueries.neighbours(l.researcherId, windowLabel, graphRunId, lim)
-                      rows <- CypherQueries.run(g, call)
+                      rows <- ReadLog.read(CypherQueries.run(g, call))
                       ns <- CypherQueries.decodeNeighbours(rows, 5)
                     } yield ns.map(_.coauthorId)).toOption
                   )
@@ -366,8 +369,10 @@ final class CollaborationMetrics(
       windowLabel: String,
       prov: RuntimeProvenance
   ): Either[StoreError, (Map[String, (ResearcherMetricsV2, EvidenceItem)], Vector[String])] =
-    metricCache
-      .getMany(ids, graphRunId, windowLabel, math.max(1, math.min(5000, ids.size)))
+    ReadLog
+      .read(
+        metricCache.getMany(ids, graphRunId, windowLabel, math.max(1, math.min(5000, ids.size)))
+      )
       .flatMap { b =>
         StageSupport
           .all(b.found) { h =>
@@ -523,8 +528,8 @@ final class CollaborationMetrics(
             }
           case QueryOperation.BridgeResearchers =>
             val bridges = StageSupport.all(ids) { r =>
-              analytics
-                .bridges(r, w)
+              ReadLog
+                .read(analytics.bridges(r, w))
                 .flatMap(rows =>
                   StageSupport
                     .items(
@@ -666,7 +671,7 @@ final class CollaborationMetrics(
       StageOutput.empty // the filter did not resolve (workflow note)
     else
       (for {
-        r <- rankings.rank(RankingRequest(metric, w, filterOf, limit))
+        r <- ReadLog.read(rankings.rank(RankingRequest(metric, w, filterOf, limit)))
         rp <- prov
           .of(Vector(graphRunId))
           .left
@@ -928,7 +933,7 @@ final class PathFinder(
     for {
       q <- g
       call <- CypherQueries.pairEdge(x, y, w, graphRunId)
-      rows <- CypherQueries.run(q, call)
+      rows <- ReadLog.read(CypherQueries.run(q, call))
       e <- CypherQueries.decodePairEdge(rows)
     } yield e.map(r =>
       CoauthorEdgeRead(
@@ -981,7 +986,7 @@ final class PathFinder(
   }
 
   private def components(ids: Vector[String], w: String, prov: RuntimeProvenance): StageOutput =
-    StageSupport.all(ids)(r => analytics.component(r, w)) match {
+    StageSupport.all(ids)(r => ReadLog.read(analytics.component(r, w))) match {
       case Left(e) => StageOutput.failed("component", e)
       case Right(rows) =>
         StageSupport.items(
@@ -1049,7 +1054,7 @@ final class PathFinder(
             names = names ++ StageSupport.researcherNames(graph, ids, graphRunId)
           ) ++ hopsOut(ids)
       }
-    analytics.pathEvidence(a, b, w) match {
+    ReadLog.read(analytics.pathEvidence(a, b, w)) match {
       case Left(e) => StageOutput.failed("path", e)
       case Right(Some(read)) =>
         val p = read.record
@@ -1094,7 +1099,7 @@ final class PathFinder(
           q <- g
           h <- HopBound.of(hops)
           call <- CypherQueries.path(a, b, w, graphRunId, h)
-          rows <- CypherQueries.run(q, call)
+          rows <- ReadLog.read(CypherQueries.run(q, call))
           path <- CypherQueries.decodePath(rows)
         } yield path) match {
           case Left(e) => StageOutput.failed("path", e)
@@ -1113,7 +1118,8 @@ final class PathFinder(
             )
           case Right(None) =>
             val comps = components(Vector(a, b), w, prov)
-            val ids = Vector(a, b).flatMap(r => analytics.component(r, w).toOption.flatten)
+            val ids =
+              Vector(a, b).flatMap(r => ReadLog.read(analytics.component(r, w)).toOption.flatten)
             val separate = ids.size == 2 && ids.map(_.record.componentId).distinct.size == 2
             if (separate)
               comps ++ StageOutput(
@@ -1142,7 +1148,7 @@ final class PathFinder(
       q <- g
       lim <- ResultLimit.forRequest(probe)
       call <- CypherQueries.neighbours(r, w, graphRunId, lim)
-      rows <- CypherQueries.run(q, call)
+      rows <- ReadLog.read(CypherQueries.run(q, call))
       ns <- CypherQueries.decodeNeighbours(rows, probe)
     } yield (ns.take(bound), ns.size > bound || (probe == bound && ns.size >= bound))) match {
       case Left(e) => StageOutput.failed("neighbours", e)
@@ -1287,7 +1293,7 @@ final class CommunityAnalyst(
   import ClaimPredicate as P
 
   def community(r: String, w: String, prov: RuntimeProvenance): StageOutput =
-    analytics.community(r, w) match {
+    ReadLog.read(analytics.community(r, w)) match {
       case Left(e) => StageOutput.failed("community", e)
       case Right(None) =>
         StageOutput(
@@ -1311,8 +1317,10 @@ final class CommunityAnalyst(
           edges <-
             if (budgets.maxCrossCommunityEdges == 0) Right(None)
             else
-              analytics
-                .crossCommunityEdges(c.communityId, w, budgets.maxCrossCommunityEdges)
+              ReadLog
+                .read(
+                  analytics.crossCommunityEdges(c.communityId, w, budgets.maxCrossCommunityEdges)
+                )
                 .map(Some(_))
           eis <- StageSupport.items(
             edges.toVector
@@ -1359,7 +1367,7 @@ final class CommunityAnalyst(
     }
 
   def component(r: String, w: String, prov: RuntimeProvenance): StageOutput =
-    analytics.component(r, w) match {
+    ReadLog.read(analytics.component(r, w)) match {
       case Left(e) => StageOutput.failed("component", e)
       case Right(None) =>
         StageOutput(
@@ -1387,7 +1395,7 @@ final class CommunityAnalyst(
     }
 
   def institutions(r: String, prov: RuntimeProvenance): StageOutput =
-    analytics.affiliations(r) match {
+    ReadLog.read(analytics.affiliations(r)) match {
       case Left(e) => StageOutput.failed("affiliation", e)
       case Right(rows) =>
         StageSupport.items(
@@ -1468,6 +1476,21 @@ final class SemanticContextStage(
       windowLabel: String,
       prov: RuntimeProvenance
   ): (Vector[SemanticContextItem], StageOutput) = {
+    val (items, out, _) = runObserved(question, subjectId, windowLabel, prov)
+    (items, out)
+  }
+
+  /**
+   * [[run]], with what the retrieval reported (R10-1, D10-D5): the indexes and filters of the
+   * retriever's returned `SemanticContext` (`retrieved = true`), or, when the retriever failed,
+   * `retrieved = false` with nothing reported (whether an index was reached is then unknown).
+   */
+  def runObserved(
+      question: String,
+      subjectId: Option[String],
+      windowLabel: String,
+      prov: RuntimeProvenance
+  ): (Vector[SemanticContextItem], StageOutput, SemanticObservation) = {
     val q = SemanticQuery(
       Some(question.take(1000)),
       indexes,
@@ -1475,11 +1498,21 @@ final class SemanticContextStage(
       budgets.semanticTopK,
       budgets.semanticCharBudget
     )
+    val (items, out, ctx) = retrieved(q, windowLabel, prov)
+    (items, out, SemanticObservation.of(ctx))
+  }
+
+  private def retrieved(
+      q: SemanticQuery,
+      windowLabel: String,
+      prov: RuntimeProvenance
+  ): (Vector[SemanticContextItem], StageOutput, Option[SemanticContext]) =
     retrieve(q) match {
       case Left(e) =>
         (
           Vector.empty,
-          StageOutput(notes = Vector(s"Semantic context was not retrieved (${e.code})."))
+          StageOutput(notes = Vector(s"Semantic context was not retrieved (${e.code}).")),
+          None
         )
       case Right(ctx) =>
         val chunks = ctx.items.filter(i =>
@@ -1498,7 +1531,7 @@ final class SemanticContextStage(
           )
         )
         StageSupport.items(drafts, prov) match {
-          case Left(_) => (ctx.items, StageOutput.empty)
+          case Left(_) => (ctx.items, StageOutput.empty, Some(ctx))
           case Right(is) =>
             (
               ctx.items,
@@ -1509,10 +1542,38 @@ final class SemanticContextStage(
                     s"Semantic context for $windowLabel is descriptive only and supports no number, edge, path, component, community or metric."
                   )
                   .toVector
-              )
+              ),
+              Some(ctx)
             )
         }
     }
+}
+
+/**
+ * What one semantic retrieval reported (R10-1, D10-D5): `retrieved` is true when the retriever
+ * returned a context; `indexes` and `filters` are then the indexes and the non-empty filters that
+ * context reports (`SemanticContext.indexes`, `SemanticContext.filters`), never the configuration.
+ */
+final case class SemanticObservation(
+    retrieved: Boolean,
+    indexes: Vector[String],
+    filters: Vector[MetadataFilter]
+)
+
+object SemanticObservation {
+
+  def of(ctx: Option[SemanticContext]): SemanticObservation = ctx match {
+    case None => SemanticObservation(false, Vector.empty, Vector.empty)
+    case Some(c) =>
+      val f = c.filters
+      def one(k: String, v: Option[String]) = v.map(x => MetadataFilter(s"vector.$k", x)).toVector
+      def many(k: String, vs: Vector[String]) = vs.map(x => MetadataFilter(s"vector.$k", x))
+      val filters = one("subjectId", f.subjectId) ++ one("researcherId", f.researcherId) ++
+        one("communityId", f.communityId) ++ one("windowLabel", f.windowLabel) ++
+        one("yearFrom", f.yearFrom.map(_.toString)) ++ one("yearTo", f.yearTo.map(_.toString)) ++
+        many("topicIds", f.topicIds) ++ many("institutionIds", f.institutionIds) ++
+        one("documentType", f.documentType) ++ one("sourceDataset", f.sourceDataset)
+      SemanticObservation(true, c.indexes.distinct, filters.distinct)
   }
 }
 

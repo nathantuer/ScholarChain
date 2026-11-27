@@ -32,8 +32,9 @@ class ContractSuite extends munit.FunSuite {
     assertEquals(Contracts.phase4.size, 10)
     assertEquals(Contracts.phase6.size, 14)
     assertEquals(Contracts.phase9.size, 2)
-    assertEquals(Contracts.all.size, 47)
-    assertEquals(Contracts.all.map(_.file).distinct.size, 47)
+    assertEquals(Contracts.phase10.size, 4)
+    assertEquals(Contracts.all.size, 51)
+    assertEquals(Contracts.all.map(_.file).distinct.size, 51)
     Contracts.all.foreach { c =>
       val js = ujson.read(Contracts.resource(Contracts.Dir + c.file))
       assertEquals(js("schemaVersion").num, 1.0, c.file)

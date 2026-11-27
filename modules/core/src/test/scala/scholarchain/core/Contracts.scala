@@ -3,7 +3,13 @@ package scholarchain.core
 import java.nio.charset.StandardCharsets
 
 import scholarchain.core.model.*
-import scholarchain.core.validation.{GraphValidators, RuntimeValidators, Validator, Validators}
+import scholarchain.core.validation.{
+  ApiValidators,
+  GraphValidators,
+  RuntimeValidators,
+  Validator,
+  Validators
+}
 import upickle.default.ReadWriter
 
 /** One frozen wire example: its resource file and the sample value it must equal. */
@@ -16,6 +22,7 @@ object Contracts {
   import Validators.given
   import GraphValidators.given
   import RuntimeValidators.given
+  import ApiValidators.given
 
   val Dir = "/contracts/v1/"
 
@@ -95,7 +102,23 @@ object Contracts {
     Contract("ranking-record.json", Phase9Samples.rankingRecord)
   )
 
-  val all: Vector[Contract[?]] = accepted ++ phase4 ++ phase6 ++ phase9
+  /**
+   * Phase 10 record types, schema version 1 (CONTRACTS.md section 5.18; work order D10-1). The
+   * request `ApiQueryRequest` has no schema version of its own (it is versioned by the `/v1/` path
+   * and covered by `job-record.json`), so its frozen example is [[apiRequest]], outside [[all]].
+   */
+  val phase10: Vector[Contract[?]] = Vector(
+    Contract("job-record.json", Phase10Samples.runningJob),
+    Contract("api-idempotency-record.json", Phase10Samples.asyncIdempotency),
+    Contract("query-execution-trace.json", Phase10Samples.executionTrace),
+    Contract("evidence-index-entry.json", Phase10Samples.evidenceIndexEntry)
+  )
+
+  val all: Vector[Contract[?]] = accepted ++ phase4 ++ phase6 ++ phase9 ++ phase10
+
+  /** The frozen `POST /v1/query` request (canonical form, every key written). */
+  val apiRequest: Contract[ApiQueryRequest] =
+    Contract("api-query-request.json", Phase10Samples.asyncRequest)
 
   /** Schema version 2 examples, in their own directory (section 9.1). */
   val DirV2 = "/contracts/v2/"

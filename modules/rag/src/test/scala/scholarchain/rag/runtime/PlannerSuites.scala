@@ -367,7 +367,21 @@ class QueryPlannerSuite extends FunSuite {
         " {unclosed \"Carol Chen\" path"
       ).foreach { inj =>
         val hostile = plan(base + inj)
-        assertEquals(hostile.map(_.steps), plain, base + inj)
+        if (base.startsWith("Which 3 researchers"))
+          // R10-1 L9-5 (D10-D7): a ranking question with quoted or bracketed text is refused
+          // with fixed text (never echoed) instead of being answered as the plain question.
+          assertEquals(
+            hostile.left.map(e => (e.code, e.reasonCode, e.message)),
+            Left(
+              (
+                "UNSUPPORTED_OPERATION",
+                Some(AnswerReasonCode.UnsupportedOperation),
+                QueryPlanner.QuotedTextMessage
+              )
+            ),
+            base + inj
+          )
+        else assertEquals(hostile.map(_.steps), plain, base + inj)
         hostile.foreach(h =>
           h.steps.flatMap(_.parameters.values).foreach(v => assert(!v.contains("Carol"), v))
         )
@@ -381,17 +395,24 @@ class QueryPlannerSuite extends FunSuite {
       assertEquals(r.param(PlanParameters.Topic), Some(t))
       assert(!r.requiresFilterRestrictedMetric, t)
     }
-    // A topic after a generic phrase is still found.
+    // R10-1 L9-4: a generic or structural `in` phrase that is not a filter ("in the graph", "in
+    // teams") qualifies the ranking; it was ignored (an unfiltered plan) and is now refused.
+    // R10-1R (F1): "teams" names a metric, so outside a metric phrase it is now unaccounted and
+    // the residue gate refuses first (before: PopulationQualifierMessage; both refuse).
+    Vector(
+      "Which researchers in the graph have the most coauthors in graph mining?" ->
+        QueryPlanner.PopulationQualifierMessage,
+      "Which researchers have the most coauthors in teams?" -> QueryPlanner.UnaccountedWordsMessage
+    ).foreach { (q, message) =>
+      assertEquals(
+        plan(q).left.map(e => (e.code, e.message)),
+        Left(("UNSUPPORTED_OPERATION", message)),
+        q
+      )
+    }
+    // Outside a ranking a structural single word is still not a filter.
     assertEquals(
-      p(
-        "Which researchers in the graph have the most coauthors in graph mining?",
-        PlanParameters.Topic
-      ),
-      Some("graph mining")
-    )
-    // Structural single words are not filters.
-    assertEquals(
-      p("Which researchers have the most coauthors in teams?", PlanParameters.Topic),
+      p("How many coauthors does Alice Archer have in teams?", PlanParameters.Topic),
       None
     )
   }
@@ -407,7 +428,8 @@ class QueryPlannerSuite extends FunSuite {
         Left(("UNSUPPORTED_OPERATION", Some(AnswerReasonCode.UnsupportedOperation))),
         q
       )
-      assert(r.left.exists(_.message.contains("cannot be interpreted")), r.toString)
+      // R10-1R (F2): fixed text; the phrase is not repeated.
+      assert(r.left.exists(_.message == QueryPlanner.UninterpretableFilterMessage), r.toString)
     }
     // Two filters for one ranking: the second would be dropped, so the question is refused.
     val two = plan(

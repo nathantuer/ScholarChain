@@ -259,10 +259,14 @@ class ResidueSuite extends FunSuite with WorkflowHelpers {
       Right(Some("patents"))
     )
     // Every clause that names the ranked population is read, wherever it is in the question.
-    val z = "zzz, graph mining researchers ranked by coauthors with patents"
+    // R10-1R (F1): without "ranked", since "ranked by coauthors" is now a grammar ranking (the
+    // bare metric noun after "by" is read), so the question would not reach the LLM path.
+    val z = "zzz, graph mining researchers by coauthors with patents"
+    assert(PlanGrammar.parse(z, 10, 3).isEmpty, "the grammar does not parse the question")
     refusedUnaccounted(planLlm(z, ranking(""","topic":"graph mining"""")), z)
     // A framing clause without a population noun is not read on this path (RAG.md 13.11).
-    val g = "zzz, graph mining researchers ranked by coauthors"
+    val g = "zzz, graph mining researchers by coauthors"
+    assert(PlanGrammar.parse(g, 10, 3).isEmpty, "the grammar does not parse the question")
     assertEquals(
       planLlm(g, ranking(""","topic":"graph mining"""")).map(_.param(PlanParameters.Topic)),
       Right(Some("graph mining"))

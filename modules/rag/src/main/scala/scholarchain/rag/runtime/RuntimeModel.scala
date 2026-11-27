@@ -61,13 +61,23 @@ object Stages {
  *   exact request.
  * @param llmPlanner
  *   the LLM planner's model ID and token counts when it produced the plan (audited, R-P9 m2).
+ * @param metricNote
+ *   the fixed note when the ranking metric followed "by" while the question names another metric
+ *   (R10-1, L9-6, D10-D8); added to the answer's uncertainty.
+ * @param statedLimit
+ *   the ranking limit the question states, if any (R10-1, D10-D6 constraint checks).
+ * @param statedHops
+ *   the hop bound the question states ("within N hops"), if any (R10-1, D10-D6).
  */
 final case class RuntimePlan(
     plan: QueryPlan,
     windowLabel: String,
     requiresFilterRestrictedMetric: Boolean,
     windowNote: Option[String],
-    llmPlanner: Option[PlannerUsage] = None
+    llmPlanner: Option[PlannerUsage] = None,
+    metricNote: Option[String] = None,
+    statedLimit: Option[Int] = None,
+    statedHops: Option[Int] = None
 ) {
   def steps: Vector[QueryStep] = plan.steps
   def ops: Vector[QueryOperation] = plan.steps.map(_.operation)
@@ -76,7 +86,18 @@ final case class RuntimePlan(
   def params(key: String): Vector[String] = plan.steps.flatMap(_.parameters.get(key)).distinct
 }
 
-/** The result of one workflow run: the answer, its bundle, the audit record and the context. */
+/**
+ * The result of one workflow run: the answer, its bundle, the audit record and the context.
+ *
+ * @param trace
+ *   the execution trace built from this run's instrumentation (R10-1, D10-D5).
+ * @param recordsPersisted
+ *   true when the bundle, its evidence index entries and the trace were written through the stages'
+ *   [[RuntimeRecords]]; false only for a wiring without them (never the services' wiring, which
+ *   [[RuntimeWorkflow.create]] refuses without records).
+ * @param progressFailures
+ *   the stages whose progress callback failed (R10-1); the run itself is unaffected.
+ */
 final case class WorkflowResult(
     plan: RuntimePlan,
     resolutions: Vector[ResearcherResolution],
@@ -84,8 +105,24 @@ final case class WorkflowResult(
     answer: AnswerResponse,
     audit: QueryAuditRecord,
     descriptiveContext: Vector[SemanticContextItem],
-    verification: Vector[ClaimOutcome]
+    verification: Vector[ClaimOutcome],
+    trace: QueryExecutionTrace,
+    recordsPersisted: Boolean,
+    progressFailures: Vector[String] = Vector.empty
 )
+
+/**
+ * A typed runtime configuration error that fails startup (R10-1). `LLM_PLANNER_DISABLED`:
+ * `planner.llm-enabled = true` in any mode (L9-7, G9-14: the live LLM planner stays disabled until
+ * the human enables it in a later phase). `INVALID_RUNTIME_CONFIG`: the configuration does not
+ * parse or validate. `RECORDS_NOT_CONFIGURED`: a wiring without the bundle, evidence index and
+ * trace stores ([[RuntimeWorkflow.create]]).
+ */
+final case class RuntimeConfigError(code: String, message: String)
+
+/** Thrown by the [[RuntimeWorkflow]] constructor for a [[RuntimeConfigError]] (startup fails). */
+final class RuntimeConfigException(val error: RuntimeConfigError)
+    extends IllegalArgumentException(s"${error.code}: ${error.message}")
 
 /** The verifier's outcome for one drafted claim (RAG.md section 13.8). */
 final case class ClaimOutcome(

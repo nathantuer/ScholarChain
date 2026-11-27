@@ -128,7 +128,9 @@ final case class BedrockSettings(
 /**
  * Runtime configuration (RAG.md section 13.9). `mode = offline` is the default and needs no Bedrock
  * values; `mode = live` requires every Bedrock value to be set (no placeholder) and is not
- * authorized in Phase 9.
+ * authorized in Phase 9. `llmPlannerEnabled = true` is refused in every mode (R10-1, L9-7, G9-14):
+ * startup fails with the typed error `LLM_PLANNER_DISABLED` until the human enables the live
+ * planner in a later phase.
  */
 final case class RuntimeSettings(
     mode: SynthesisMode = SynthesisMode.Offline,
@@ -141,14 +143,48 @@ final case class RuntimeSettings(
       case SynthesisMode.Offline => Vector.empty
       case SynthesisMode.Live =>
         bedrock.fold(Vector("mode = live requires the bedrock block"))(_.errors)
-    }) ++ Option
-      .when(llmPlannerEnabled && mode != SynthesisMode.Live)(
-        "planner.llm-enabled requires mode = live"
-      )
-      .toVector
+    }) ++ Option.when(llmPlannerEnabled)(RuntimeSettings.LlmPlannerDisabledMessage).toVector
 }
 
 object RuntimeSettings {
+
+  /** Error code of a configuration that enables the LLM planner (R10-1, L9-7). */
+  val LlmPlannerDisabledCode: String = "LLM_PLANNER_DISABLED"
+
+  /** Error code of a configuration that does not parse or validate. */
+  val InvalidConfigCode: String = "INVALID_RUNTIME_CONFIG"
+
+  /** The fixed message of `planner.llm-enabled = true` (R10-1, L9-7, G9-14). */
+  val LlmPlannerDisabledMessage: String =
+    "planner.llm-enabled = true is refused in every mode: the live LLM planner stays disabled " +
+      "until the human enables it in a later phase (L9-7)"
+
+  /**
+   * The startup check of settings built in code (R10-1): `LLM_PLANNER_DISABLED` when the LLM
+   * planner is enabled (checked first, in every mode), `INVALID_RUNTIME_CONFIG` for any other
+   * violated bound.
+   */
+  def startupCheck(s: RuntimeSettings): Either[RuntimeConfigError, RuntimeSettings] =
+    if (s.llmPlannerEnabled)
+      Left(RuntimeConfigError(LlmPlannerDisabledCode, LlmPlannerDisabledMessage))
+    else if (s.errors.nonEmpty) Left(RuntimeConfigError(InvalidConfigCode, s.errors.mkString("; ")))
+    else Right(s)
+
+  /**
+   * [[parse]] with a typed error for startup (R10-1): `LLM_PLANNER_DISABLED` whenever the
+   * configuration sets `planner.llm-enabled = true`, whatever else it holds; otherwise
+   * `INVALID_RUNTIME_CONFIG` with the parse error.
+   */
+  def load(text: String): Either[RuntimeConfigError, RuntimeSettings] = {
+    val llmEnabled =
+      Try(ConfigFactory.parseString(text).resolve(ConfigResolveOptions.noSystem())).toOption
+        .exists { c =>
+          val k = "scholarchain.rag.runtime.planner.llm-enabled"
+          Try(c.hasPath(k) && c.getBoolean(k)).getOrElse(false)
+        }
+    if (llmEnabled) Left(RuntimeConfigError(LlmPlannerDisabledCode, LlmPlannerDisabledMessage))
+    else parse(text).left.map(RuntimeConfigError(InvalidConfigCode, _))
+  }
 
   /** A `<...>` placeholder value of the example file. */
   def isPlaceholder(v: String): Boolean = v.strip().startsWith("<") && v.strip().endsWith(">")

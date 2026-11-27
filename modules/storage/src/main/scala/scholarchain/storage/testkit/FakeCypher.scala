@@ -7,7 +7,11 @@ import scholarchain.core.model.FilterKind
 import scholarchain.storage.graph.{
   CandidateCap,
   CypherQueries,
+  ExplorationCypher,
   HopBound,
+  NeighbourDirection,
+  NeighbourLimit,
+  NodeLabel,
   ResultLimit,
   RuntimeCypher
 }
@@ -19,7 +23,8 @@ import scholarchain.storage.ports.StoreError
  * sends. Semantics follow openCypher as the design assumes (`[U]` features, section 14, checked by
  * `NeptuneIT`): undirected `COAUTHORED_WITH` patterns match either direction; variable-length paths
  * never repeat a relationship; `id()` is the loaded `~id`; numeric columns (`:Int`/`:Long`) come
- * back as numbers; `ORDER BY` on lists compares element by element in byte-wise UTF-8 order.
+ * back as numbers; `ORDER BY` on lists compares element by element in byte-wise UTF-8 order. The
+ * Phase 10 exploration hops are one-relationship patterns (S10-1R, review MIN-5).
  */
 object FakeCypher {
 
@@ -79,6 +84,70 @@ object FakeCypher {
     graph.registerQuery(CypherQueries.Q4)(q4)
     graph.registerQuery(CypherQueries.Q5)(q5)
     registerRuntime(graph)
+    registerExploration(graph)
+  }
+
+  /**
+   * Registers the Phase 10 exploration templates of `ExplorationCypher` (STORAGE.md section 18.6).
+   * One-hop semantics as the design assumes (`[U]`, section 18.9): `id(m) IN $frontier`, `NOT id(n)
+   * IN $seen` and `type(e) IN $edgeTypes` with list parameters; every element in the run; the
+   * pattern's direction (an undirected pattern matches either direction); `RETURN DISTINCT`, then
+   * `ORDER BY` node ID byte-wise after `$after`, then the literal `LIMIT`.
+   */
+  def registerExploration(graph: FakeGraph): Unit = {
+    NodeLabel.values.foreach(l =>
+      graph.registerQuery(ExplorationCypher.NodeByLabel(l))((g, ps) => nodeByLabel(g, ps, l))
+    )
+    for {
+      d <- NeighbourDirection.values
+      l <- NeighbourLimit.values
+    } graph.registerQuery(ExplorationCypher.Neighbours((d, l)))((g, ps) =>
+      oneHop(g, ps, d, l.value + 1)
+    )
+    NeighbourDirection.values.foreach(d =>
+      graph.registerQuery(ExplorationCypher.Frontier(d))((g, ps) =>
+        oneHop(g, ps, d, ExplorationCypher.FrontierCap + 1)
+      )
+    )
+  }
+
+  private def nodeByLabel(g: GraphSnapshot, ps: ujson.Obj, l: NodeLabel): Result =
+    Right(
+      g.vertices
+        .get(p(ps, "nodeId"))
+        .filter(v => v.label == l.name && inRun(v.properties, p(ps, "runId")))
+        .toVector
+        .map(v =>
+          Map[String, ujson.Value]("nodeId" -> ujson.Str(v.id)) ++
+            l.properties.map(k => k -> prop(v.properties, k))
+        )
+    )
+
+  private def oneHop(
+      g: GraphSnapshot,
+      ps: ujson.Obj,
+      d: NeighbourDirection,
+      limit: Int
+  ): Result = {
+    val run = p(ps, "runId")
+    val after = p(ps, "after")
+    val types = strList(ps, "edgeTypes")
+    val frontier = strList(ps, "frontier")
+    val seen = strList(ps, "seen")
+    def live(id: String): Boolean = g.vertices.get(id).exists(v => inRun(v.properties, run))
+    val reached = g.edges.values.toVector
+      .filter(e => types.contains(e.label) && inRun(e.properties, run))
+      .flatMap { e =>
+        val out = Option.when(frontier.contains(e.from) && live(e.from))(e.to).toVector
+        val in = Option.when(frontier.contains(e.to) && live(e.to))(e.from).toVector
+        d match {
+          case NeighbourDirection.Out => out
+          case NeighbourDirection.In => in
+          case NeighbourDirection.Both => out ++ in
+        }
+      }
+      .filter(n => live(n) && !seen.contains(n) && IdEncoding.compareUtf8(n, after) > 0)
+    Right(sortedIds(reached).take(limit).map(id => Map("nodeId" -> ujson.Str(id))))
   }
 
   /** Registers the Phase 9 templates of `RuntimeCypher` (STORAGE.md section 17.3). */

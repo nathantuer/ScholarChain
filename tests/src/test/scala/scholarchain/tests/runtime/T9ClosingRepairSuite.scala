@@ -67,13 +67,15 @@ trait T9ClosingHelpers extends T9RepairHelpers { self: FunSuite =>
       planner: T9ScriptedTransport,
       synthesizer: Synthesizer = DeterministicSynthesizer
   ): RuntimeWorkflow =
-    OfflineRuntime.workflow(
+    // T10-1R (MIN-1): the LLM-planner construction is package-private since R10-2R; the wiring
+    // lives in the test-only `scholarchain.rag.runtime.T10ScriptedLlmWiring`, same arguments.
+    T10ScriptedLlmWiring.scriptedWorkflow(
       fx,
+      planner,
       RuntimeSettings(budgets = Wide),
       None,
       synthesizer,
-      T9Fixture.Clock,
-      Some(new LlmPlanner(planner, 2, 2000))
+      T9Fixture.Clock
     )
 
   /** Runs `q` through the scripted LLM planner; returns the outcome and the planner transport. */

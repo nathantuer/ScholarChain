@@ -40,13 +40,13 @@ class LlmPlanGroundingSuite extends FunSuite with WorkflowHelpers {
   private def llmWorkflow(json: String): (RuntimeWorkflow, RuntimeFixture, ScriptedTransport) = {
     val fx = build()
     val t = new ScriptedTransport(Vector(ok(json)))
-    val wf = OfflineRuntime.workflow(
+    val wf = OfflineRuntime.scriptedLlmWorkflow(
       fx,
+      new LlmPlanner(t, 2, 500),
       RuntimeSettings(),
       None,
       DeterministicSynthesizer,
-      RuntimeClock.fixed(Now),
-      Some(new LlmPlanner(t, 2, 500))
+      RuntimeClock.fixed(Now)
     )
     (wf, fx, t)
   }

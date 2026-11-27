@@ -17,7 +17,9 @@ duplicate detection, query), `aws.S3VectorsStore`, `parquet.ParquetRows`, `load.
 and `load.VectorLoader`, `cli.StorageLoadMain`, and the `RequiresAws` suite `S3VectorsIT` (written,
 not run); §15 lists what is implemented, tested only on fakes, and unverified, and the facts that
 differ from the design. Phase 9 (S9-1) adds the runtime reads, exact rankings and the query
-audit store, as built in §17. Build-engineer, infra-engineer and test-engineer follow this file.
+audit store, as built in §17. Phase 10 (S10-1) adds jobs, API idempotency, the evidence index,
+execution traces and the graph exploration reads, as built in §18. Build-engineer,
+infra-engineer and test-engineer follow this file.
 Owner: storage-engineer.
 
 Scope sources: README :1350-1433 (Phase 7 and gate), :640-668 (graph model), :2295-2349 (S3
@@ -952,6 +954,14 @@ session: `Query pk = :run`, paged, item bound 100; read one plan or answer: `Get
 Phase 9 (S9-1, §17.8): the same table also holds one query audit item per query, `pk`
 `AUDIT#<qp1:…>`, `sk` `AUDIT` (core `QueryAuditRecord`, `putIdempotent`, no TTL).
 
+Phase 10 (S10-1, §18): the same table also holds jobs (`JOB#<run1:…>` / `JOB`), job queue and
+lease hints (`JOBQ#QUEUED#<bb>`, `JOBQ#LEASE#<bb>`), API idempotency records
+(`IDEMPOTENCY#<sha256>` / `IDEMPOTENCY`) and execution traces (`TRACE#<qp1:…>` / `TRACE`). Job
+hints and idempotency records are the first **transient** items: they carry `expiresAt` (N, epoch
+seconds), and every reader treats an expired one as absent. Plans, answers, audits, jobs and
+traces still carry no `expiresAt`. TTL on `expiresAt` is not enabled yet (a Terraform change,
+§18.9).
+
 Assumption to confirm with service-engineer: a "session" is one runtime request run (`run1:`). A
 multi-request conversation needs a session ID kind that core does not have (gap §10).
 
@@ -972,7 +982,9 @@ omitted when that list alone would pass the size threshold), `runId`.
   reader verifies `bundleSha256` after the download.
 - Access: `GetItem (qp1, eb1)` (an `AnswerResponse` names both); `Query pk = :qp1`, paged
   (item bound from configuration, default 100), for every bundle of a query. Evidence lookup by
-  `ev1:` goes through the bundle that cites it; no index.
+  `ev1:` goes through the bundle that cites it; no index. Phase 10 (S10-1, §18.4) adds evidence
+  index items to this table (`pk` `EVIDENCE#<ev1:…>`, `sk` `QUERY#<qp1:…>#<eb1:…>`), still with
+  no secondary index; bundle items and their access patterns are unchanged.
 
 ### 4.5 ArtifactRegistry
 
@@ -2986,3 +2998,442 @@ assumptions, §14 items 37-39), the S3 tables only through in-memory `RecordSour
 file was read by `ParquetGraphTables`), and `getMany` and `QueryAudits` only on
 `FakeKeyValueTable`. `NeptuneIT` does not yet run E1-E3, N1-N3, A1, W1 or W2; adding them is a
 follow-up before any live use.
+
+## 18. Phase 10 persistence and graph reads (S10-1; design as built)
+
+Status: implemented and tested on the `testkit` fakes only (no AWS call, no network, no
+Terraform, no new dependency, no build change). Sources: work order S10-1, decision register
+D10-D3, D10-D4, D10-D5, the D10-1 report (open points: idempotency expiry, one `ev1:` in several
+bundles), CONTRACTS.md §5.18 and §7.4 (`ApiContracts.scala`, `ApiValidators.scala`,
+`ApiHashes.scala`), README Phase 10 and "REST API contract". Everything goes through the existing
+`KeyValueTable` and `GraphQuery` ports; **no new table, index or port method**: every item below
+lives in a table §4 already documents (`QuerySession`, `EvidenceBundle`), under a `pk` prefix that
+no earlier item uses. Records are stored as §4 requires (`record` canonical core JSON,
+`contentSha256`, `schemaVersion`, `runId`, `provenanceIds`), hash-checked on read and decoded with
+the core codec and validator (`repo.RecordItems`).
+
+### 18.1 What was added
+
+- `repo.Jobs` (`JobSettings`, `JobQueueCursor`, `JobWrite`, `ClaimNext`, `RecoveryPage`; S10-1R
+  adds `ClaimPass`, `RecoveryPass`, `claimStep`, `recoveryStep`, `recoveryStart` and
+  `JobSettings.skewAllowanceMillis`): §18.2.
+- `repo.ApiIdempotency` (`IdempotencyPut`, `IdempotencyUpdate`): §18.3.
+- `repo.EvidenceIndex` (`EvidenceIndexWrite`): §18.4.
+- `repo.ExecutionTraces`: §18.5.
+- `graph.ExplorationCypher` (G1, G2; `NodeLabel`, `NeighbourDirection`, `NeighbourLimit`,
+  `GraphNodeRow`, `NeighbourNode`; S10-1R replaces the path texts with `Neighbours`, `Frontier`,
+  `FrontierCap`, `frontierCall`, `lastHopCall`, `decodeHop`, `FanOutExceeded`),
+  `graph.NeighbourCursor`, and `runtime.GraphExploration`
+  (`NodeLookup`, `NeighbourPage`): §18.6.
+- `testkit.FakeCypher.registerExploration` (called by `FakeCypher.register`) and
+  `testkit.RuntimeFixture.jobs`, `idempotency`, `traces`, `exploration`: §18.7.
+- Tests: `repo.JobsSuite`, `repo.ApiRecordRepoSuites` (`ApiIdempotencySuite`,
+  `EvidenceIndexSuite`, `ExecutionTracesSuite`), `graph.ExplorationSuites`
+  (`GraphExplorationSuite`, `Phase10FixtureSuite`), fixtures `fixtures.Phase10Fixtures`.
+
+### 18.2 Jobs (`JobRecord`, D10-D3, D10-D4)
+
+Layout, all in `QuerySession`:
+
+| Item | `pk` | `sk` | Attributes besides the §4 common ones |
+|---|---|---|---|
+| Job (authoritative) | `JOB#<run1:…>` (the job ID is the request run ID, D10-D3) | `JOB` | `itemType` `JOB`, `state`, `version` (N), `attempts` (N), `queryId`, `updatedAt` |
+| Queue hint | `JOBQ#QUEUED#<bb>` | `<ms>#<run1:…>#<attempts>` | `itemType` `JOB_QUEUE_HINT`, `jobId`, `attempts`, `expiresAt` |
+| Lease hint | `JOBQ#LEASE#<bb>` | `<ms>#<run1:…>#<attempts>` | `itemType` `JOB_LEASE_HINT`, `jobId`, `attempts`, `leaseExpiresAt`, `expiresAt` |
+
+`<bb>` is the bucket, two digits: the first 28 bits of SHA-256(`jobId`) modulo `buckets`
+(`JobSettings`, 1..64, default 4). `<ms>` is epoch milliseconds, zero-padded to 15 digits, so
+byte order is time order: the job's `updatedAt` for a queue hint, its `leaseExpiresAt` for a lease
+hint. Times are written at millisecond precision. A hint is only a pointer; every decision is
+taken on the job item, read strongly consistent.
+
+**Conditions.** `create` is `putIdempotent` (`attribute_not_exists(pk)`): `Created`, `Unchanged`
+(the same job again: an idempotent retry) or `Conflict` (another record holds the ID; nothing
+written). It accepts only `QUEUED`, version 1, attempts 0. Every later write is one conditional
+`UpdateItem` whose condition is `version = prev.version AND state = prev.state AND contentSha256 =
+SHA-256(prev)`, where `prev` is the record the caller read. So two writers holding the same `prev`
+can never both win. The loser gets `JobWrite.Conflict("VERSION_CONFLICT", current)` with the stored
+job read back, never an exception or a second claim. An ambiguous 500 whose retry fails the
+condition counts as applied only when the read-back item already holds `next` (§4). Before any
+write, `next` passes the core `JobRecord` validator and `ApiValidators.jobUpdate(prev, next)`
+(`INVALID_RECORD`, `INVALID_JOB_TRANSITION`).
+
+**Transitions** (`claim`, `renew`, `updateStage`, `succeed`, `fail`, `recover`; `updatedAt` is
+`max(now, prev.updatedAt)`, so it never decreases):
+
+- `claim(prev, owner, now)`: `QUEUED` to `RUNNING`, attempts + 1, lease `now + leaseMillis`
+  (default 60 s, 1 s..15 min), stage cleared. `NOT_QUEUED` otherwise.
+- `renew` and `updateStage` (stage in `JobStages.All`, else `INVALID_STAGE`): `RUNNING` by the
+  lease owner before expiry; otherwise `NOT_RUNNING`, `NOT_LEASE_OWNER` or `LEASE_EXPIRED`, with no
+  write.
+- `succeed` (`an1:`) and `fail` (`JobError`): by the lease owner. Like the contract, they do not
+  require an unexpired lease; once recovery has changed the job, the stale owner's `prev` fails the
+  condition. The error message must be fixed text, never user input; storage checks only its shape
+  (CONTRACTS.md §5.18). Recovery's own message is the constant `Jobs.ExhaustedMessage`.
+- `recover(prev, now)`: `RUNNING` with `now >= leaseExpiresAt` (else `LEASE_NOT_EXPIRED`). While
+  attempts are below `JobRecord.MaxAttempts` (3), it goes back to `QUEUED` with lease and stage
+  cleared and attempts kept. At 3, it goes to `FAILED` with `ATTEMPTS_EXHAUSTED`, not retryable.
+
+**Write order (so that no job is lost between two items; S10-1R, review MAJ-3).** The port has no
+transactions and no delete, so the job item and its hint are two writes. The rule is the same for
+every two-write path: **the hint first, then the job write**. A hint is only a pointer, and a hint
+whose job is absent or has moved on is dead and passed over, so a failure or crash after the hint
+leaves at most a dead hint. The job is never left in a state (`QUEUED`, or `RUNNING` with a lease)
+that no hint points to.
+
+- `create`: the queue hint, then the conditional job put. (S10-1 wrote the job first; a crash
+  between the writes left a `QUEUED` job no pass could find, and an idempotent client retry that
+  replayed the stored idempotency record never re-created it.)
+- `claim`, `renew`: the new lease hint first, then the job update. A claim that loses leaves only a
+  dead lease hint. A claim that wins is always findable by recovery.
+- `recover` to `QUEUED`: the queue hint (keyed by the recovered job's `updatedAt`, attempts kept),
+  then the job update; the transition is validated before the hint is written. (S10-1 wrote the
+  job first; the sweep that re-puts a missing queue hint is kept, so tables written in that order
+  are still repaired, tested.)
+
+**Crash table.** Each row is a point where a writer can stop (a crash, a timeout, an injected
+error). "Found by" names the bounded read that finds what is left behind; "pass" is defined in
+"Cursor policy" below. Every case is tested in `JobsSuite` (test names in §18.8).
+
+| Path | Step reached | Left behind | Found or repaired by |
+|---|---|---|---|
+| `create` | hint put fails | nothing | the caller's error; the client retries `create` (`Created`) |
+| `create` | hint written, job put fails or the writer stops | a dead queue hint (job absent) | `claimNext` passes over it (a `GetItem` that returns nothing). The client's retry writes the same hint and the job; the next claim pass finds it (at most two passes) |
+| `create` | job put ambiguous (500 that applied) | the job and its hint | the retry is `Unchanged` (§4); claimable |
+| `claim` | lease hint put fails | nothing new | the job stays `QUEUED` with its live queue hint; the next claim pass claims it |
+| `claim` | lease hint written, update fails or the writer stops | a dead lease hint (job `QUEUED`, other attempts) | recovery passes over it; the job's queue hint is still live, so the next claim pass claims it |
+| `claim` | update applied, the worker dies | `RUNNING` job and its live lease hint | the recovery pass after the lease expires (`QUEUED` or `FAILED` at 3 attempts) |
+| `renew` | new lease hint written, update fails | a dead lease hint (later expiry) | the old lease hint is still live; the recovery pass after the old lease expires recovers the job |
+| `updateStage`, `succeed`, `fail` | single conditional update | the job unchanged, or changed | a stale `prev` is `VERSION_CONFLICT`; an unchanged `RUNNING` job keeps its live lease hint, so recovery finds it after expiry |
+| `recover` | queue hint put fails | nothing new | the job stays `RUNNING` with its live lease hint; the pass returns the error and does not advance, so the next step retries it |
+| `recover` | queue hint written, update fails or the writer stops | a dead queue hint (job `RUNNING`) | claim passes pass over it; the lease hint is still live and the next recovery pass recovers the job (writing the same queue hint again) |
+| `recover` (S10-1 tables) | job `QUEUED`, no queue hint | a live lease hint whose job is `QUEUED` with the hint's attempts | `recoverExpired` puts the queue hint again before passing the lease hint |
+| `ApiIdempotency.put` | one conditional put or one conditional update | the record, or nothing | single-item writes; no second item to lose. A synchronous record left in progress by a crash replays as in progress until it expires (D10-D4, service-engineer) |
+| `markAnswered`, `markFailed` | one conditional update | the record changed or unchanged | a stale `prev` is `VERSION_CONFLICT` |
+| `EvidenceIndex.putBundle` | entry k of N | entries 1..k-1, each valid alone | the rerun keeps them (`kept`) and writes the rest. The bundle is written first (`EvidenceBundles.put`), so an entry never names a missing bundle |
+| `ExecutionTraces.put` | one conditional put | the trace or nothing | the rerun is `Unchanged` |
+
+**Across repositories (for service-engineer, SV10-1).** Storage cannot order writes that the
+service makes to two repositories. When an asynchronous request stores an idempotency record and a
+job, the job must be created first (`Jobs.create`, hint first as above) and the idempotency
+record second. Or, on every replay of an asynchronous idempotency record, the service calls
+`Jobs.create` again with the same job (`Unchanged` re-puts the hint, `Created` repairs a job that
+was never written). Otherwise a crash between the two writes stores a replayable record whose job
+does not exist. No storage path strands a job, but this cross-repository order is the service's.
+
+**Finding work without a scan.** A worker keeps one `JobQueueCursor(bucket, afterSk)` per bucket
+for each of the two partitions, held in a `ClaimPass` and a `RecoveryPass` ("Cursor policy").
+
+- `claimNext(cursor, limit, owner, now)`: one `Query pk = JOBQ#QUEUED#<bb>` page, with `limit`
+  1..1,000 and `ExclusiveStartKey` from the cursor. It reads each hinted job in order. The first
+  job that is still `QUEUED` with the hint's attempts is claimed, and the result is `Claimed(job,
+  cursor)`. Dead hints and jobs another worker took first are passed over. Otherwise the result is
+  `NoClaim(cursor, morePages)`. Exactly one page per call, never a loop over pages.
+- `recoverExpired(cursor, limit, now)`: one `Query pk = JOBQ#LEASE#<bb>` page in lease-expiry
+  order. A job is recovered when its hint names the job's current lease and that lease has
+  expired. The pass stops at the first unexpired hint without passing it (`morePages = false`), so
+  a later pass from the same cursor recovers it. A renewed lease leaves the old hint dead.
+- A hint is dead when its job is absent, has moved to another state, or has other attempts (queue
+  hint) or another lease (lease hint).
+
+**Worst-case requests per call** (DynamoDB requests before §7 retries):
+
+| Call | Requests |
+|---|---|
+| `create` | 1 conditional `PutItem`, ≤ 1 `GetItem` (the §4 fallback when the old item is not returned), 1 `PutItem` (hint) |
+| `get` | 1 `GetItem` |
+| `claim`, `renew` | 1 `PutItem` (lease hint), 1 `UpdateItem`, ≤ 1 `GetItem` (read-back on refusal) |
+| `updateStage`, `succeed`, `fail` | 1 `UpdateItem`, ≤ 1 `GetItem` |
+| `recover` | 1 `PutItem` (queue hint, first), 1 `UpdateItem`, ≤ 1 `GetItem` |
+| `claimNext(L)` | 1 `Query` (≤ L items), ≤ L `GetItem`, then per live hint tried ≤ 1 `PutItem` + 1 `UpdateItem` + 1 `GetItem`; at most 1 + 4L, and it stops at the first win |
+| `recoverExpired(L)` | 1 `Query`, ≤ L `GetItem`, per expired live hint ≤ 1 `UpdateItem` + 1 `GetItem` + 1 `PutItem`; at most 1 + 4L |
+
+A small `limit` (for example 10) keeps a claim cheap. Workers poll with their own bounded
+interval (service-engineer); storage never loops.
+
+**Cursor policy (S10-1R, review MIN-6).** Hint keys use the writer's clock, and `create`'s key is
+the caller's `updatedAt`, so a hint can be written behind a worker's cursor (a late write, a retry
+of an old record, or a skewed clock). Workers therefore step through passes with
+`Jobs.claimStep(ClaimPass, …)` and `Jobs.recoveryStep(RecoveryPass, …)`, one page per call, and
+keep the returned pass. A `Left` leaves the caller's pass unchanged, so the step is retried from
+the same cursor.
+
+- *Claim passes always start at the beginning of the bucket.* A pass ends when a page reports no
+  more pages; the next step starts again at `None` (`completedPasses` + 1). A claim continues the
+  pass from the claimed hint. A queue hint has no safe lower bound (a client may retry `create`
+  with a record whose `updatedAt` is old), so claim passes never skip by key range. **Bound:** a
+  hint is read by the first pass that starts after it was written, so a late or skewed hint is
+  claimed within at most two passes (the current one and the next; tested).
+- *Recovery passes start at the low water minus the allowance.* `lowWater` is the `now` at which
+  the last complete pass started. The next pass starts after the synthetic sort key
+  `sortableMillis(lowWater - skewAllowanceMillis)` (`JobSettings.skewAllowanceMillis`, default 5
+  min, 1 s..1 h), and ends at the first unexpired hint (`morePages = false`) or the end of the
+  partition. Old dead lease hints below the floor are skipped by key range and never read (tested).
+  A worker with no low water (a fresh start) makes one pass from the beginning.
+  **Why no live lease hint is skipped:** a complete pass read every hint below its start that
+  existed when that range was read. A hint written later has a key of at least its writer's clock
+  plus `leaseMillis` (1 s or more). That is above the next floor whenever writer and recovery
+  clocks differ by less than half the allowance. **Bound:** such a hint is recovered by the first
+  complete pass after its lease expires (tested with a 100 s skew). A skew beyond half the
+  allowance is missed by floor passes (tested), so `skewAllowanceMillis` must be at least twice the
+  largest clock skew. A pass from the beginning (`RecoveryPass.start(bucket, useFloor = false)`)
+  always finds it; a worker should make one at start and after any clock alarm.
+- *`ExclusiveStartKey` that names no item.* The recovery floor is a key that names no hint. Whether
+  DynamoDB accepts such a key is `[U]` (§18.9; S10-1 avoided relying on it). The fake accepts it.
+  If `DynamoDbIT` shows that DynamoDB refuses it, recovery runs with `useFloor = false` (always
+  from the beginning, correct but reading every lease hint), and the floor is redesigned.
+
+**Worst-case reads per pass** (one bucket, page limit `L`, before §7 retries). `Hq` is the number
+of queue hints in the bucket, `Hw` the number of lease hints with a key between the floor and the
+first unexpired hint. With TTL off (§18.9), `Hq` is every queue hint ever written to the bucket.
+With TTL on, it is those of the last `hintRetentionSeconds`.
+
+| Pass | `Query` | `GetItem` | Writes |
+|---|---|---|---|
+| claim pass | ≤ ⌈`Hq`/`L`⌉ + 1 | ≤ `Hq` (one per hint) + 1 per lost claim | per claim 1 `PutItem` + 1 `UpdateItem` |
+| recovery pass (floor) | ≤ ⌈`Hw`/`L`⌉ + 1 | ≤ `Hw` + 1 per refused recovery | per recovered job 1 `PutItem` + 1 `UpdateItem` |
+| recovery pass (from the beginning) | ≤ ⌈all lease hints/`L`⌉ + 1 | ≤ all expired lease hints | as above |
+
+Dead queue hints cost one `GetItem` each on every claim pass until TTL removes them. That is the
+price of the full-pass rule. A pass can also last longer than expected if hints arrive faster than
+one page per step reads them. Enabling TTL on `QuerySession` (§18.9) is what bounds `Hq`.
+
+**Limits of this design.**
+
+- *Hot partition:* every hint write of a bucket goes to one partition key, so one bucket's queue
+  write and read rate is bounded by DynamoDB's per-partition throughput. The per-partition figures
+  are not in the verification file `[U]`. Throttling is retried (§4.7). Raising `buckets` (up to
+  64) spreads the load. Workers then poll more partitions: one `Query` per bucket per cycle.
+- *Dead hints:* hints are never deleted (the port has no delete; adding a method would break the
+  port's implementations outside storage, §17.7). Dead hints accumulate and are passed over.
+  Recovery passes skip old dead lease hints by key range; claim passes re-read every queue hint of
+  the bucket each pass ("Worst-case reads per pass"). `expiresAt` = hint time +
+  `hintRetentionSeconds` (default 14 days, at least 1 day) lets TTL remove them once TTL is
+  enabled (§18.9). A job still `QUEUED` after the hint retention could lose its hint once TTL is
+  on. That is far beyond the lease and attempt bounds, but it is not handled.
+- *Clock skew:* hint keys use the writer's clock. The cursor policy above bounds when such a hint
+  is read: claim passes always restart at the beginning; recovery passes tolerate skew up to half
+  of `skewAllowanceMillis`.
+- *`ExclusiveStartKey`:* claim passes use only keys of hints the worker has read. The recovery
+  floor is a key that names no item, which is `[U]` (see "Cursor policy").
+
+### 18.3 API idempotency (`ApiIdempotencyRecord`)
+
+`QuerySession`, `pk` `IDEMPOTENCY#<keySha256>`, `sk` `IDEMPOTENCY`. Attributes are the §4 common
+ones plus `itemType` `API_IDEMPOTENCY`, `requestSha256`, `queryId` and `expiresAt`. The raw key and
+the caller scope are never stored, only the core hash (tested).
+
+- `put(record, now)`: first writer wins (`putIdempotent`, `attribute_not_exists(pk)`). If the key
+  is taken, the stored record is read back strongly consistent and returned as `Existing`. The
+  service compares `requestSha256`: a different hash is the 409 conflict, an equal one replays. An
+  `Unchanged` after an ambiguous 500 is this writer's own record (`Created`). If the stored record
+  has expired at `now`, it is replaced by a conditional `UpdateItem` on its `contentSha256`, so two
+  writers racing for an expired key still produce exactly one winner.
+- `get(keySha256, now)`: one `GetItem`. Absent or expired is `None`.
+- `markAnswered(prev, an1)` and `markFailed(prev, 400..599, code)`: only from a synchronous
+  in-progress `prev` (`NOT_IN_PROGRESS` otherwise). One `UpdateItem` conditional on `prev`'s
+  `contentSha256`; a stale `prev` is `Conflict(VERSION_CONFLICT, current)`. `expiresAt` is kept.
+- **Expiry (closes the D10-1 open point).** `expiresAt` = `createdAt` + `retentionSeconds`
+  (default 24 h, configurable 1 h..30 days). From that second on, the record no longer replays and
+  its key may be reused. An idempotency record is never cited by a claim, so it may expire (§4.3,
+  ruling O9). The retention is the longest time a client may retry with the same key and still get
+  the stored outcome. The 24 h default is a storage proposal, for service-engineer to confirm in the
+  API contract.
+- Requests: `put` at most 1 `PutItem`, 3 `GetItem` and 1 `UpdateItem`; `get` 1 `GetItem`; an
+  outcome update 1 `UpdateItem` and at most 1 `GetItem`.
+
+### 18.4 Evidence index (`EvidenceIndexEntry`)
+
+`EvidenceBundle` table, **one item per occurrence**: `pk` `EVIDENCE#<ev1:…>`, `sk`
+`QUERY#<qp1:…>#<eb1:…>`. Attributes are the §4 common ones plus `itemType` `EVIDENCE_INDEX`,
+`evidenceId`, `queryId` and `bundleId`. The `pk` prefix cannot collide with bundle items, whose
+`pk` is a `qp1:` ID.
+
+*Choice: the occurrence layout, not first-writer-wins by `evidenceId` alone.* The D10-1 analysis
+shows that equal `ev1:` IDs mean equal identity fields, but not an equal score or provenance. A
+single first-writer entry resolves to the right source record, but it names only the first query.
+The occurrence layout records every query and bundle that holds the ID. The Evidence API can
+therefore always show an item as the copy of a named bundle and query, and can serve "this evidence
+in query Q" exactly (`lookupInQuery`) without reading other queries' bundles. The cost is one small
+item per distinct evidence ID per bundle. `BatchWriteItem` cannot carry conditions (§4), so each
+entry is written with its own conditional put.
+
+- `putBundle(bundle, recordedAt)`: one entry per distinct evidence ID, at most `maxEntries`
+  (default 1,000, else `RESULT_BOUND_EXCEEDED`). Every entry passes the core validator and
+  `ApiValidators.evidenceIndexAgainstBundle`, with provenance = the bundle's run and snapshots,
+  citing the bundle ID. Each entry is written with `putIdempotent`. A rerun keeps the first
+  writer's entry (`kept`), whatever its `recordedAt`. Each entry is valid on its own, so a failure
+  part-way leaves only valid entries and a rerun completes the index (tested). Write the bundle
+  first (`EvidenceBundles.put`); the index then never points at a missing bundle.
+- `lookup(ev1)`: one `Query pk = EVIDENCE#<ev1>`, `begins_with(sk, "QUERY#")`, `Limit` 1, strongly
+  consistent. The result is the occurrence with the byte-wise smallest (`queryId`, `bundleId`):
+  deterministic for the stored occurrences. A later query whose `qp1:` sorts lower can change which
+  occurrence is returned, but never the identity of the item. `lookupInQuery(ev1, qp1)`: the same
+  query with the prefix `QUERY#<qp1>#`. Invalid IDs are `INVALID_EVIDENCE_ID` or
+  `INVALID_QUERY_ID`.
+- Requests: `putBundle` with N entries makes N `PutItem`, plus at most N `GetItem` (the §4
+  fallback) and at most N `GetItem` (reading a kept entry). A lookup is 1 `Query` with `Limit` 1.
+
+### 18.5 Execution traces (`QueryExecutionTrace`, D10-D5)
+
+`QuerySession`, `pk` `TRACE#<qp1:…>`, `sk` `TRACE`; attributes `itemType` `EXECUTION_TRACE`,
+`queryId` and `recordedAt`. `put` validates, then `putIdempotent`: a trace is written once per query.
+The same trace again is `Unchanged`; another trace for the query is `Conflict(CONTENT_CONFLICT)`,
+never overwritten. `get(qp1)`: one strongly consistent `GetItem`, hash-checked and validated. No
+TTL. Storage stores what the producer recorded. Whether a `RECORDED` value happened is rag's
+obligation (CONTRACTS.md §5.18).
+
+### 18.6 Graph node lookup and cursored neighbours
+
+Constants in `ExplorationCypher`, under the §3.6 and §17.3 rules: values only as parameters,
+encoded in one canonical JSON line; `runId` on every element; a literal `LIMIT` in fixed variants;
+no `SKIP` and no `LIMIT $x`. Label, direction, depth and page size are query text, chosen from
+validated enumerations.
+
+- **G1 node lookup**, five texts, one per `NodeLabel` (Researcher, Work, Topic, Venue,
+  Institution). The label comes from the node ID's kind (CONTRACTS.md §5.16). An ID of no node
+  kind is `INVALID_NODE_ID`. The query is `MATCH (n:<Label>) WHERE id(n) = $nodeId AND n.runId =
+  $runId`, returning the label's property keys, `LIMIT 1`. `GraphExploration.node` returns
+  `NodeLookup.Found(GraphNodeRow)` or the typed `NodeLookup.NotFound(nodeId)`.
+- **G2 neighbours** (rewritten in S10-1R, review MIN-5): a breadth-first expansion of at most
+  `depth` one-hop queries, **never a variable-length pattern**. S10-1 used one `[es*1..H]` path
+  query with `min(length(p))` grouped by node and `ORDER BY` before `LIMIT`. The server had to
+  enumerate every path through a hub before limiting, which could take unbounded work. 18 texts: 15
+  last-hop texts (3 directions × `NeighbourLimit` 10, 25, 50, 100, 200; `LIMIT L+1`) and 3
+  intermediate-hop texts (one per direction; `LIMIT 1001`). All share one shape:
+
+  ```cypher
+  MATCH (m)-[e]-(n)                  -- out: (m)-[e]->(n), in: (m)<-[e]-(n)
+  WHERE id(m) IN $frontier AND m.runId = $runId AND n.runId = $runId
+    AND type(e) IN $edgeTypes AND e.runId = $runId
+    AND NOT id(n) IN $seen AND id(n) > $after
+  RETURN DISTINCT id(n) AS nodeId
+  ORDER BY nodeId
+  LIMIT 1001                         -- intermediate hop; last hop: L+1
+  ```
+
+  `GraphExploration.neighbours` runs hops 1..depth-1 with the intermediate text (`$after` empty),
+  starting from frontier = seen = {start}. Each hop's nodes become the next frontier and join
+  `seen`. A hop that returns 1,001 rows has reached more than `ExplorationCypher.FrontierCap` =
+  1,000 nodes. It is refused with `QUERY_BOUND_EXCEEDED` (class `QueryBound`, never retried), and no
+  further query is sent. An empty frontier stops the expansion early. The last hop (`depth`) uses
+  the keyset text with the cursor's `$after`. The page is the byte-wise first `L+1` of the earlier
+  hops' nodes after `$after` and the last hop's rows, which are disjoint because the last hop
+  excludes every seen node. A node's hop is the hop at which BFS first reached it: the fewest hops,
+  as before. Parameters `frontier` and `seen` are byte-wise sorted lists of at most 1,000 and 2,001
+  IDs. Every value is a parameter; the texts are constants.
+
+  **Work bound per page:** at most 3 queries. Hop 1 reads the edges of the start node. Each
+  intermediate hop returns at most 1,001 rows, so the frontier of every later hop holds at most
+  1,000 nodes, and the server's work for a hop is the edges of at most 1,000 frontier nodes of the
+  requested types, not the number of paths. Depth 1 on a hub of any degree stays keyset-paged
+  (tested with 1,001 works). Remaining `[U]` facts (§18.9): the degree of the largest hubs per edge
+  type (Phase 6 output statistics, not yet read for this bound); whether Neptune evaluates
+  `DISTINCT … ORDER BY … LIMIT` without materialising more than the frontier's edges; and the
+  server-side timeout (below).
+
+  **Time bound:** the `GraphQuery` port has no timeout parameter, and it was not changed. The
+  adapter's client has `apiCallTimeout` = `scholarchain.storage.neptune.query-timeout-seconds`
+  (default 10 s, 1..60; `StorageLoadMain` wires it). A client timeout is `QUERY_BOUND_EXCEEDED`
+  (`NeptuneData.queryError`). The server may keep running a query the client gave up on, until
+  the cluster's `neptune_query_timeout` parameter. That parameter is Terraform (infra-engineer)
+  and is `[U]` here. A per-query openCypher timeout hint was not added: its syntax is not in the
+  verification file `[U]`, and an unsupported hint would break every G2 query.
+
+  Bounds are checked before any query: `depth` 1..3 (`INVALID_DEPTH`), `limit` 1..200
+  (`INVALID_LIMIT`; rounded up to the next variant and cut in Scala), `direction` out, in or both
+  (`INVALID_DIRECTION`), and 1..5 `edgeTypes` from the README allow-list `AFFILIATED_WITH`,
+  `AUTHORED`, `COAUTHORED_WITH`, `HAS_TOPIC`, `PUBLISHED_IN` (`INVALID_EDGE_TYPE`; sorted and
+  distinct). A page holds distinct nodes in byte-wise ID order, each with the fewest hops at which
+  it was reached. The extra row means another page exists. The hop decoder rejects rows that are
+  out of keyset order, repeat a seen node, exceed the literal `LIMIT`, or are of no node kind. The
+  page decoder rejects rows outside the depth or naming the start node (`UNEXPECTED_RESULT`). So a
+  server ordering that differed from byte order would be reported, never skipped silently.
+  `COAUTHORED_WITH` is stored once per pair and window, in canonical order, so `both` is the
+  meaningful direction for it. An unknown start node gives an empty page: the service checks G1
+  first for its 404. *Semantic change:* an intermediate node must now be in the run too. S10-1
+  checked only the end node and the edges; every element carries `runId` (§3.1), so this matters
+  only for inconsistent data (tested).
+- **Cursor** (`NeighbourCursor`): `gnc1.<payload>.<check>`. The payload is the base64url (no
+  padding) of the canonical JSON line of `{after, depth, direction, edgeTypes, nodeId, runId, v}`.
+  The check is the first 32 hex characters of SHA-256 over the tag
+  `scholarchain/graph-neighbour-cursor-v1`, a newline and the payload. The cursor is deterministic.
+  `INVALID_CURSOR` (typed, before any query) is returned for: a wrong prefix or check; a
+  non-canonical payload, including padding; a position that is not a node ID; a length above 4,096;
+  or a cursor of another node, run, direction, depth or edge-type set. The page size is not bound,
+  so it may change between pages. The check is tamper-evident, **not authenticated** (there is no
+  server secret). A client that recomputes it can only move the keyset position, because every
+  bound comes from the validated request and never from the cursor (tested).
+
+### 18.7 Offline wiring
+
+`FakeCypher.register` also registers G1 and G2. The assumed one-hop semantics, marked `[U]`:
+`id(m) IN $frontier`, `NOT id(n) IN $seen` and `type(e) IN $edgeTypes` with list parameters,
+every element in the run, the pattern's direction, then `RETURN DISTINCT`, byte-wise `ORDER BY`
+after `$after`, and the literal `LIMIT`. `RuntimeFixture` gives `jobs(settings)`,
+`idempotency`, `traces` (on its `QuerySession` fake) and `exploration` (on its graph).
+`Phase10FixtureSuite` uses them.
+
+### 18.8 Test map (work order S10-1)
+
+| Required case | Test |
+|---|---|
+| conditional create | `JobsSuite` "create: …" |
+| claim races, two claimers on one job | "two claimers …", "eight concurrent claimers …" |
+| stale-version update | "a stale-version update …" |
+| recovery at attempts 2 and 3 | "recovery: … attempts 1 and 2 … at attempts 3 FAILED" |
+| lease renewal by the wrong owner | "lease renewal by the wrong owner …" |
+| finding work without a scan, bounded page | "claimNext: …", "… page limit (1..1000) …", "… buckets …", "recoverExpired: …" |
+| idempotency first writer, outcome update | `ApiIdempotencySuite` |
+| evidence index lookup | `EvidenceIndexSuite` |
+| trace put-once | `ExecutionTracesSuite` |
+| depth 0 and 4, limit 0 and 201, unknown edge type | `GraphExplorationSuite` "neighbour bounds …" |
+| invalid cursor | "invalid cursors …", "a re-checksummed cursor …" |
+| cursor round trip over a page boundary | "cursor round trip over page boundaries …" |
+| failure injection on each repo | "failure injection: …" in each suite (typed `StoreError`; stored records still pass the core validators) |
+
+S10-1R additions:
+
+| Required case (work order S10-1R) | Test |
+|---|---|
+| MAJ-3: hint before job | `JobsSuite` "create writes the queue hint first, then the job …" |
+| MAJ-3: hint write fails (no job, retry works) | "create: the hint write fails: …" |
+| MAJ-3: job put fails after the hint (dead hint skipped, retry claimable) | "create: the job put fails after the hint: …" |
+| MAJ-3: crash between the writes | "create: a crash between the writes never strands a QUEUED job …" |
+| crash table: claim, renew, recover | "claim: a crash after the lease hint …", "renew: a crash after the new lease hint …", "recover: the queue-hint write fails …", "recover: a crash after the queue hint …", "a recovered job without its queue hint (the S10-1 write order) …" |
+| MIN-6: late hint within bounded passes | "claim passes restart at the beginning …", "recovery passes start at the low water minus the allowance …", "recovery: skew beyond half the allowance …", "job settings validate the skew allowance …" |
+| MIN-5: neighbour work bound | `GraphExplorationSuite` "neighbour work bound: …", "neighbour fan-out cap: …", "an intermediate node of another run is not crossed …", "templates: …" |
+
+### 18.9 Verified only on fakes, and open items
+
+- Everything in §18 has run only on `FakeKeyValueTable` and `FakeCypher`. The atomicity of a
+  conditional `UpdateItem` against concurrent writers is `[U]` (§14 item 24); the fake holds a
+  lock. `NeptuneIT` does not run G1 or G2. These openCypher features are `[U]` and must run there
+  before any live use: unlabeled nodes `(m)`, `(n)`; `type(e) IN $list`; `id(m) IN $list` and
+  `NOT id(n) IN $list` with lists of up to 2,001 IDs; `RETURN DISTINCT` with `ORDER BY` and a
+  literal `LIMIT`; and `id(n) > $after` string comparison, which must agree with byte order for
+  ASCII IDs.
+- **G2 cost (S10-1R, MIN-5) `[U]`:** the per-hop frontier cap (1,000) bounds the number of
+  frontier nodes, not their degree. The largest per-edge-type degrees in the Phase 6 output, how
+  Neptune evaluates `DISTINCT … ORDER BY … LIMIT` over a 1,000-node frontier, the cluster's
+  `neptune_query_timeout` (Terraform, infra-engineer), and whether a per-query openCypher timeout
+  hint exists and in what syntax are all unverified. Before live use: measure p99 latency of
+  depth 2 and 3 on the largest hubs in `NeptuneIT` or a bounded load test (human approval), and
+  confirm the server timeout.
+- **Synthetic `ExclusiveStartKey` (S10-1R, MIN-6) `[U]`:** the recovery floor names no item.
+  `DynamoDbIT` must confirm that `Query` accepts it and starts after it in byte order. Otherwise
+  use `useFloor = false`.
+- **TTL is not enabled** on `QuerySession`. Enabling TTL on `expiresAt` is a Terraform change
+  (infra-engineer, applied by the human). Until then, expired idempotency records and dead hints
+  stay in the table; readers already treat expired records as absent.
+- **Runtime IAM:** the runtime role needs `dynamodb:GetItem`, `PutItem`, `UpdateItem` and `Query`
+  on `QuerySession` and `EvidenceBundle`. If the policy restricts leading keys, the `JOB#`,
+  `JOBQ#`, `IDEMPOTENCY#`, `TRACE#` and `EVIDENCE#` prefixes must be allowed. This is deferred to
+  the AWS window with AG-10, as §17.8; no Terraform was edited.
+- For service-engineer: confirm the 24 h idempotency retention, the worker polling interval, the
+  claim page size and `skewAllowanceMillis` (at least twice the worst clock skew between job
+  writers and recovery workers). Workers must keep the `ClaimPass` and `RecoveryPass` that the
+  steps return ("Cursor policy", §18.2), and must follow the cross-repository order for
+  asynchronous requests (§18.2, "Across repositories"). The README job example shows stage `CLAIM_VERIFICATION`;
+  storage accepts only `JobStages.All` (for example `verification`), so the API must map stage
+  names.

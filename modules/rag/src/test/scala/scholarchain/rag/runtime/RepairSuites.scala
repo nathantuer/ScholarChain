@@ -466,11 +466,16 @@ class LlmPlanRepairSuite extends FunSuite with WorkflowHelpers {
       """{"operation":"RESEARCHER_RANKING","parameters":{"metric":"DISTINCT_COAUTHOR_COUNT","limit":"5","topic":"databases","venue":"Journal of Graphs"}}"""
     )
     assertEquals(planWith(unparsed, two).left.map(_.code), Left("UNSUPPORTED_OPERATION"))
-    assert(planWith(unparsed, two).left.exists(_.message.contains("not applied")))
+    // R10-1R (F2): fixed text; the filter values are not repeated.
+    assert(planWith(unparsed, two).left.exists(_.message == QueryPlanner.SeveralFiltersMessage))
+    assert(planWith(unparsed, two).left.exists(e => !e.message.contains("Journal of Graphs")))
     val elsewhere = plan(
       """{"operation":"COAUTHOR_BREADTH","parameters":{"researcherName":"Alice Archer","metric":"DISTINCT_COAUTHOR_COUNT","topic":"databases"}}"""
     )
-    assert(planWith(unparsed, elsewhere).left.exists(_.message.contains("topic=databases")))
+    assert(
+      planWith(unparsed, elsewhere).left.exists(_.message == QueryPlanner.SeveralFiltersMessage)
+    )
+    assert(planWith(unparsed, elsewhere).left.exists(e => !e.message.contains("databases")))
     val twoRankings = plan(
       """{"operation":"RESEARCHER_RANKING","parameters":{"metric":"DISTINCT_COAUTHOR_COUNT","limit":"5"}},{"operation":"RESEARCHER_RANKING","parameters":{"metric":"WEIGHTED_DEGREE","limit":"5"}}"""
     )
@@ -509,7 +514,8 @@ class LlmPlanRepairSuite extends FunSuite with WorkflowHelpers {
     val r = new QueryPlanner(windows, RuntimeBudgets(), Some(new LlmPlanner(t, 2, 500)))
       .plan("zzz in graph communities", TraceId, prov)
     assertEquals(t.calls, 1, "the grammar does not parse, so the LLM planner is asked")
-    assert(r.left.exists(_.message.contains("cannot be interpreted")), r.toString)
+    // R10-1R (F2): fixed text; the phrase is not repeated.
+    assert(r.left.exists(_.message == QueryPlanner.UninterpretableFilterMessage), r.toString)
   }
 
   test("n3: researcherId, secondResearcherId and communityId plan parameters are refused") {
@@ -526,13 +532,13 @@ class LlmPlanRepairSuite extends FunSuite with WorkflowHelpers {
   test("m2: the audit records the LLM planner's prompt version, model ID and token counts") {
     val json = plan("""{"operation":"COMMUNITY","parameters":{"researcherName":"Alice Archer"}}""")
     val t = llm(json)
-    val wf = OfflineRuntime.workflow(
+    val wf = OfflineRuntime.scriptedLlmWorkflow(
       build(),
+      new LlmPlanner(t, 2, 500),
       RuntimeSettings(),
       None,
       DeterministicSynthesizer,
-      RuntimeClock.fixed(Now),
-      Some(new LlmPlanner(t, 2, 500))
+      RuntimeClock.fixed(Now)
     )
     val r = ask(unparsed, wf)
     floor(r)
@@ -550,13 +556,13 @@ class LlmPlanRepairSuite extends FunSuite with WorkflowHelpers {
     // Model synthesis too: token counts are the sum of both calls.
     val t2 = llm(json)
     val s = new ScriptedTransport(Vector(ok("""{"schemaId":"answer-draft-v1","claims":[]}""")))
-    val wf2 = OfflineRuntime.workflow(
+    val wf2 = OfflineRuntime.scriptedLlmWorkflow(
       build(),
+      new LlmPlanner(t2, 2, 500),
       RuntimeSettings(),
       None,
       new ModelSynthesizer(s, 0.0),
-      RuntimeClock.fixed(Now),
-      Some(new LlmPlanner(t2, 2, 500))
+      RuntimeClock.fixed(Now)
     )
     val r2 = ask(unparsed, wf2)
     assertEquals((r2.audit.inputTokens, r2.audit.outputTokens), (Some(200L), Some(40L)))

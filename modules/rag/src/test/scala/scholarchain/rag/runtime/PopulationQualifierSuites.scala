@@ -168,13 +168,13 @@ class PopulationQualifierSuite extends FunSuite with WorkflowHelpers {
       Left(("UNSUPPORTED_OPERATION", QueryPlanner.MissingFilterPlanMessage))
     )
     // End to end through the workflow: refused, never a VERIFIED unfiltered ranking.
-    val wf = OfflineRuntime.workflow(
+    val wf = OfflineRuntime.scriptedLlmWorkflow(
       build(),
+      llmPlanner(unfilteredRanking),
       RuntimeSettings(),
       None,
       DeterministicSynthesizer,
-      RuntimeClock.fixed(Now),
-      Some(llmPlanner(unfilteredRanking))
+      RuntimeClock.fixed(Now)
     )
     wf.run(q, TraceId) match {
       case Left(e) => assertEquals(e.message, QueryPlanner.MissingFilterPlanMessage)
@@ -183,7 +183,9 @@ class PopulationQualifierSuite extends FunSuite with WorkflowHelpers {
   }
 
   test("R9-8 MINOR-1: the LLM plan must carry the question's filter with the same text") {
-    val q = "zzz, graph mining researchers ranked by coauthors"
+    // R10-1R (F1): without "ranked", since "ranked by coauthors" is now a grammar ranking.
+    val q = "zzz, graph mining researchers by coauthors"
+    assert(PlanGrammar.parse(q, 10, 3).isEmpty, "the grammar does not parse the question")
     def withTopic(t: String) = llmPlan(
       s"""{"operation":"RESEARCHER_RANKING","parameters":{"metric":"DISTINCT_COAUTHOR_COUNT","limit":"5","topic":"$t"}}"""
     )
@@ -206,7 +208,8 @@ class PopulationQualifierSuite extends FunSuite with WorkflowHelpers {
       planLlm(withTopic("mining")).left.exists(_.message == QueryPlanner.MissingFilterPlanMessage)
     )
     // An in-form filter, too.
-    val inForm = "zzz, researchers in stream processing, ranked by coauthors"
+    val inForm = "zzz, researchers in stream processing, by coauthors"
+    assert(PlanGrammar.parse(inForm, 10, 3).isEmpty, "the grammar does not parse the question")
     assert(
       new QueryPlanner(windows, RuntimeBudgets(), Some(llmPlanner(unfilteredRanking)))
         .plan(inForm, TraceId, prov)
@@ -248,13 +251,13 @@ class PopulationQualifierSuite extends FunSuite with WorkflowHelpers {
         Left("UNSUPPORTED_OPERATION")
       )
       // The filter is applied end to end: every rank carries the topic filter.
-      val wf = OfflineRuntime.workflow(
+      val wf = OfflineRuntime.scriptedLlmWorkflow(
         build(),
+        llmPlanner(withTopic("graph mining")),
         RuntimeSettings(),
         None,
         DeterministicSynthesizer,
-        RuntimeClock.fixed(Now),
-        Some(llmPlanner(withTopic("graph mining")))
+        RuntimeClock.fixed(Now)
       )
       wf.run(q, TraceId) match {
         case Left(e) => fail(s"refused: ${e.message}")

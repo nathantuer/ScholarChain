@@ -38,7 +38,18 @@ object PlanGrammar {
       // R9-8 MAJOR-1: the unconsumed words that qualify the ranked population (refused).
       populationQualifiers: Vector[String] = Vector.empty,
       // R9-10 (G9-10): the words of a ranking question that no known element consumes (refused).
-      unaccountedWords: Vector[String] = Vector.empty
+      unaccountedWords: Vector[String] = Vector.empty,
+      // R10-1 L9-5: a ranking question holds non-empty quoted or bracketed text (refused).
+      quotedOrBracketed: Boolean = false,
+      // R10-1 L9-4: structural words outside the positions G9-10 names (refused).
+      unparsedQualifiers: Vector[String] = Vector.empty,
+      // R10-1 L9-6 (D10-D8): the fixed refusal of an ambiguous ranking metric.
+      metricAmbiguity: Option[String] = None,
+      // R10-1 L9-6 (D10-D8): the fixed note when "by" chose the metric beside another metric.
+      metricNote: Option[String] = None,
+      // R10-1 (D10-D6): the limit and hop bound the question states (None: the default applies).
+      statedLimit: Option[Int] = None,
+      statedHops: Option[Int] = None
   )
 
   private val Stop: Set[String] = Set(
@@ -139,7 +150,8 @@ object PlanGrammar {
     CollaborationMetric.MaximumCoauthorsOnOnePaper ->
       ("(largest|biggest|maximum|max|largest)\\s+(author\\s+)?teams?|team\\s+size|" +
         "most\\s+coauthors\\s+on\\s+(a\\s+single|one|a)\\s+(paper|publication|work)|" +
-        "maximum\\s+coauthors|largest\\s+author\\s+teams?|largest\\s+number\\s+of\\s+authors"),
+        "maximum\\s+coauthors|largest\\s+author\\s+teams?|largest\\s+number\\s+of\\s+authors" +
+        "(?:\\s+on\\s+(?:a\\s+single|one|a)\\s+(?:paper|publication|work))?"),
     CollaborationMetric.AverageCoauthorsPerPaper ->
       "average\\s+(number\\s+of\\s+)?coauthors|coauthors\\s+per\\s+(paper|publication)|average\\s+team",
     CollaborationMetric.TotalCoauthorOccurrences -> "total\\s+coauthor\\s+occurrences|coauthor\\s+occurrences",
@@ -154,20 +166,180 @@ object PlanGrammar {
         "collaborators)|widest"),
     CollaborationMetric.PublicationCount ->
       ("most\\s+(publications|papers)|publication\\s+count|number\\s+of\\s+(publications|papers)|" +
-        "how\\s+many\\s+(publications|papers)|most\\s+prolific|published\\s+the\\s+most"),
+        "how\\s+many\\s+(publications|papers)|most\\s+prolific|" +
+        "published\\s+the\\s+most(?:\\s+(?:publications|papers|works))?"),
     CollaborationMetric.Coreness -> "coreness|k-core|kcore|core\\s+number|densely\\s+embedded",
+    // R10-1R (R1): the longer bridge phrases come first, so that "bridges between communities"
+    // and "connecting otherwise separate collaboration communities" are consumed whole and no
+    // structural noun of the metric phrase is left to the residue check.
     CollaborationMetric.BridgeScore ->
-      ("bridg|connecting\\s+(otherwise\\s+)?separate|broker|structural(ly)?\\s+important|" +
+      ("bridg[a-z]*\\s+(?:between\\s+)?(?:(?:different|separate)\\s+)?communities|" +
+        "connecting\\s+(?:otherwise\\s+)?separate\\s+(?:collaboration\\s+|research\\s+)?" +
+        "communities|" +
+        "bridg|connecting\\s+(otherwise\\s+)?separate|broker|structural(ly)?\\s+important|" +
         "connect(ing|s)?\\s+(different\\s+|separate\\s+)?communities|participation\\s+coefficient|" +
         "cross-community\\s+degree|communities\\s+connected")
   )
 
+  /**
+   * The metrics of `lower` in question order: the first phrase of each metric pattern, plus each
+   * bare metric noun read after "by" (R10-1R, F1). Without such a noun the reading is unchanged.
+   */
   private def metricsIn(lower: String): Vector[CollaborationMetric] =
-    MetricPatterns
-      .flatMap((m, p) => p.r.findFirstMatchIn(lower).map(x => (x.start, m)))
+    (MetricPatterns.flatMap((m, p) => p.r.findFirstMatchIn(lower).map(x => (x.start, m))) ++
+      metricHits(lower).filter(_.bare).map(h => (h.start, h.metric)))
       .sortBy(_._1)
       .map(_._2)
       .distinct
+
+  /**
+   * One metric phrase of a question: its span in the lower-case question and its metric. `bare`
+   * marks a bare metric noun read only because it follows "by" ([[ByOnlyPatterns]]).
+   */
+  private final case class MetricHit(
+      start: Int,
+      end: Int,
+      metric: CollaborationMetric,
+      bare: Boolean = false
+  )
+
+  /**
+   * Bare metric nouns (R10-1R, F1; D10-D8, G9-10): words that name a ranking metric only where they
+   * follow "by" ("by publications", "by papers", "by coauthors", "by coreness"), directly (after
+   * `the`, `their`, `its`, `a`, `an`) or chained to an earlier "by" metric ("by X and Y"). Read
+   * there as that metric, so a metric named after "by" is never dropped; anywhere else they are not
+   * a metric phrase, and the residue check does not accept them either ([[MetricNouns]]).
+   */
+  private val ByOnlyPatterns: Vector[(CollaborationMetric, String)] = Vector(
+    CollaborationMetric.WeightedDegree ->
+      "joint\\s+(?:publications|papers|works)|repeated\\s+collaborations?|weighted\\s+degrees?",
+    CollaborationMetric.MaximumCoauthorsOnOnePaper ->
+      "team\\s+sizes?|(?:author\\s+)?teams?|maximum\\s+team",
+    CollaborationMetric.TotalCoauthorOccurrences -> "(?:coauthor\\s+)?occurrences",
+    CollaborationMetric.DistinctCoauthorCount ->
+      "(?:distinct\\s+)?(?:coauthors|co-authors|collaborators)",
+    CollaborationMetric.PublicationCount -> "publications|papers|works|publication\\s+output",
+    CollaborationMetric.Coreness -> "cores?|core\\s+numbers",
+    CollaborationMetric.BridgeScore -> "brokerage|bridging"
+  ).map((m, p) => m -> s"(?<![\\p{L}\\p{N}-])(?:$p)(?![\\p{L}\\p{N}-])")
+
+  private def hitsOf(
+      patterns: Vector[(CollaborationMetric, String)],
+      lower: String,
+      bare: Boolean
+  ): Vector[MetricHit] =
+    patterns
+      .flatMap((m, p) => p.r.findAllMatchIn(lower).map(x => MetricHit(x.start, x.end, m, bare)))
+      .distinct
+
+  /** True when `inner` lies inside the longer `outer` of another metric. */
+  private def nestedIn(inner: MetricHit, outer: MetricHit): Boolean =
+    outer.metric != inner.metric && outer.start <= inner.start && outer.end >= inner.end &&
+      (outer.end - outer.start) > (inner.end - inner.start)
+
+  /**
+   * Every metric phrase of `lower` (R10-1, L9-6), in question order. A phrase inside a longer
+   * phrase of another metric is part of that phrase ("most coauthors on one paper" is team size,
+   * not also "most coauthors"), so it is not a second metric. Since R10-1R (F1) a bare metric noun
+   * ([[ByOnlyPatterns]]) that overlaps no metric phrase is a metric phrase too when it follows "by"
+   * directly or is chained to an earlier "by" metric ("by distinct coauthors and papers").
+   */
+  private def metricHits(lower: String): Vector[MetricHit] = {
+    val all = hitsOf(MetricPatterns, lower, bare = false)
+    val regular = all.filterNot(h => all.exists(o => nestedIn(h, o)))
+    val bareAll = hitsOf(ByOnlyPatterns, lower, bare = true)
+      .filterNot(b => all.exists(r => r.start < b.end && b.start < r.end))
+    val bare = bareAll.filterNot(h => bareAll.exists(o => nestedIn(h, o)))
+    if (bare.isEmpty) regular.sortBy(h => (h.start, h.end))
+    else
+      (regular ++ bare)
+        .sortBy(h => (h.start, h.end))
+        .foldLeft((Vector.empty[MetricHit], Option.empty[MetricHit])) { case ((acc, lastBy), h) =>
+          val direct = ByBefore.matches(lower.substring(0, h.start))
+          val chained =
+            lastBy.exists(p => p.end <= h.start && ByChain.matches(lower.substring(p.end, h.start)))
+          val isBy = direct || chained
+          if (h.bare && !isBy) (acc, lastBy)
+          else (acc :+ h, if (isBy) Some(h) else lastBy)
+        }
+        ._1
+  }
+
+  /** The text before a metric phrase that names it as the ranking key ("by", "by the"). */
+  private val ByBefore = "(?s).*\\bby\\s+(?:(?:the|their|its|a|an)\\s+)?".r
+
+  /**
+   * The text between two metrics that chains the second to a "by" ("by X and Y", "by X, then Y").
+   */
+  private val ByChain = "\\s*,?\\s*(?:and|or|then)\\s+(?:by\\s+)?(?:(?:the|their|its|a|an)\\s+)?".r
+
+  /** A clause that refers back to the ranked researchers ("which of them …", "their …"). */
+  private val BackReference = "\\b(?:them|these|those|they|their)\\b".r
+
+  /** Clause punctuation for the ranking-metric reading (R10-1, L9-6). */
+  private val ClauseMarks: Set[Char] = Set(',', ';', ':', '.', '?', '!')
+
+  /**
+   * The ranking metric of a ranking question (R10-1, L9-6; human decisions G9-13, D10-D8), from the
+   * lower-case question as the grammar reads it. `Right((metric, note))` or `Left(fixed refusal)`.
+   *
+   *   - A metric phrase directly after "by" ("by distinct coauthors", "by the number of papers") is
+   *     the ranking metric; a metric chained to it ("by X and Y", "by X, then by Y") is a second
+   *     "by" metric. Two different "by" metrics are refused. One "by" metric with another metric
+   *     phrase elsewhere is used, with a fixed note that names both by their enum wire names only.
+   *   - Without "by", the ranking clause is the clause (text between `, ; : . ? !`) of the first
+   *     metric phrase; two different metrics there are refused (nothing says which ranks). A
+   *     different metric in a later clause is a further step applied to the ranked researchers only
+   *     when that clause refers back to them ("which of them …", "their …"); otherwise refused.
+   */
+  private def rankingMetricOf(
+      lower: String
+  ): Option[Either[String, (CollaborationMetric, Option[String])]] = {
+    val hits = metricHits(lower)
+    if (hits.isEmpty) None
+    else {
+      val byHits = hits.foldLeft(Vector.empty[MetricHit]) { (acc, h) =>
+        val direct = ByBefore.matches(lower.substring(0, h.start))
+        val chained = acc.lastOption.exists(p =>
+          p.end <= h.start && ByChain.matches(lower.substring(p.end, h.start))
+        )
+        if (direct || chained) acc :+ h else acc
+      }
+      val byMetrics = byHits.map(_.metric).distinct
+      val allMetrics = hits.map(_.metric).distinct
+      if (byMetrics.size >= 2) Some(Left(QueryPlanner.TwoByMetricsMessage))
+      else if (byMetrics.size == 1) {
+        val primary = byMetrics.head
+        val others = allMetrics.filterNot(_ == primary)
+        Some(
+          Right((primary, Option.when(others.nonEmpty)(QueryPlanner.byMetricNote(primary, others))))
+        )
+      } else {
+        def clauseOf(i: Int): Int = lower.substring(0, i).count(ClauseMarks.contains)
+        val clauses = hits.groupBy(h => clauseOf(h.start)).toVector.sortBy(_._1)
+        val (_, first) = clauses.head
+        val firstMetrics = first.map(_.metric).distinct
+        if (firstMetrics.size > 1) Some(Left(QueryPlanner.SeveralMetricsMessage))
+        else {
+          val bounds = lower.indices.filter(i => ClauseMarks.contains(lower.charAt(i))).toVector
+          def clauseText(c: Int): String = {
+            val s = if (c == 0) 0 else bounds(c - 1) + 1
+            val e = if (c < bounds.size) bounds(c) else lower.length
+            lower.substring(s, e)
+          }
+          val unreferenced = clauses.tail
+            .foldLeft((Set(firstMetrics.head), false)) { case ((seen, bad), (c, hs)) =>
+              val fresh = hs.map(_.metric).distinct.filterNot(seen.contains)
+              val ok = fresh.isEmpty || BackReference.findFirstIn(clauseText(c)).isDefined
+              (seen ++ fresh, bad || !ok)
+            }
+            ._2
+          if (unreferenced) Some(Left(QueryPlanner.SeveralMetricsMessage))
+          else Some(Right((firstMetrics.head, None)))
+        }
+      }
+    }
+  }
 
   private def bridgeMeasureIn(lower: String): BridgeMeasure =
     if (lower.contains("cross-community degree")) BridgeMeasure.CrossCommunityDegree
@@ -470,8 +642,6 @@ object PlanGrammar {
     "please",
     "can",
     "could",
-    "would",
-    "will",
     "you",
     "me",
     "us",
@@ -526,8 +696,10 @@ object PlanGrammar {
    * question is a head too when no head occurs. A subject whose first word is a recognised
    * population noun ("researchers", "researcher", ...) is the plain population. Any other subject
    * (an unrecognised noun such as "folks", or words before a noun that were not read as a filter)
-   * is returned: the planner refuses the question with fixed text, so a qualifier is applied as a
-   * filter or refused, never dropped, whatever the noun.
+   * is returned: the planner refuses the question with fixed text. This check reads only the ranked
+   * subject (R-P9-6 MINOR-A, corrected in R10-1): a qualifier outside it, or one made only of
+   * lexicon words after the noun, is left to [[unaccountedWords]], [[unparsedQualifiers]] and
+   * [[hasQuotedOrBracketed]], and the residual limits of those checks (RAG.md section 13.11) apply.
    */
   def populationQualifiers(question: String, fromStart: Boolean): Vector[String] = {
     val qj = withoutJsonLike(Normalizer.normalize(question, Normalizer.Form.NFC))
@@ -568,9 +740,16 @@ object PlanGrammar {
       if (i < q.length && Character.isLetterOrDigit(q.charAt(i))) wordEnd(i + 1) else i
     def wordStart(i: Int): Int =
       if (i > 0 && Character.isLetterOrDigit(q.charAt(i - 1))) wordStart(i - 1) else i
+    val lower = q.toLowerCase(Locale.ROOT)
+    // R10-1R (F1): a bare metric noun read after "by" is consumed like any metric phrase. When
+    // lower-casing changes the length the spans cannot be mapped back, so none is consumed and the
+    // noun stays unaccounted (refused, never dropped).
+    val bare =
+      if (lower.length != q.length) Vector.empty
+      else metricHits(lower).filter(_.bare).map(h => (wordStart(h.start), wordEnd(h.end)))
     MetricPatterns.flatMap((_, p) =>
       s"(?i)(?:$p)".r.findAllMatchIn(q).map(m => (wordStart(m.start), wordEnd(m.end)))
-    )
+    ) ++ bare
   }
 
   /** `q` with every span blanked and its first character set to `|` (a blanked span ends a run). */
@@ -687,10 +866,119 @@ object PlanGrammar {
     "focusing"
   )
 
-  /** The lexicon of known words (R9-10): every word class of the grammar, minus negations. */
+  /**
+   * The lexicon of known words (R9-10): every word class of the grammar, minus negations. Since
+   * R10-1 (L9-4, NIT-C) number words, "one" included, are known only in a limit position (directly
+   * after `top` or directly before a population noun), so "with only one paper" is not accounted.
+   */
   private lazy val Lexicon: Set[String] =
     (Stop ++ BadTopicStart ++ PreNominalStructural ++ SubjectLead ++ PopulationNouns ++
-      NotTopicWords ++ RankingVocabulary -- NumberWords.keySet + "one") -- NeverAccounted
+      NotTopicWords ++ RankingVocabulary -- NumberWords.keySet) -- NeverAccounted
+
+  /**
+   * The words known in a sentence after the first (R10-1, L9-4): connectives and question verbs,
+   * the ranking vocabulary, population nouns and the evidence request words. Structural adjectives
+   * and determiners ("only", "those", "largest", "community", "connected"), relative and question
+   * words ("which", "who", "with") are not known there, so a second-sentence restriction ("Show
+   * only those in the largest community.") is refused rather than ignored.
+   */
+  private lazy val LaterSentenceLexicon: Set[String] =
+    (Stop ++ RankingVocabulary ++ PopulationNouns ++ OutputRequestWords + "their" -- Set(
+      "which",
+      "who",
+      "whom",
+      "whose",
+      "what",
+      "how",
+      "where",
+      "when",
+      "why",
+      "with"
+    )) -- NeverAccounted
+
+  /**
+   * Words that name a ranking metric on their own (R10-1R, F1; G9-10): in a ranking question each
+   * is accounted for only inside a consumed metric phrase ("the most papers", "by publications",
+   * "with the largest author teams") or directly after a word of [[MetricNounContext]], where it is
+   * not a ranking key ("only counting papers in …", "have published papers with …", "representative
+   * papers"). Anywhere else it is unaccounted, so a metric the planner did not read is never
+   * dropped.
+   */
+  private val MetricNouns: Set[String] = Set(
+    "paper",
+    "papers",
+    "publication",
+    "publications",
+    "coauthor",
+    "coauthors",
+    "co-author",
+    "co-authors",
+    "collaborator",
+    "collaborators",
+    "team",
+    "teams",
+    "coreness",
+    "occurrences"
+  )
+
+  /**
+   * The words after which a metric noun is not a ranking key (see [[MetricNouns]]): the
+   * filter-restricted wording ("only counting papers", "counting only papers"), the object of
+   * publishing ("published papers with …"), the evidence request ("representative papers") and a
+   * per-item unit ("coauthors per paper", where the phrase is already read as a metric).
+   */
+  private val MetricNounContext: Set[String] =
+    Set("counting", "including", "published", "publishing", "representative", "per")
+
+  /** True when the metric noun at token `i` stands in a [[MetricNounContext]]. */
+  private def metricNounInContext(lower: Vector[String], i: Int): Boolean =
+    lower.lift(i - 1).exists(MetricNounContext.contains) ||
+      (lower.lift(i - 1).contains("only") &&
+        lower.lift(i - 2).exists(Set("counting", "including").contains))
+
+  /**
+   * Structural words that restrict the ranked population when they stand outside a consumed span
+   * (R10-1R, R1; G9-10, L9-4): pre-nominal or trailing structural adjectives and determiners
+   * ("Which connected researchers …", "… and the same community") and the structural nouns of the
+   * graph ("… and the largest community", "… and the largest connected component"). In a ranking
+   * question each is a qualifier wherever it stands outside a metric or filter phrase
+   * ([[unparsedQualifiers]]); inside one it is consumed with it ("connecting different
+   * communities", "in graph mining").
+   */
+  private val ResidueRestrictors: Set[String] = Set(
+    "connected",
+    "eligible",
+    "selected",
+    "named",
+    "listed",
+    "same",
+    "such",
+    "these",
+    "those",
+    "some",
+    "each",
+    "any",
+    "both",
+    "every",
+    "common",
+    "community",
+    "communities",
+    "component",
+    "components",
+    "window",
+    "windows",
+    "graph",
+    "graphs",
+    "path",
+    "paths",
+    "hop",
+    "hops",
+    "year",
+    "years"
+  )
+
+  /** Words that may stand between "by" and the metric phrase it introduces. */
+  private val ByArticles: Set[String] = Set("the", "their", "its", "a", "an")
 
   /** Punctuation that ends a clause (R9-10, LLM path). */
   private val ClauseEnds: Set[String] = Set(",", ";", ":", ".", "?", "!")
@@ -724,7 +1012,14 @@ object PlanGrammar {
    * filter span ([[FilterLinkWords]]); or, in a sentence after the first, an evidence request word
    * ([[OutputRequestWords]]). A post-nominal `from <phrase>` that is not read as a topic is never
    * accounted. Any other word is returned, wherever it occurs; the planner refuses the ranking with
-   * fixed text (`QueryPlanner.UnaccountedWordsMessage`), so no question word is ever dropped.
+   * fixed text (`QueryPlanner.UnaccountedWordsMessage`). In a sentence after the first only the
+   * narrower [[LaterSentenceLexicon]] is known (R10-1). What this check guarantees (R-P9-6 MINOR-A,
+   * corrected in R10-1): every word it reads is a known word, and it reads every word outside the
+   * consumed spans. It does not see what a lexicon word means where it stands (positional rules:
+   * [[unparsedQualifiers]]), it never reads quoted or JSON-like text (refused for a ranking by
+   * [[hasQuotedOrBracketed]]), and on the LLM path it skips clauses without a population noun. So a
+   * qualifier can still be dropped when it is written only with lexicon words in a position no
+   * positional rule covers (RAG.md section 13.11 lists the known cases).
    *
    * With `llmReading` (an LLM ranking plan; the grammar could not read the question at all) the
    * rule applies to every clause (text between `, ; : . ? !`) that names a recognised population
@@ -736,15 +1031,110 @@ object PlanGrammar {
       planValues: Vector[String] = Vector.empty,
       llmReading: Boolean = false
   ): Vector[String] = {
+    val r = residueReading(question, planValues, llmReading)
+    val toks = r.toks
+    val lower = r.lower
+    def wordAt(i: Int): Option[String] = lower.lift(i).filter(t => isWordToken(t))
+    val left = Vector.newBuilder[String]
+    toks.indices.foreach { i =>
+      val t = toks(i)
+      if (r.read(i) && isWordToken(t)) {
+        val l = nounForm(t)
+        val numeric = t.head.isDigit || NumberWords.contains(l)
+        val limitPosition =
+          i > 0 && lower(i - 1) == "top" || wordAt(i + 1).exists(n => PopulationNouns(nounForm(n)))
+        def linksToFilter: Boolean = {
+          val j = toks.indexWhere(x => !FilterLinkWords.contains(x.toLowerCase(Locale.ROOT)), i)
+          j >= 0 && toks(j) == "|"
+        }
+        // R10-1R (F1): a metric noun is known only as part of a metric phrase or in a context
+        // where it is not a ranking key ([[MetricNounContext]]).
+        val notKnownHere = MetricNouns.contains(l) && !metricNounInContext(lower, i)
+        // R10-5R: `within`, `over` and `throughout` are known only directly before one year range
+        // or window label, in the first sentence; whether that range is the plan's window is
+        // decided by the accounted-implies-applied backstop ([[tokenAccount]], `Window`).
+        val rangePreposition =
+          r.sentence(i) == 0 && RangeOnlyTimePrepositions.contains(l) && yearRangeAt(lower, i + 1)
+        val known =
+          if (numeric) t.matches("\\d{4}(-\\d{4})?") || limitPosition
+          else
+            !notKnownHere && (
+              (if (r.sentence(i) == 0) Lexicon.contains(l)
+               else LaterSentenceLexicon.contains(l)) ||
+                l.matches(WindowLabel) ||
+                (FilterLinkWords.contains(l) && linksToFilter) ||
+                rangePreposition
+            )
+        // R10-1R (F1): what follows "by" must be a consumed metric phrase; anything else after
+        // "by" is a ranking key the planner did not read, so "by" itself is unaccounted.
+        val byUnread = l == "by" && {
+          var j = i + 1
+          while (j < toks.size && ByArticles.contains(lower(j))) j += 1
+          lower.lift(j).forall(_ != "|")
+        }
+        if (!known || byUnread) left += t
+      }
+    }
+    val unreadFrom = postNominalFrom(r.q).collect { case (phrase, _, _, false) =>
+      phrase.split("\\s+").toVector.filterNot(w => w.head.isDigit || w.matches(WindowLabel))
+    }.flatten
+    (left.result() ++ unreadFrom).distinct
+  }
+
+  /**
+   * Time prepositions that the residue check knows only before one year range or window label
+   * (R10-5R; RAG.md section 13.11): unlike `in` or `during` they are not lexicon words, so a single
+   * year after them ("within 2018", "over 2020") and every other use stay unaccounted.
+   */
+  private val RangeOnlyTimePrepositions: Set[String] = Set("within", "over", "throughout")
+
+  /** Separators of a written-out year range (`2015 to 2019`), as the time reader accepts them. */
+  private val YearRangeSeparators: Set[String] = Set("-", "–", "—", "to", "through", "until")
+
+  /**
+   * True when the lower-case residue tokens at `i` are one year range or window label: `YYYY-YYYY`,
+   * `wYYYY-YYYY`, or `YYYY` + a [[YearRangeSeparators]] word or dash + `YYYY` (R10-5R).
+   */
+  private def yearRangeAt(lower: Vector[String], i: Int): Boolean = {
+    def at(j: Int): String = lower.lift(j).getOrElse("")
+    at(i).matches("\\d{4}-\\d{4}") || at(i).matches(WindowLabel) ||
+    (at(i).matches("\\d{4}") && YearRangeSeparators.contains(at(i + 1)) &&
+      at(i + 2).matches("\\d{4}"))
+  }
+
+  /**
+   * The residue reading shared by [[unaccountedWords]] and [[unparsedQualifiers]]: the tokens of
+   * the question with every consumed span blanked (`|` marks a blanked span), their lower-case
+   * forms, the sentence of each token, and which tokens are read (on the LLM path only the clauses
+   * that name a recognised population noun; sentence ends are never read). `metricAt` marks the `|`
+   * tokens that open a consumed metric phrase (R10-2R, MAJ-1), as opposed to a filter or plan value
+   * span.
+   */
+  private final case class Residue(
+      q: String,
+      toks: Vector[String],
+      lower: Vector[String],
+      sentence: Vector[Int],
+      read: Vector[Boolean],
+      metricAt: Vector[Boolean]
+  )
+
+  private def residueReading(
+      question: String,
+      planValues: Vector[String],
+      llmReading: Boolean
+  ): Residue = {
     val qj = withoutJsonLike(Normalizer.normalize(question, Normalizer.Form.NFC))
     val filterSpans = filtersIn(qj, postNominal = true)._2 ++
       (if (llmReading) filtersIn(qj, cutAtConnectors = true, postNominal = true)._2
        else Vector.empty)
     val q = withoutQuoted(qj)
-    val spans = filterSpans ++ metricSpansIn(q) ++ planValues.flatMap(valueSpansIn(q, _))
-    val toks = Token.r.findAllIn(blankMarked(q, spans)).toVector
-    val lower = toks.map(_.toLowerCase(Locale.ROOT))
-    def wordAt(i: Int): Option[String] = lower.lift(i).filter(t => isWordToken(t))
+    val metricSpans = metricSpansIn(q)
+    val spans = filterSpans ++ metricSpans ++ planValues.flatMap(valueSpansIn(q, _))
+    val matches = Token.r.findAllMatchIn(blankMarked(q, spans)).toVector
+    val toks = matches.map(_.matched)
+    val metricStarts = metricSpans.filter((s, e) => e > s).map(_._1).toSet
+    val metricAt = matches.map(m => m.matched == "|" && metricStarts.contains(m.start))
     val sentenceEnds = Set(".", "?", "!")
     // On the LLM path only the clauses that name the ranked population are read (see above).
     val clauseOf = toks.scanLeft(0)((c, t) => if (ClauseEnds.contains(t)) c + 1 else c).tail
@@ -752,34 +1142,325 @@ object PlanGrammar {
       .filter(i => isWordToken(toks(i)) && PopulationNouns.contains(nounForm(toks(i))))
       .map(clauseOf)
       .toSet
-    var sentence = 0
-    val left = Vector.newBuilder[String]
-    toks.indices.foreach { i =>
-      val t = toks(i)
-      if (sentenceEnds.contains(t)) sentence += 1
-      else if (llmReading && !populationClauses.contains(clauseOf(i))) ()
-      else if (isWordToken(t)) {
-        val l = nounForm(t)
-        val numeric = t.head.isDigit || (NumberWords.contains(l) && l != "one")
-        val limitPosition =
-          i > 0 && lower(i - 1) == "top" || wordAt(i + 1).exists(n => PopulationNouns(nounForm(n)))
-        def linksToFilter: Boolean = {
-          val j = toks.indexWhere(x => !FilterLinkWords.contains(x.toLowerCase(Locale.ROOT)), i)
-          j >= 0 && toks(j) == "|"
-        }
-        val known =
-          if (numeric) t.matches("\\d{4}(-\\d{4})?") || limitPosition
-          else
-            Lexicon.contains(l) || l.matches(WindowLabel) ||
-            (sentence > 0 && OutputRequestWords.contains(l)) ||
-            (FilterLinkWords.contains(l) && linksToFilter)
-        if (!known) left += t
-      }
+    // The sentence of a token: the number of sentence ends before it.
+    val sentence = toks.scanLeft(0)((c, t) => if (sentenceEnds.contains(t)) c + 1 else c).init
+    val read = toks.indices.map { i =>
+      !sentenceEnds.contains(toks(i)) && (!llmReading || populationClauses.contains(clauseOf(i)))
+    }.toVector
+    Residue(q, toks, toks.map(_.toLowerCase(Locale.ROOT)), sentence, read, metricAt)
+  }
+
+  /** Words that may stand between `with` or `among` and what they introduce (R10-1, L9-4). */
+  private val QualifierLead: Set[String] =
+    Set("the", "a", "an", "all", "most", "more", "highest", "best", "greatest", "leading")
+
+  /** Copulas and ranking verbs that make a relative clause a qualifier ("who are …", R10-1). */
+  private val RelativeCopulas: Set[String] = Set(
+    "are",
+    "is",
+    "were",
+    "was",
+    "be",
+    "been",
+    "belong",
+    "belongs",
+    "rank",
+    "ranks",
+    "ranked",
+    "appear",
+    "appears",
+    "fall",
+    "falls",
+    "count",
+    "counted",
+    "qualify",
+    "qualifies"
+  )
+
+  /**
+   * R10-1 (L9-4, R-P9-5 MAJOR-1 and NIT-C; G9-10, G9-11): structural lexicon words of a ranking
+   * question outside the positions G9-10 names. The residue check ([[unaccountedWords]]) accepts a
+   * word of the lexicon wherever it stands, so a qualifier made only of lexicon words ("in the
+   * largest community", "with only one paper", "who are among the top 10 by publications") was
+   * absorbed and the ranking returned unfiltered. This check reads the same blanked tokens (every
+   * consumed filter, metric and plan-value span is `|`) and returns the word that opens each
+   * qualifier it finds, wherever it stands:
+   *
+   *   - `in`, `on` or `within` not consumed as a filter phrase, followed by a generic or structural
+   *     word ([[BadTopicStart]], [[NotTopicWords]]: "in the …", "in one/each/any …", "in their …",
+   *     "in communities"). Allowed: a year or window label after it ("in 2020"), and `in terms of`
+   *     directly before a metric phrase.
+   *   - `with` not directly followed (after `the`, `most`, …) by a consumed span: "with only one
+   *     paper" is a qualifier; "with the largest teams" is a metric phrase (and two metrics in one
+   *     clause are refused by the metric rule, [[rankingMetricOf]]).
+   *   - `among` or `amongst` not followed (after `the`, `all`) by a consumed span or a recognised
+   *     population noun ("among the top 10 …", "among those …").
+   *   - a relative clause on a population noun that opens with a copula or a ranking verb ("who are
+   *     …", "that are …", "which rank …").
+   *   - `only` other than in the filter-restricted wording "only counting", "only including",
+   *     "counting only".
+   *
+   * A sentence after the first is read with the narrower [[LaterSentenceLexicon]] in
+   * [[unaccountedWords]] ("Show only those …"). The planner refuses a ranking with any returned
+   * word (fixed text `QueryPlanner.PopulationQualifierMessage`; the words are not repeated).
+   */
+  def unparsedQualifiers(
+      question: String,
+      planValues: Vector[String] = Vector.empty,
+      llmReading: Boolean = false
+  ): Vector[String] = {
+    val r = residueReading(question, planValues, llmReading)
+    val toks = r.toks
+    val lower = r.lower
+    def at(i: Int): String = lower.lift(i).getOrElse("")
+    def skip(i: Int, words: Set[String], numbers: Boolean = false): Int = {
+      var j = i
+      while (
+        j < toks.size && (words.contains(lower(j)) || (numbers && numberValue(lower(j)).isDefined))
+      ) j += 1
+      j
     }
-    val unreadFrom = postNominalFrom(q).collect { case (phrase, _, _, false) =>
-      phrase.split("\\s+").toVector.filterNot(w => w.head.isDigit || w.matches(WindowLabel))
-    }.flatten
-    (left.result() ++ unreadFrom).distinct
+    def afterLead(i: Int): Int = skip(i, QualifierLead)
+    def isPopulation(i: Int): Boolean =
+      toks.lift(i).exists(t => isWordToken(t) && PopulationNouns.contains(nounForm(t)))
+    def isYear(i: Int): Boolean = at(i).matches("\\d{4}(?:-\\d{4})?") || at(i).matches(WindowLabel)
+    def spanAt(i: Int): Boolean = at(i) == "|"
+    def metricAt(i: Int): Boolean = r.metricAt.lift(i).contains(true)
+    // A consumed filter or plan-value span (not a metric phrase).
+    def filterSpanAt(i: Int): Boolean = spanAt(i) && !metricAt(i)
+    // True when the article at `i` (after any further articles) follows a preposition.
+    def governedByPreposition(i: Int): Boolean = {
+      var j = i - 1
+      while (j >= 0 && Articles.contains(lower(j))) j -= 1
+      j >= 0 && Prepositions.contains(lower(j))
+    }
+    toks.indices
+      .filter(i => r.read(i) && isWordToken(toks(i)))
+      .flatMap { i =>
+        val l = lower(i)
+        val next = at(i + 1)
+        val opens = l match {
+          case "who" | "that" | "which" | "whom" =>
+            isPopulation(i - 1) && RelativeCopulas.contains(next)
+          case "only" =>
+            !(Set("counting", "including").contains(next) || at(i - 1) == "counting")
+          // R10-2R (MAJ-1): `top`/`leading` with a number is a limit only in the limit position,
+          // directly before the population noun and not after a preposition ([[limitAt]]).
+          case "top" | "leading" if numberValue(next).isDefined =>
+            !limitAt(lower, i + 1, j => spanAt(j) && !metricAt(j))
+          // R10-1R (R1): a structural adjective, determiner or graph noun outside every
+          // consumed span ("Which connected researchers …", "… and the largest community").
+          case w if ResidueRestrictors.contains(w) => true
+          // R10-2R (MAJ-1, G9-10): every preposition outside a consumed span opens a qualifier,
+          // unless it stands in a position of the allowlist (RAG.md section 13.11).
+          case w if Prepositions.contains(w) =>
+            val allowed = w match {
+              case _ if TimePrepositions.contains(w) && isYear(i + 1) => true
+              case "to" => isYear(i + 1) && (isYear(i - 1) || at(i - 1) == "up")
+              case "in" =>
+                (next == "terms" && at(i + 2) == "of" && spanAt(i + 3)) ||
+                (r.sentence(i) > 0 && at(i - 1) == "uncertainty" &&
+                  Vector(at(i + 1), at(i + 2), at(i + 3)) ==
+                  Vector("researcher", "identity", "resolution"))
+              case "of" =>
+                next == "them" || (at(i - 1) == "terms" && at(i - 2) == "in" && spanAt(i + 1))
+              case "per" => true
+              case "by" => spanAt(skip(i + 1, ByArticles))
+              // R10-3R (D1): lead words (`most`, `best`, `leading`, …) only before a consumed
+              // metric phrase ("with the most distinct coauthors"); a filter or plan-value span
+              // only after bare articles, so "with the leading <topic> researchers" is refused.
+              case "with" =>
+                metricAt(afterLead(i + 1)) || filterSpanAt(skip(i + 1, Articles))
+              case "for" => metricAt(afterLead(i + 1))
+              // R10-3R (D1): `among` + optional `all`/`the` + the bare population noun or a
+              // consumed filter span, and nothing else: any word between them ("leading",
+              // "best", "senior", "top", an unlisted adjective) makes `among` a qualifier.
+              case "among" | "amongst" =>
+                val j = skip(i + 1, AmongArticles)
+                filterSpanAt(j) || isPopulation(j)
+              case _ => false
+            }
+            !allowed
+          // R10-2R (MAJ-1): a determiner outside a consumed span opens a qualifier, except an
+          // article (`the`, `a`, `an`, `all`) that leads only to a consumed span or the
+          // population noun ("the most distinct coauthors", "the top 3 researchers"), and a
+          // possessive directly after `by` before a consumed span ("by their publications").
+          // R10-3R (D1): lead words and a number between the article and its noun are accepted
+          // only before a consumed metric phrase, or in the ranked subject (an article not
+          // governed by a preposition: "Who are the top 5 researchers …"). After a preposition
+          // ("among all leading researchers", "with the best <topic> researchers") an unconsumed
+          // modifier is never silently accepted.
+          case w if Articles.contains(w) =>
+            val j = skip(i + 1, ArticleLead, numbers = true)
+            val bare = skip(i + 1, Articles)
+            !(metricAt(j) ||
+              ((spanAt(j) || isPopulation(j)) && (j == bare || !governedByPreposition(i))))
+          case w if Possessives.contains(w) => !(at(i - 1) == "by" && spanAt(i + 1))
+          case w if OtherDeterminers.contains(w) => true
+          case _ => false
+        }
+        Option.when(opens)(toks(i))
+      }
+      .toVector
+      .distinct
+  }
+
+  /**
+   * Prepositions (R10-2R, MAJ-1; G9-10). In a ranking question each one outside a consumed span
+   * opens a qualifier unless it stands in an allowlisted position ([[unparsedQualifiers]]).
+   */
+  private val Prepositions: Set[String] = Set(
+    "about",
+    "above",
+    "across",
+    "after",
+    "against",
+    "along",
+    "alongside",
+    "amid",
+    "amidst",
+    "among",
+    "amongst",
+    "around",
+    "as",
+    "at",
+    "atop",
+    "before",
+    "behind",
+    "below",
+    "beneath",
+    "beside",
+    "besides",
+    "between",
+    "beyond",
+    "by",
+    "concerning",
+    "despite",
+    "during",
+    "except",
+    "excluding",
+    "for",
+    "from",
+    "in",
+    "inside",
+    "into",
+    "like",
+    "near",
+    "of",
+    "off",
+    "on",
+    "onto",
+    "outside",
+    "over",
+    "past",
+    "per",
+    "regarding",
+    "respecting",
+    "since",
+    "than",
+    "through",
+    "throughout",
+    "till",
+    "to",
+    "toward",
+    "towards",
+    "under",
+    "underneath",
+    "unlike",
+    "until",
+    "upon",
+    "versus",
+    "via",
+    "vs",
+    "with",
+    "within",
+    "without"
+  )
+
+  /** Prepositions allowed directly before a year, year range or window label (R10-2R, MAJ-1). */
+  private val TimePrepositions: Set[String] = Set(
+    "since",
+    "from",
+    "before",
+    "after",
+    "until",
+    "till",
+    "through",
+    "throughout",
+    "between",
+    "in",
+    "during",
+    "within",
+    "over"
+  )
+
+  /** Articles allowed when they lead only to a consumed span or the population noun. */
+  private val Articles: Set[String] = Set("the", "a", "an", "all")
+
+  /** The only words allowed between `among` and its noun or filter span (R10-3R, D1). */
+  private val AmongArticles: Set[String] = Set("the", "all")
+
+  /** Words that may stand between an article and what it introduces (R10-2R, MAJ-1). */
+  private val ArticleLead: Set[String] = QualifierLead ++ Set(
+    "top",
+    "largest",
+    "biggest",
+    "broadest",
+    "widest",
+    "strongest",
+    "prolific"
+  )
+
+  /** Possessive determiners: allowed only directly after `by` (R10-2R, MAJ-1). */
+  private val Possessives: Set[String] = Set("our", "my", "your", "their", "his", "her", "its")
+
+  /** Determiners that always open a qualifier outside a consumed span (R10-2R, MAJ-1). */
+  private val OtherDeterminers: Set[String] = Set(
+    "this",
+    "these",
+    "those",
+    "some",
+    "any",
+    "each",
+    "every",
+    "both",
+    "no",
+    "such",
+    "same",
+    "other",
+    "another",
+    "either",
+    "neither",
+    "several",
+    "few"
+  )
+
+  /** The value of a limit token: 1 to 4 digits, or a number word. */
+  private def numberValue(t: String): Option[Int] =
+    if (t.matches("\\d{1,4}")) t.toIntOption else NumberWords.get(t)
+
+  /**
+   * True when the lower-case token `i` of `lower` is a ranking limit (R10-2R, MAJ-1): a number
+   * directly before a recognised population noun ("3 researchers", "the top five authors"), and not
+   * after a preposition (`top`, `leading` and `the` before the number are skipped first: "from the
+   * top 5 authors" is not a limit). A consumed filter span (a pre-nominal topic) may stand between
+   * the number and the noun ("top 5 graph mining scientists"): `filterSpanAt(j)` tells whether the
+   * `|` token `j` is one.
+   */
+  private def limitAt(
+      lower: Vector[String],
+      i: Int,
+      filterSpanAt: Int => Boolean
+  ): Boolean = {
+    def population(j: Int) =
+      lower.lift(j).exists(n => isWordToken(n) && PopulationNouns.contains(nounForm(n)))
+    lower.lift(i).flatMap(numberValue).isDefined &&
+    (population(i + 1) ||
+      (lower.lift(i + 1).contains("|") && filterSpanAt(i + 1) && population(i + 2))) && {
+      var j = i - 1
+      while (j >= 0 && Set("top", "leading", "the").contains(lower(j))) j -= 1
+      !(j >= 0 && Prepositions.contains(lower(j)))
+    }
   }
 
   /**
@@ -818,6 +1499,38 @@ object PlanGrammar {
 
   private def dataOnly(q: String): String = withoutQuoted(withoutJsonLike(q))
 
+  /** Double quotes, guillemets and brackets (R10-1, L9-5). */
+  private val QuoteOrBracketChars: Set[Char] =
+    Set('"', '“', '”', '„', '‟', '«', '»', '[', ']', '{', '}', '(', ')')
+
+  /** Pairs that enclose only whitespace ("()", `""`): no text, so nothing is hidden in them. */
+  private val EmptyPairs = "\\(\\s*\\)|\\[\\s*\\]|\\{\\s*\\}|\"\\s*\"|“\\s*”|«\\s*»".r
+
+  private val SingleQuotes: Set[Char] = Set('\'', '‘', '’')
+
+  /**
+   * True when `question` holds non-empty quoted or bracketed text (R10-1, L9-5; G9-11, D10-D7): a
+   * double quote, guillemet or bracket (`[ ] ( ) { }`) that does not belong to a pair enclosing
+   * only whitespace (an unclosed one counts: its text runs to the end), or a single-quoted span (a
+   * straight or typographic single quote at the start of a word, and a later one at the end of a
+   * word, with text between them). An apostrophe inside or at the end of a word ("researcher's",
+   * "researchers'") opens no span. The grammar never reads such text (T9 D2), so a ranking question
+   * that holds any is refused rather than answered without what the text may qualify.
+   */
+  def hasQuotedOrBracketed(question: String): Boolean = {
+    val q = EmptyPairs.replaceAllIn(Normalizer.normalize(question, Normalizer.Form.NFC), " ")
+    def wordChar(i: Int) = i >= 0 && i < q.length && Character.isLetterOrDigit(q.charAt(i))
+    def space(i: Int) = i < 0 || i >= q.length || q.charAt(i).isWhitespace
+    val openers =
+      q.indices.filter(i => SingleQuotes.contains(q.charAt(i)) && !wordChar(i - 1) && !space(i + 1))
+    q.exists(QuoteOrBracketChars.contains) || openers.exists { i =>
+      (i + 2 until q.length).exists(j =>
+        SingleQuotes.contains(q.charAt(j)) && !space(j - 1) && !wordChar(j + 1) &&
+          q.substring(i + 1, j).exists(c => !c.isWhitespace)
+      )
+    }
+  }
+
   /**
    * Topic, venue and institution texts with the spans they occupied in the question, and the
    * pre-nominal topic phrases that could not be applied because the question already has a
@@ -828,20 +1541,49 @@ object PlanGrammar {
       cutAtConnectors: Boolean = false,
       postNominal: Boolean = false
   ): (Map[String, String], Vector[(Int, Int)], Vector[String]) = {
+    val r = filterReading(q, cutAtConnectors, postNominal)
+    (r.filters, r.spans, r.conflicts)
+  }
+
+  /**
+   * The grammar's filter reading of `q` ([[filtersIn]]). `keyed` holds each filter text the grammar
+   * read with its plan parameter key and the span it occupies (R10-4R): the
+   * accounted-implies-applied check ([[tokenAccount]]) consumes a span only when the plan applies
+   * that key and text.
+   */
+  private final case class FilterReading(
+      filters: Map[String, String],
+      spans: Vector[(Int, Int)],
+      conflicts: Vector[String],
+      keyed: Vector[(String, String, Int, Int)]
+  )
+
+  private def filterReading(
+      q: String,
+      cutAtConnectors: Boolean,
+      postNominal: Boolean
+  ): FilterReading = {
     val out = Map.newBuilder[String, String]
     val spans = Vector.newBuilder[(Int, Int)]
+    val keyed = Vector.newBuilder[(String, String, Int, Int)]
     val venue = find(
       "(?i)\\b(?:published\\s+(?:in|at)|at\\s+the\\s+venue|in\\s+the\\s+venue|venue)\\s+\"?([^\",.?;!]+?)\"?" +
         FilterEnd,
       q
     )
-    venue.foreach { (v, s, e) => cleanText(v).foreach(out += K.Venue -> _); spans += ((s, e)) }
+    venue.foreach { (v, s, e) =>
+      cleanText(v).foreach { c => out += K.Venue -> c; keyed += ((K.Venue, c, s, e)) }
+      spans += ((s, e))
+    }
     val inst = find(
       "\\b(?:affiliated\\s+with|at\\s+the\\s+institution|at)\\s+(?:the\\s+)?" +
         "([A-Z][\\p{L}&'’.-]*(?:\\s+(?:of|for|and|[A-Z][\\p{L}&'’.-]*))*)" + FilterEnd,
       q
     ).filter((_, s, _) => !venue.exists((_, vs, ve) => s >= vs && s < ve))
-    inst.foreach { (v, s, e) => cleanText(v).foreach(out += K.Institution -> _); spans += ((s, e)) }
+    inst.foreach { (v, s, e) =>
+      cleanText(v).foreach { c => out += K.Institution -> c; keyed += ((K.Institution, c, s, e)) }
+      spans += ((s, e))
+    }
     val topicExplicit = find(
       "(?i)\\b(?:in|on|about|within)\\s+(?:the\\s+)?(?:topic|field|area|research\\s+area)\\s+" +
         "(?:of\\s+)?\"?([^\",.?;!]+?)\"?" + FilterEnd,
@@ -853,7 +1595,8 @@ object PlanGrammar {
       .map(m => (m.group(1), m.start, m.end))
       .find((t, _, _) => classify(t.split("\\s+").toVector) == PlainPhrase.Topic)
     val inTopic = topicExplicit.orElse(topicPlain).flatMap { (v, s, e) =>
-      spans += ((s, e)); cleanText(v)
+      spans += ((s, e))
+      cleanText(v).map { c => keyed += ((K.Topic, c, s, e)); c }
     }
     inTopic.foreach(out += K.Topic -> _)
     // A pre-nominal population phrase ("graph mining researchers") is a topic filter read exactly
@@ -871,14 +1614,15 @@ object PlanGrammar {
       .foldLeft(inTopic) { case (seen, (t, s, e)) =>
         cleanText(t) match {
           case Some(v) if seen.isEmpty =>
-            out += K.Topic -> v; spans += ((s, e)); Some(v)
+            out += K.Topic -> v; spans += ((s, e)); keyed += ((K.Topic, v, s, e)); Some(v)
           case Some(v) if seen.exists(_.equalsIgnoreCase(v)) =>
-            spans += ((s, e)); seen
-          case Some(v) => conflicts += s"${K.Topic}=$v"; spans += ((s, e)); seen
+            spans += ((s, e)); keyed += ((K.Topic, v, s, e)); seen
+          case Some(v) =>
+            conflicts += s"${K.Topic}=$v"; spans += ((s, e)); keyed += ((K.Topic, v, s, e)); seen
           case None => seen
         }
       }
-    (out.result(), spans.result(), conflicts.result())
+    FilterReading(out.result(), spans.result(), conflicts.result(), keyed.result())
   }
 
   private def blank(q: String, spans: Vector[(Int, Int)]): String = {
@@ -954,22 +1698,18 @@ object PlanGrammar {
     }
   }
 
-  private def limitIn(lower: String): Option[Int] =
-    "\\btop\\s+(\\d{1,4})\\b".r
-      .findFirstMatchIn(lower)
-      .orElse(
-        "\\b(\\d{1,4})\\s+(?:researchers|people|authors|scientists)\\b".r.findFirstMatchIn(lower)
-      )
-      .map(_.group(1).toInt)
-      .orElse(
-        NumberWords.collectFirst {
-          case (w, n)
-              if s"\\b(?:top\\s+)?$w\\s+(?:researchers|people|authors|scientists)\\b".r
-                .findFirstIn(lower)
-                .isDefined || s"\\btop\\s+$w\\b".r.findFirstIn(lower).isDefined =>
-            n
-        }
-      )
+  /**
+   * The ranking limit the question states (R10-2R, MAJ-1): the first number in the limit position
+   * ([[limitAt]]: directly before a recognised population noun, not after a preposition). `top` or
+   * `leading` with a number anywhere else is not a limit (and a ranking with it is refused by
+   * [[unparsedQualifiers]]). `q` is read with its consumed filter spans (`filterSpans`) marked, so
+   * a pre-nominal topic may stand between the number and the noun.
+   */
+  private def limitIn(q: String, filterSpans: Vector[(Int, Int)]): Option[Int] = {
+    val toks =
+      Token.r.findAllIn(blankMarked(q, filterSpans)).toVector.map(_.toLowerCase(Locale.ROOT))
+    toks.indices.find(i => limitAt(toks, i, j => toks(j) == "|")).flatMap(i => numberValue(toks(i)))
+  }
 
   private def hopsIn(lower: String): Option[Int] =
     "\\bwithin\\s+(\\d)\\s+hops?\\b".r.findFirstMatchIn(lower).map(_.group(1).toInt)
@@ -980,6 +1720,50 @@ object PlanGrammar {
   private val RestrictedWording: String =
     "only\\s+(counting|including)|counting\\s+only|restricted\\s+to|limited\\s+to|" +
       "(papers|publications|works)\\s+(in|on|about)\\s+(the\\s+)?(topic|venue|field)"
+
+  /** True when the question uses the filter-restricted wording (S3), as the grammar reads it. */
+  def hasRestrictedWording(question: String): Boolean =
+    has(
+      dataOnly(Normalizer.normalize(question, Normalizer.Form.NFC)).toLowerCase(Locale.ROOT),
+      RestrictedWording
+    )
+
+  /** Ranking words: superlatives and `rank` forms that ask for an order (R10-3R, D2). */
+  private val RankingMarker: String =
+    "\\b(?:most|highest|largest|broadest|strongest|greatest|biggest|widest|best|top|leading|" +
+      "rank|ranks|ranked|ranking)\\b"
+
+  /**
+   * The ranking openers of the grammar (R10-3R, D2), read on the lower-case question as the grammar
+   * reads it: `which`/`what` followed, within at most four words, by a population noun ("Which
+   * researchers …", "Which 3 graph mining researchers …"); `who` + a verb + a superlative ("Who has
+   * the highest …", "Who are the top …"); `top`/`leading` followed, within at most four words, by a
+   * population noun; or a `rank` form together with a population noun.
+   */
+  private lazy val RankingOpeners: Vector[String] = {
+    val gap = "(?:[\\p{L}\\p{N}'’-]+\\s+){0,4}?"
+    Vector(
+      s"\\b(?:which|what)\\s+$gap$PopulationNoun",
+      s"\\bwho\\s+(?:has|have|had|is|are|was|were)\\s+(?:the\\s+)?$RankingMarker",
+      s"\\b(?:top|leading)\\s+$gap$PopulationNoun"
+    )
+  }
+
+  /**
+   * True when the question is in ranking form (R10-3R, D2; G9-10): it asks for an order of
+   * researchers (a ranking word, [[RankingMarker]]) with one of the grammar's ranking openers
+   * ([[RankingOpeners]]), or a `rank` form beside a population noun. Such a question is answered
+   * only by a ranking plan with every content word consumed; any other plan (for example the own
+   * count of a researcher named in a qualifier, "… among researchers like <name>") is refused.
+   */
+  def isRankingForm(question: String): Boolean = {
+    val lower =
+      dataOnly(Normalizer.normalize(question, Normalizer.Form.NFC)).toLowerCase(Locale.ROOT)
+    has(lower, RankingMarker) && (
+      RankingOpeners.exists(has(lower, _)) ||
+        (has(lower, "\\b(?:rank|ranks|ranked|ranking)\\b") && has(lower, PopulationNoun))
+    )
+  }
 
   /** The filter parameter keys of a plan step. */
   val FilterKeys: Vector[String] = Vector(K.Institution, K.Topic, K.Venue)
@@ -1046,6 +1830,16 @@ object PlanGrammar {
             p.steps.flatMap(s => MentionKeys.flatMap(s.parameters.get)),
             llmReading = true
           )
+        else Vector.empty,
+      // R10-1 (L9-4, L9-5) on the LLM path: the same two ranking gates as for a grammar plan.
+      quotedOrBracketed = ranking.isDefined && hasQuotedOrBracketed(question),
+      unparsedQualifiers =
+        if (ranking.isDefined)
+          unparsedQualifiers(
+            question,
+            p.steps.flatMap(s => MentionKeys.flatMap(s.parameters.get)),
+            llmReading = true
+          )
         else Vector.empty
     )
   }
@@ -1093,6 +1887,555 @@ object PlanGrammar {
       }
   }
 
+  // ---- R10-4R (G9-10, L9-4): "accounted implies applied", the backstop after plan assembly ----
+
+  /**
+   * What consumed one token of a ranking question (R10-4R; RAG.md section 13.15). A token is
+   * accounted only by (a) a span of a plan element that the final plan contains (`Metric`,
+   * `Filter`, `Window`, `Limit`, `Population`, `Name`, `OutputRequest`), or (b) a semantically
+   * empty function word in an admitted position (`FunctionWord`). Any other token is `Unaccounted`,
+   * and the planner refuses the ranking.
+   */
+  enum TokenRole {
+    case Metric, Filter, Window, Limit, Population, Name, OutputRequest, FunctionWord, Unaccounted
+  }
+
+  /** A pattern that must end exactly where the span it extends begins. */
+  private def endingAt(p: String): scala.util.matching.Regex = ("(?:" + p + ")$").r
+
+  /** Superlative leads consumed only directly before a consumed metric phrase (R10-4R). */
+  private val SuperlativeLeads: String =
+    "most|more|highest|largest|greatest|best|biggest|strongest|broadest|widest"
+
+  /**
+   * Heads consumed with the metric phrase they introduce (R10-4R): a superlative lead, `by` (with
+   * an article or possessive), `in terms of`, `with` and `for` (with an article). Each only
+   * directly before the metric phrase, so the word cannot introduce anything else.
+   */
+  private val MetricHeads: Vector[scala.util.matching.Regex] = Vector(
+    s"\\b(?:$SuperlativeLeads)\\s+",
+    "\\bby\\s+(?:(?:the|their|its|a|an)\\s+)?",
+    "\\bin\\s+terms\\s+of\\s+(?:the\\s+)?",
+    "\\bwith\\s+(?:(?:the|a|an)\\s+)?",
+    "\\bfor\\s+(?:the\\s+)?"
+  ).map(endingAt)
+
+  /** The team-size wording "published papers with the largest author teams" (R10-4R). */
+  private val TeamHead =
+    endingAt("\\b(?:published\\s+)?(?:papers|publications|works)\\s+with\\s+(?:the\\s+)?")
+
+  /** The bridge wording "most important for connecting … communities" (R10-4R). */
+  private val BridgeHead = endingAt("\\b(?:(?:most|more)\\s+)?important\\s+for\\s+")
+
+  /**
+   * The nouns that complete a breadth superlative ("the broadest coauthorship networks", "the
+   * broadest collaborations"): consumed only directly after a DISTINCT_COAUTHOR_COUNT phrase.
+   */
+  private val BreadthTail =
+    ("^\\s+(?:(?:coauthorship|co-authorship|collaboration)\\s+networks?|networks?|" +
+      "collaborations?)(?![\\p{L}\\p{N}'’-])").r
+
+  /**
+   * The unit that completes an average phrase ("the average number of coauthors per paper"):
+   * consumed only directly after an AVERAGE_COAUTHORS_PER_PAPER phrase.
+   */
+  private val AverageTail = "^\\s+per\\s+(?:paper|publication|work)s?(?![\\p{L}\\p{N}'’-])".r
+
+  /** Link verbs consumed only directly before an applied filter span ("who work on …"). */
+  private val FilterLinkHead =
+    endingAt("\\b(?:(?:who|that)\\s+)?(?:(?:" + FilterLinkWords.mkString("|") + ")\\s+)+")
+
+  /**
+   * The filter-restricted wording (decision S3), consumed only directly before an applied filter
+   * span and only when the plan is marked filter-restricted.
+   */
+  private val RestrictedHeads: Vector[scala.util.matching.Regex] = Vector(
+    "\\b(?:only\\s+counting|counting\\s+only|only\\s+including|including\\s+only)\\s+" +
+      "(?:(?:papers|publications|works)\\s+)?",
+    "\\b(?:restricted|limited)\\s+to\\s+(?:(?:papers|publications|works)\\s+)?",
+    "\\b(?:papers|publications|works)\\s+"
+  ).map(endingAt)
+
+  /** `s` moved left over every head that ends exactly at it, repeatedly. */
+  private def extendLeft(lower: String, s0: Int, heads: Vector[scala.util.matching.Regex]): Int = {
+    var s = s0
+    var go = true
+    while (go) {
+      val prefix = lower.substring(0, s)
+      heads.flatMap(_.findFirstMatchIn(prefix)).map(_.start).filter(_ < s).minOption match {
+        case Some(n) => s = n
+        case None => go = false
+      }
+    }
+    s
+  }
+
+  private def wordStartIn(q: String, i: Int): Int =
+    if (i > 0 && Character.isLetterOrDigit(q.charAt(i - 1))) wordStartIn(q, i - 1) else i
+
+  private def wordEndIn(q: String, i: Int): Int =
+    if (i < q.length && Character.isLetterOrDigit(q.charAt(i))) wordEndIn(q, i + 1) else i
+
+  /**
+   * The time expressions the grammar's year reading supports (`yearsIn`), each as one span: a range
+   * `between|from Y and|to|until|through Y`; a window label or a year range (`YYYY-YYYY`, `YYYY to
+   * YYYY`, …), optionally after in, during, within, over, throughout, from or between; a start
+   * (`since`, `from`, `starting in`, `after`), an end (`until`, `up to`, `through`, `before`); a
+   * single year after `in`. Groups: 1-2, 3-4, 5-6 a range; 7 a start; 8 after; 9 an end; 10 before;
+   * 11 in.
+   */
+  private val TimeExpression: scala.util.matching.Regex = (
+    "\\b(?:between|from)\\s+(\\d{4})\\s+(?:and|to|until|through)\\s+(\\d{4})\\b" +
+      "|(?:\\b(?:in|during|within|over|throughout|from|between)\\s+)?\\bw(\\d{4})-(\\d{4})\\b" +
+      "|(?:\\b(?:in|during|within|over|throughout|from|between)\\s+)?" +
+      "\\b(\\d{4})\\s*(?:-|–|—|to|through|until)\\s*(\\d{4})\\b" +
+      "|\\b(?:since|from|starting(?:\\s+in)?)\\s+(\\d{4})\\b" +
+      "|\\bafter\\s+(\\d{4})\\b" +
+      "|\\b(?:until|up\\s+to|through)\\s+(\\d{4})\\b" +
+      "|\\bbefore\\s+(\\d{4})\\b" +
+      "|\\bin\\s+(\\d{4})\\b"
+  ).r
+
+  /**
+   * The spans of the question's time expressions when, together, they state exactly the years the
+   * plan's window uses (R10-4R, MAJ-A); otherwise none. Allowed: one range, window label or `in`
+   * year alone; or at most one start and at most one end. Every year a time expression states must
+   * equal the plan's `windowStartYear` / `windowEndYear` (a side the question does not state may
+   * come from a request constraint). Two ranges, two labels, a range with a year, two starts,
+   * `during <year>` and any year outside these forms leave their tokens unaccounted.
+   */
+  private def windowSpans(
+      lower: String,
+      start: Option[Int],
+      end: Option[Int]
+  ): Vector[(Int, Int)] = {
+    val ms = TimeExpression.findAllMatchIn(lower).toVector
+    def g(m: scala.util.matching.Regex.Match, i: Int): Option[Int] =
+      Option(m.group(i)).flatMap(_.toIntOption)
+    val ranges = ms.flatMap(m =>
+      Vector((1, 2), (3, 4), (5, 6)).collectFirst {
+        case (a, b) if m.group(a) != null => (m.group(a).toInt, m.group(b).toInt)
+      }
+    )
+    val starts = ms.flatMap(m => g(m, 7).orElse(g(m, 8).map(_ + 1)))
+    val ends = ms.flatMap(m => g(m, 9).orElse(g(m, 10).map(_ - 1)))
+    val ins = ms.flatMap(m => g(m, 11))
+    val implied: Option[(Option[Int], Option[Int])] =
+      if (ms.isEmpty) None
+      else if (ranges.nonEmpty)
+        Option.when(ms.size == 1)((Some(ranges.head._1), Some(ranges.head._2)))
+      else if (ins.nonEmpty) Option.when(ms.size == 1)((Some(ins.head), Some(ins.head)))
+      else Option.when(starts.size <= 1 && ends.size <= 1)((starts.headOption, ends.headOption))
+    implied match {
+      case Some((s, e)) if s.forall(start.contains) && e.forall(end.contains) =>
+        ms.map(m => (m.start, m.end))
+      case _ => Vector.empty
+    }
+  }
+
+  /** The evidence request words of a later sentence (R10-4R; see [[isOutputRequest]]). */
+  private val OutputItemWords: Set[String] = Set(
+    "direct",
+    "collaboration",
+    "counts",
+    "shortest-path",
+    "bridge",
+    "evidence",
+    "representative",
+    "papers",
+    "topics",
+    "institutions"
+  )
+
+  private val OutputPhrase: Vector[String] =
+    Vector("uncertainty", "in", "researcher", "identity", "resolution")
+
+  /**
+   * True when a later sentence (lower-case tokens, without its end mark) only asks to show the
+   * evidence every answer already carries (R10-4R; T9-33): `show` or `include`, then only
+   * [[OutputItemWords]], the fixed phrase "uncertainty in researcher identity resolution", commas,
+   * `and` and `or`. Such a sentence names no population, window, limit or metric.
+   */
+  private def isOutputRequest(sentence: Vector[String]): Boolean =
+    sentence.size > 1 && Set("show", "include").contains(sentence.head) && {
+      var i = 1
+      var ok = true
+      while (ok && i < sentence.size) {
+        if (sentence.slice(i, i + OutputPhrase.size) == OutputPhrase) i += OutputPhrase.size
+        else if (OutputItemWords.contains(sentence(i)) || Set(",", "and", "or")(sentence(i))) i += 1
+        else ok = false
+      }
+      ok
+    }
+
+  /** Question words: they ask for the ranked researchers and cannot restrict them. */
+  private val EmptyWhWords: Set[String] = Set("which", "what", "who", "whom")
+
+  /**
+   * Auxiliaries and `have`/`has`: tense or agreement only, never a population, window or metric.
+   * Empty only directly after an opening question word, after the ranked noun, or as the first word
+   * ([[tokenAccount]]). Modals are not auxiliaries here (R10-6R, MIN-D): "will have" or "might
+   * have" asks a forecast or a hypothetical, not the stored history; only "can you" and "could you"
+   * as the first two words are empty.
+   */
+  private val EmptyAuxiliaries: Set[String] =
+    Set("is", "are", "was", "were", "be", "do", "does", "did", "has", "have", "had")
+
+  /** Request verbs that may follow an opening "can you" / "could you" (R10-6R). */
+  private val OpeningRequestVerbs: Set[String] =
+    Set("show", "list", "rank", "give", "find", "identify", "tell", "name", "return", "get")
+
+  /** Request verbs, the addressee and politeness: they ask for the ranking and restrict nothing. */
+  private val EmptyRequestWords: Set[String] = Set(
+    "show",
+    "list",
+    "rank",
+    "ranks",
+    "ranked",
+    "ranking",
+    "give",
+    "find",
+    "identify",
+    "tell",
+    "name",
+    "return",
+    "get",
+    "me",
+    "us",
+    "you",
+    "please"
+  )
+
+  /** Clause and sentence punctuation. */
+  private val EmptyPunctuation: Set[String] = Set(",", ";", ":", ".", "?", "!")
+
+  /** Articles, admitted only directly before a consumed element (or another admitted article). */
+  private val EmptyArticles: Set[String] = Set("the", "a", "an", "all")
+
+  /**
+   * R10-4R (G9-10, L9-4; work order item 1): every token of a ranking question with the plan
+   * element or the function-word rule that accounts for it, after plan assembly. Spans are taken
+   * from the grammar's readings but kept only when the final plan contains what they state:
+   *
+   *   - `Metric`: a metric phrase whose metric is the ranking metric or a further step's metric
+   *     (`COAUTHOR_BREADTH`, `MAXIMUM_TEAM_SIZE`, `BRIDGE_RESEARCHERS`), with its heads (a
+   *     superlative lead, `by`, `in terms of`, `with`, `for`, the team and bridge wordings) and the
+   *     breadth tail; and `top`/`leading` directly before the ranked noun when that noun is
+   *     directly followed by a `by` metric ("the top researchers by distinct coauthors").
+   *   - `Filter`: a topic, venue or institution span whose key and text the ranking step applies,
+   *     with its link verbs and, on a filter-restricted plan, the restricted wording.
+   *   - `Window`: the time expressions, only when they state exactly the plan's window years.
+   *   - `Limit`: a number in the limit position equal to the ranking step's limit, with `top` or
+   *     `leading` directly before it.
+   *   - `Population`: the first recognised population noun of the first sentence, and `among` +
+   *     `the`/`all` + (an applied filter span) + a population noun.
+   *   - `Name`: an occurrence of a researcher name a plan step carries.
+   *   - `OutputRequest`: a later sentence that only asks for the evidence ([[isOutputRequest]]).
+   *   - `FunctionWord`: question words, auxiliaries, request words, punctuation, an article before
+   *     a consumed element, `of them` in "which of them" before a clause with a consumed metric,
+   *     `and` before `which`/`who`, `highest` after a `rank` form.
+   *
+   * Everything else, including `per` outside a metric phrase, lead adjectives outside a metric
+   * phrase, `top`/`leading` without a limit or `by` metric, any preposition outside a consumed span
+   * and any year the window does not use, is `Unaccounted`. The returned text of a consumed span is
+   * the span itself.
+   */
+  private[runtime] def tokenAccount(
+      question: String,
+      steps: Vector[QueryStep],
+      filterRestricted: Boolean
+  ): Vector[(String, TokenRole)] = {
+    import TokenRole.*
+    val qj = withoutJsonLike(Normalizer.normalize(question, Normalizer.Form.NFC))
+    val q = EmptyPairs.replaceAllIn(withoutQuoted(qj), m => " " * m.matched.length)
+    val lower = q.toLowerCase(Locale.ROOT)
+    // Spans cannot be mapped back when lower-casing changes the length: nothing is consumed.
+    if (lower.length != q.length) Token.r.findAllIn(q).toVector.map(_ -> Unaccounted)
+    else {
+      val ranking = steps.find(_.operation == Op.ResearcherRanking)
+      def param(k: String): Option[String] = steps.flatMap(_.parameters.get(k)).headOption
+      val planMetrics: Set[CollaborationMetric] = steps.flatMap { s =>
+        s.operation match {
+          case Op.MaximumTeamSize => Some(CollaborationMetric.MaximumCoauthorsOnOnePaper)
+          case Op.BridgeResearchers => Some(CollaborationMetric.BridgeScore)
+          case _ => s.parameters.get(K.Metric).flatMap(CollaborationMetric.fromWire)
+        }
+      }.toSet
+      val rankingFilters: Vector[(String, String)] =
+        ranking.toVector.flatMap(r => FilterKeys.flatMap(k => r.parameters.get(k).map(k -> _)))
+      val applied = rankingFilters.map((k, v) => (k, matchForm(v))).toSet
+      val spans = Vector.newBuilder[(Int, Int, TokenRole)]
+      // Later sentences that only ask for evidence.
+      val raw = Token.r.findAllMatchIn(q).toVector
+      val ends = Set(".", "?", "!")
+      val rawSentence = raw.scanLeft(0)((c, m) => if (ends(m.matched)) c + 1 else c).init
+      raw.indices.groupBy(rawSentence).filter(_._1 > 0).foreach { (_, is) =>
+        val ix = is.toVector.sorted
+        val body = ix.reverse.dropWhile(i => ends(raw(i).matched)).reverse
+        if (isOutputRequest(body.map(i => raw(i).matched.toLowerCase(Locale.ROOT))))
+          spans += ((raw(ix.head).start, raw(ix.last).end, OutputRequest))
+      }
+      // Metric phrases of metrics the plan contains, with their heads and tails.
+      // Two phrases of different metrics that share words ("by distinct coauthors per paper")
+      // are an ambiguous key: neither is consumed.
+      val hits = metricHits(lower)
+      def overlapsOther(h: MetricHit): Boolean =
+        hits.exists(o => o.metric != h.metric && o.start < h.end && h.start < o.end)
+      hits.filter(h => planMetrics.contains(h.metric) && !overlapsOther(h)).foreach { h =>
+        val heads = MetricHeads ++
+          Option.when(h.metric == CollaborationMetric.MaximumCoauthorsOnOnePaper)(TeamHead) ++
+          Option.when(h.metric == CollaborationMetric.BridgeScore)(BridgeHead)
+        val s = extendLeft(lower, wordStartIn(lower, h.start), heads)
+        val e0 = wordEndIn(lower, h.end)
+        val tail = h.metric match {
+          case CollaborationMetric.DistinctCoauthorCount => Some(BreadthTail)
+          case CollaborationMetric.AverageCoauthorsPerPaper => Some(AverageTail)
+          case _ => None
+        }
+        val e = tail.flatMap(_.findFirstMatchIn(lower.substring(e0))).fold(e0)(m => e0 + m.end)
+        spans += ((s, e, Metric))
+      }
+      // Filter spans whose key and text the ranking step applies.
+      val readings =
+        (filterReading(qj, cutAtConnectors = false, postNominal = true).keyed ++
+          filterReading(qj, cutAtConnectors = true, postNominal = true).keyed).distinct
+      val restrictedHeads = if (filterRestricted) RestrictedHeads else Vector.empty
+      // Link verbs ("who work on …") only on the ranked noun: directly after a population noun,
+      // never after a metric phrase ("coauthors that work in …" qualifies the coauthors).
+      def afterPopulationNoun(s: Int): Boolean =
+        "([\\p{L}\\p{N}'’-]+)\\s*$".r
+          .findFirstMatchIn(lower.substring(0, s))
+          .exists(m => PopulationNouns.contains(nounForm(m.group(1))))
+      readings
+        .filter((k, v, _, _) => applied.contains((k, matchForm(v))))
+        .foreach { (_, _, s0, e) =>
+          val s1 = extendLeft(lower, s0, restrictedHeads)
+          val s2 = extendLeft(lower, s1, Vector(FilterLinkHead))
+          spans += ((if (s2 < s1 && afterPopulationNoun(s2)) s2 else s1, e, Filter))
+        }
+      rankingFilters
+        .flatMap((_, v) => valueSpansIn(q, v))
+        .foreach((s, e) => spans += ((s, e, Filter)))
+      steps
+        .flatMap(s => Vector(K.ResearcherName, K.SecondResearcherName).flatMap(s.parameters.get))
+        .flatMap(valueSpansIn(q, _))
+        .foreach((s, e) => spans += ((s, e, Name)))
+      windowSpans(
+        lower,
+        param(K.WindowStartYear).flatMap(_.toIntOption),
+        param(K.WindowEndYear).flatMap(_.toIntOption)
+      ).foreach((s, e) => spans += ((s, e, Window)))
+      // A span inside a longer span (the plan's filter value inside its `in …` phrase, "bridge"
+      // inside an evidence request) is part of it.
+      val nonEmpty = spans.result().filter((s, e, _) => e > s)
+      val all = nonEmpty.filterNot((s, e, _) =>
+        nonEmpty.exists((s2, e2, _) => s2 <= s && e2 >= e && (e2 - s2) > (e - s))
+      )
+      val spanAt: Map[Int, (Int, TokenRole)] =
+        all.groupBy(_._1).map((s, v) => s -> v.sortBy(_._3.ordinal).map(x => (x._2, x._3)).head)
+      val ms = Token.r.findAllMatchIn(blankMarked(q, all.map((s, e, _) => (s, e)))).toVector
+      val toks = ms.map(_.matched)
+      val low = toks.map(_.toLowerCase(Locale.ROOT))
+      val role = Array.fill[TokenRole](toks.size)(Unaccounted)
+      toks.indices.foreach { i =>
+        if (toks(i) == "|") role(i) = spanAt.get(ms(i).start).fold(Unaccounted)(_._2)
+      }
+      // A filter or time span inside a back-reference clause ("…, and which of them have … in
+      // graph mining") qualifies that clause's further step, which carries no filter or window of
+      // its own; the plan applies it to the ranking instead, so it is not consumed.
+      val clause = toks.scanLeft(0)((c, t) => if (ClauseEnds.contains(t)) c + 1 else c).init
+      val backReference: Set[Int] = toks.indices
+        .groupBy(clause)
+        .collect {
+          case (c, is) if {
+                val words = is.sorted.map(low).filterNot(ClauseEnds.contains).dropWhile(_ == "and")
+                words.take(3) == Vector("which", "of", "them")
+              } =>
+            c
+        }
+        .toSet
+      toks.indices.foreach { i =>
+        if (backReference(clause(i)) && (role(i) == Filter || role(i) == Window))
+          role(i) = Unaccounted
+      }
+      // R10-7R (G10-2; R-P10-1d Q3): a follow-up clause that starts with `which` or `who` after
+      // `and` or a clause comma or semicolon, once a metric phrase has been read ("…coauthors, and
+      // which are in graph mining?", "…coauthors and who are in …", "…coauthors, which are …"),
+      // reads like "which of them": a filter, window, limit or population inside it qualifies
+      // that follow-up, not the ranking, so it is not consumed and the ranking is refused. The
+      // clause runs from the question word to the next clause end.
+      val followUp: Set[Int] = toks.indices
+        .filter { i =>
+          Set("which", "who").contains(low(i)) && i > 0 &&
+          Set("and", ",", ";").contains(low(i - 1)) &&
+          (0 until i).exists(k => role(k) == Metric)
+        }
+        .flatMap { i =>
+          i until (i + 1 until toks.size)
+            .find(k => ClauseEnds.contains(low(k)))
+            .getOrElse(toks.size)
+        }
+        .toSet
+      def unFollowUp(restrictions: Set[TokenRole]): Unit =
+        followUp.foreach(i => if (restrictions.contains(role(i))) role(i) = Unaccounted)
+      unFollowUp(Set(Filter, Window))
+      def roleAt(i: Int): Option[TokenRole] = role.lift(i)
+      def free(i: Int): Boolean = roleAt(i).contains(Unaccounted) && toks(i) != "|"
+      def isPop(i: Int): Boolean =
+        toks.lift(i).exists(t => isWordToken(t) && PopulationNouns.contains(nounForm(t)))
+      val sentence = toks.scanLeft(0)((c, t) => if (ends(t)) c + 1 else c).init
+      // Limit: a number in the limit position equal to the ranking step's limit.
+      val rankLimit = ranking.flatMap(_.parameters.get(K.Limit)).flatMap(_.toIntOption)
+      toks.indices.foreach { i =>
+        if (
+          free(i) && rankLimit.isDefined && numberValue(low(i)) == rankLimit &&
+          limitAt(low, i, j => roleAt(j).contains(Filter))
+        ) {
+          role(i) = Limit
+          var j = i - 1
+          while (j >= 0 && free(j) && Set("top", "leading").contains(low(j))) {
+            role(j) = Limit; j -= 1
+          }
+        }
+      }
+      // Population: `among` + the/all + (an applied filter span) + a population noun, then the
+      // first population noun of the first sentence.
+      toks.indices.foreach { i =>
+        if (free(i) && Set("among", "amongst").contains(low(i))) {
+          var j = i + 1
+          while (j < toks.size && AmongArticles.contains(low(j))) j += 1
+          if (roleAt(j).contains(Filter)) j += 1
+          if (isPop(j) && free(j)) (i to j).filter(free).foreach(k => role(k) = Population)
+        }
+      }
+      // The ranked noun stands before every metric phrase ("Which researchers have …", "Who is
+      // the researcher with …") except one directly before it ("the most prolific researchers",
+      // an applied pre-nominal topic may stand between); a noun after another metric phrase
+      // qualifies something else ("… coauthors who are researchers").
+      def preNominal(k: Int, i: Int): Boolean =
+        k == i - 1 || (k == i - 2 && roleAt(i - 1).contains(Filter))
+      toks.indices
+        .find(i =>
+          sentence(i) == 0 && isPop(i) && free(i) &&
+            !(0 until i).exists(k => role(k) == Metric && !preNominal(k, i))
+        )
+        .foreach(i => role(i) = Population)
+      unFollowUp(Set(Limit, Population))
+      // `top`/`leading` before the ranked noun that a `by` metric directly follows.
+      toks.indices.foreach { i =>
+        if (free(i) && Set("top", "leading").contains(low(i))) {
+          val j = if (roleAt(i + 1).contains(Filter)) i + 2 else i + 1
+          val byNext = toks.lift(j + 1).contains("|") && roleAt(j + 1).contains(Metric) &&
+            lower.startsWith("by", ms(j + 1).start)
+          if (isPop(j) && roleAt(j).contains(Population) && byNext) role(i) = Metric
+        }
+      }
+      // "which of them" before a clause with a consumed metric; `and` before which/who;
+      // `highest` after a rank form.
+      toks.indices.foreach { i =>
+        if (
+          low(i) == "which" && low.lift(i + 1).contains("of") && low.lift(i + 2).contains("them")
+        ) {
+          val end =
+            (i + 3 until toks.size).find(k => ClauseEnds.contains(low(k))).getOrElse(toks.size)
+          if (free(i + 1) && free(i + 2) && (i + 3 until end).exists(k => role(k) == Metric)) {
+            role(i + 1) = FunctionWord; role(i + 2) = FunctionWord
+          }
+        }
+        if (free(i) && low(i) == "and" && low.lift(i + 1).exists(Set("which", "who").contains))
+          role(i) = FunctionWord
+        if (
+          free(i) && low(i) == "highest" &&
+          low.lift(i - 1).exists(Set("rank", "ranks", "ranked", "ranking").contains)
+        ) role(i) = FunctionWord
+      }
+      // Articles directly before a consumed element (right to left, so "all the researchers").
+      val elements = Set(Metric, Filter, Limit, Population)
+      toks.indices.reverse.foreach { i =>
+        if (free(i) && EmptyArticles.contains(low(i))) {
+          val next = roleAt(i + 1)
+          if (
+            next.exists(elements.contains) ||
+            (next.contains(FunctionWord) && EmptyArticles.contains(low(i + 1)))
+          ) role(i) = FunctionWord
+        }
+      }
+      toks.indices.foreach { i =>
+        if (free(i) && (EmptyPunctuation.contains(low(i)) || EmptyRequestWords.contains(low(i))))
+          role(i) = FunctionWord
+      }
+      // R10-6R (G10-1; R-P10-1c MAJ-C, MIN-D): question words, auxiliaries and the opening modal
+      // are empty only by position. Anywhere else, including directly after a metric phrase
+      // ("the most distinct coauthors who are in graph mining"), they stay unaccounted (refused).
+      val words = toks.indices.filterNot(i => EmptyPunctuation.contains(low(i)))
+      // "can you" / "could you" as the first two words, before a request verb or question word.
+      val openingModal: Option[Int] = Option.when(
+        words.size > 2 && Set("can", "could").contains(low(words(0))) &&
+          low(words(1)) == "you" && free(words(0)) &&
+          (OpeningRequestVerbs.contains(low(words(2))) || EmptyWhWords.contains(low(words(2))))
+      )(words(0))
+      openingModal.foreach(i => role(i) = FunctionWord)
+      // A question word opens the question: only request words (and the opening modal) before it.
+      def opener(i: Int): Boolean =
+        words
+          .takeWhile(_ < i)
+          .forall(k =>
+            openingModal.contains(k) || (EmptyRequestWords.contains(low(k)) && roleAt(k)
+              .contains(FunctionWord))
+          )
+      def prevWord(i: Int): Option[Int] = words.takeWhile(_ < i).lastOption
+      val whOk: Set[Int] = words.filter { i =>
+        free(i) && EmptyWhWords.contains(low(i)) && (
+          opener(i) ||
+            // "and which" / "and who" (the existing `and` position).
+            (Set("which", "who").contains(low(i)) &&
+              prevWord(i).exists(k => low(k) == "and" && roleAt(k).contains(FunctionWord))) ||
+            // "which of them" whose `of them` the back-reference rule above admitted, after a
+            // clause comma or semicolon (or `and`, above).
+            (low(i) == "which" && roleAt(i + 1).contains(FunctionWord) &&
+              low.lift(i + 1).contains("of") && low.lift(i + 2).contains("them") &&
+              i > 0 && Set(",", ";").contains(low(i - 1)))
+        )
+      }.toSet
+      whOk.foreach(i => role(i) = FunctionWord)
+      // The end of an admitted wh-phrase: the wh-word, or `them` of "which of them".
+      val whEnds: Set[Int] = whOk.map(i =>
+        if (low(i) == "which" && low.lift(i + 1).contains("of") && low.lift(i + 2).contains("them"))
+          i + 2
+        else i
+      )
+      // The ranked noun with its consumed post-nominal filter or window ("researchers at …").
+      def afterRankedNoun(i: Int): Boolean = {
+        var j = i - 1
+        while (j >= 0 && roleAt(j).exists(r => r == Filter || r == Window)) j -= 1
+        j >= 0 && roleAt(j).contains(Population)
+      }
+      toks.indices.foreach { i =>
+        if (
+          free(i) && EmptyAuxiliaries.contains(low(i)) &&
+          (words.headOption.contains(i) || (i > 0 && whEnds.contains(i - 1)) || afterRankedNoun(i))
+        ) role(i) = FunctionWord
+      }
+      toks.indices.map { i =>
+        val text =
+          if (toks(i) == "|") spanAt.get(ms(i).start).fold("|")(x => q.substring(ms(i).start, x._1))
+          else toks(i)
+        (text.strip(), role(i))
+      }.toVector
+    }
+  }
+
+  /**
+   * The tokens of a ranking question that no plan element of the final plan and no function-word
+   * rule accounts for (R10-4R; [[tokenAccount]]). Non-empty: the planner refuses the ranking.
+   */
+  def unappliedTokens(
+      question: String,
+      steps: Vector[QueryStep],
+      filterRestricted: Boolean
+  ): Vector[String] =
+    tokenAccount(question, steps, filterRestricted).collect { case (t, TokenRole.Unaccounted) => t }
+
   def parse(question: String, defaultLimit: Int, defaultHops: Int): Option[Parsed] = {
     val q0 = Normalizer.normalize(question, Normalizer.Form.NFC)
     if (has(q0.toLowerCase(Locale.ROOT).strip(), MutationStart)) None
@@ -1106,7 +2449,7 @@ object PlanGrammar {
       val names = namesIn(blank(q, spans))
       val metrics = metricsIn(lower)
       val (start, end, fromW, toW) = yearsIn(q)
-      val limit = limitIn(lower).getOrElse(defaultLimit)
+      val limit = limitIn(q, spans).getOrElse(defaultLimit)
       val measure = bridgeMeasureIn(lower)
       def step(op: QueryOperation, ps: (String, String)*): QueryStep =
         QueryStep(op, ps.toMap)
@@ -1126,12 +2469,14 @@ object PlanGrammar {
           (f, c)
         } else (filters, topicConflicts)
       val restricted = withFilters.nonEmpty && (names.nonEmpty || has(lower, RestrictedWording))
+      // R10-1 L9-6 (G9-13, D10-D8): the metric after "by" ranks; ambiguity is refused.
+      val metricChoice = if (isRanking) rankingMetricOf(lower) else None
       val semantic =
         has(lower, "\\b(explain|describe|summari[sz]e|summary|tell\\s+me\\s+about|known\\s+for)\\b")
       val steps: Vector[QueryStep] =
         if (names.isEmpty) {
           if (isRanking) {
-            val primary = metrics.head
+            val primary = metricChoice.flatMap(_.toOption).fold(metrics.head)(_._1)
             val filterParams = withFilters.toVector.sortBy(_._1).take(1)
             val rankStep = step(
               Op.ResearcherRanking,
@@ -1140,7 +2485,7 @@ object PlanGrammar {
                   K.BridgeMeasureKey -> measure.wire
                 ))*
             )
-            val extra = metrics.drop(1).map {
+            val extra = metrics.filterNot(_ == primary).map {
               case CollaborationMetric.MaximumCoauthorsOnOnePaper =>
                 step(Op.MaximumTeamSize)
               case CollaborationMetric.BridgeScore =>
@@ -1268,7 +2613,16 @@ object PlanGrammar {
             else Vector.empty,
           unaccountedWords =
             if (steps.exists(_.operation == Op.ResearcherRanking)) unaccountedWords(question)
-            else Vector.empty
+            else Vector.empty,
+          quotedOrBracketed =
+            steps.exists(_.operation == Op.ResearcherRanking) && hasQuotedOrBracketed(question),
+          unparsedQualifiers =
+            if (steps.exists(_.operation == Op.ResearcherRanking)) unparsedQualifiers(question)
+            else Vector.empty,
+          metricAmbiguity = metricChoice.flatMap(_.left.toOption),
+          metricNote = metricChoice.flatMap(_.toOption).flatMap(_._2),
+          statedLimit = limitIn(q, spans),
+          statedHops = hopsIn(lower)
         )
       )
     }
@@ -1281,17 +2635,33 @@ object PlanGrammar {
  * `query-plan-v1`, then the core `QueryPlan` validator and `PlanParameters` allowlist; bounded
  * retries), else the question is refused with `UNSUPPORTED_OPERATION`. The chosen window is always
  * a computed graph window.
+ *
+ * R10-2R (MIN-1, L9-7): no public constructor accepts an [[LlmPlanner]]. The public constructor's
+ * third parameter has the type `None.type` (it exists only so that existing callers that pass
+ * `None` keep compiling); the constructor that takes an `Option[LlmPlanner]` is package-private
+ * (`private[runtime]`), reachable only from code in package `scholarchain.rag.runtime` (the rag
+ * tests and test files placed in that package), never from the services.
  */
-final class QueryPlanner(
+final class QueryPlanner private[runtime] (
     windows: Vector[String],
     budgets: RuntimeBudgets,
-    llm: Option[LlmPlanner] = None
+    llm: Option[LlmPlanner]
 ) {
+
+  /** The grammar-only planner (the only public construction; R10-2R, MIN-1). */
+  def this(windows: Vector[String], budgets: RuntimeBudgets, noLlmPlanner: None.type = None) =
+    this(windows, budgets, Option.empty[LlmPlanner])
 
   private val parsedWindows: Vector[TimeWindow] =
     windows
       .flatMap(w => TimeWindow.parse(w).toOption)
       .sortBy(w => (w.startYear, -w.endYear, w.label))
+
+  /**
+   * True when this planner holds an LLM planner (R10-1R, R2; L9-7). `RuntimeWorkflow.create` and
+   * the public constructor refuse such a planner with `LLM_PLANNER_DISABLED`.
+   */
+  def holdsLlmPlanner: Boolean = llm.isDefined
 
   private def refuse(code: String, msg: String, rc: AnswerReasonCode, qid: Option[String]) =
     Left(RuntimeError(code, msg, Some(rc), qid))
@@ -1312,7 +2682,8 @@ final class QueryPlanner(
         case _ =>
           val s = start.getOrElse(minStart)
           val e = end.getOrElse(maxEnd)
-          if (s > e) Left(s"the requested years $s-$e are empty")
+          // R10-1R (F2): a refusal never repeats question text, so the years are not quoted.
+          if (s > e) Left(QueryPlanner.EmptyYearsMessage)
           else
             parsedWindows.find(w => w.startYear == s && w.endYear == e) match {
               case Some(w) => Right((w, None))
@@ -1321,7 +2692,8 @@ final class QueryPlanner(
                   .filter(w => w.startYear <= s && w.endYear >= e)
                   .minByOption(w => (w.endYear - w.startYear, w.startYear))
                   .toRight(
-                    s"no computed window covers $s-$e (computed: ${parsedWindows.map(_.label).mkString(", ")})"
+                    s"${QueryPlanner.UncoveredYearsMessage} (computed: " +
+                      s"${parsedWindows.map(_.label).mkString(", ")})"
                   )
                   .map(w =>
                     (
@@ -1337,10 +2709,17 @@ final class QueryPlanner(
       }
     }
 
+  /**
+   * The plan of `question` for the request run `runtimeRunId`. `overrides` (R10-1, D10-D6) carries
+   * the request constraints that [[RequestConstraints]] found compatible with the question's own
+   * plan: they are applied to the grammar's reading before every plan check, so the plan shows them
+   * and every gate still runs.
+   */
   def plan(
       question: String,
       runtimeRunId: String,
-      prov: RuntimeProvenance
+      prov: RuntimeProvenance,
+      overrides: PlanOverrides = PlanOverrides.Empty
   ): Either[RuntimeError, RuntimePlan] = {
     val q = question
     val qid = StableIds.queryPlan(runtimeRunId, q).toOption
@@ -1374,11 +2753,14 @@ final class QueryPlanner(
       parsed match {
         case Some(_) if uninterpretable.nonEmpty =>
           // A filter-like phrase the grammar cannot read is never dropped (T9 D1): the answer
-          // would otherwise be an unfiltered result presented as if it were filtered.
+          // would otherwise be an unfiltered result presented as if it were filtered. R10-1R (F2):
+          // the refusal is fixed text that never repeats the phrase; on a ranking question with
+          // quoted or bracketed text the quoted-text gate (L9-5) decides the message.
+          val ranksWithQuotes = parsed.exists(_._1.quotedOrBracketed)
           refuse(
             "UNSUPPORTED_OPERATION",
-            s"the filter phrase '${uninterpretable.head}' cannot be interpreted as a topic, " +
-              "venue or institution",
+            if (ranksWithQuotes) QueryPlanner.QuotedTextMessage
+            else QueryPlanner.UninterpretableFilterMessage,
             AnswerReasonCode.UnsupportedOperation,
             qid
           )
@@ -1390,7 +2772,8 @@ final class QueryPlanner(
             qid
           )
         case Some((p, version, usage)) =>
-          assemble(q, runtimeRunId, prov, p, version, qid).map(_.copy(llmPlanner = usage))
+          assemble(q, runtimeRunId, prov, overrides.applyTo(q, p), version, qid)
+            .map(_.copy(llmPlanner = usage))
       }
     }
   }
@@ -1440,7 +2823,18 @@ final class QueryPlanner(
     // R-P9-3 MINOR-A: an LLM plan whose name or filter values do not occur in the question is
     // refused with fixed text; the rejected values are never repeated (checked first, so every
     // later message quotes only values that occur in the question).
-    if (p.ungroundedMentions > 0)
+    // R10-3R (D2, G9-10): a question in ranking form is answered only as a ranking. When the
+    // grammar (or a proposed plan) reads it as anything else, for example the own count of a
+    // researcher named inside a qualifier, the ranking and its qualifier would be dropped; the
+    // ranking could not be planned with every word read, so the G9-10 refusal text applies.
+    if (!ranked && PlanGrammar.isRankingForm(q))
+      refuse(
+        "UNSUPPORTED_OPERATION",
+        QueryPlanner.UnaccountedWordsMessage,
+        AnswerReasonCode.UnsupportedOperation,
+        qid
+      )
+    else if (p.ungroundedMentions > 0)
       refuse(
         "UNSUPPORTED_OPERATION",
         QueryPlanner.UngroundedPlanMessage,
@@ -1457,8 +2851,8 @@ final class QueryPlanner(
     else if (p.unappliedFilters.nonEmpty)
       refuse(
         "UNSUPPORTED_OPERATION",
-        s"only one topic, venue or institution filter is supported; not applied: " +
-          p.unappliedFilters.mkString(", "),
+        // R10-1R (F2): fixed text; the filter values (question text) are never repeated.
+        QueryPlanner.SeveralFiltersMessage,
         AnswerReasonCode.UnsupportedOperation,
         qid
       )
@@ -1493,7 +2887,8 @@ final class QueryPlanner(
     else if (tooBig.isDefined)
       refuse(
         "LIMIT_OUT_OF_RANGE",
-        s"a ranking of ${tooBig.get} exceeds the limit of ${PlanParameters.MaxLimit}",
+        // R10-1R (F2): the requested limit (question text) is not repeated.
+        s"${QueryPlanner.LimitOutOfRangeMessage} of ${PlanParameters.MaxLimit}",
         AnswerReasonCode.BudgetExceeded,
         qid
       )
@@ -1517,8 +2912,8 @@ final class QueryPlanner(
             val steps = p.steps.zipWithIndex
               .map((s, i) => if (i == 0) s.copy(parameters = s.parameters ++ yearParams) else s)
             val built = for {
-              id <- StableIds.queryPlan(runtimeRunId, q)
-              pv <- prov.of(Vector(prov.graphRunId))
+              id <- StableIds.queryPlan(runtimeRunId, q).left.map(_ => Vector.empty[String])
+              pv <- prov.of(Vector(prov.graphRunId)).left.map(_ => Vector.empty[String])
               plan = QueryPlan(
                 id,
                 1,
@@ -1530,16 +2925,75 @@ final class QueryPlanner(
                 version,
                 pv
               )
-              _ <- Validation.validate(plan).left.map(_.map(_.toString).mkString("; "))
-            } yield RuntimePlan(plan, w.label, p.requiresFilterRestrictedMetric, note)
+              _ <- Validation.validate(plan).left.map(_.map(_.message))
+            } yield RuntimePlan(
+              plan,
+              w.label,
+              p.requiresFilterRestrictedMetric,
+              note,
+              metricNote = p.metricNote,
+              statedLimit = p.statedLimit,
+              statedHops = p.statedHops
+            )
+            // R10-2R (NIT-C): the core validator's messages can quote a parameter value or key
+            // ("got '…'"), which may be question or model text, so the refusal is fixed text.
+            // R10-3R (F-NIT-C): it names the violated rules by fixed identifiers only.
             built.left
-              .map(m =>
-                RuntimeError("PLAN_INVALID", m, Some(AnswerReasonCode.UnsupportedOperation), qid)
+              .map(e =>
+                RuntimeError(
+                  "PLAN_INVALID",
+                  QueryPlanner.planInvalidMessage(e),
+                  Some(AnswerReasonCode.UnsupportedOperation),
+                  qid
+                )
               )
               .flatMap(rp =>
-                // R9-10 (G9-10): the last gate for a ranking plan, after every other check: a
-                // question word that no known element consumes refuses the ranking (fixed text).
+                // R9-10 (G9-10), then R10-1 (L9-5, L9-6, L9-4): the last gates for a ranking
+                // plan, after every other check, each with fixed text that repeats no question
+                // word: a word no known element reads (checked first, so its earlier refusals
+                // keep their message), quoted or bracketed text, an ambiguous ranking metric,
+                // and a structural qualifier outside the positions G9-10 names.
                 if (p.unaccountedWords.nonEmpty)
+                  refuse(
+                    "UNSUPPORTED_OPERATION",
+                    QueryPlanner.UnaccountedWordsMessage,
+                    AnswerReasonCode.UnsupportedOperation,
+                    qid
+                  )
+                else if (p.quotedOrBracketed)
+                  refuse(
+                    "UNSUPPORTED_OPERATION",
+                    QueryPlanner.QuotedTextMessage,
+                    AnswerReasonCode.UnsupportedOperation,
+                    qid
+                  )
+                else if (p.metricAmbiguity.isDefined)
+                  refuse(
+                    "UNSUPPORTED_OPERATION",
+                    p.metricAmbiguity.get,
+                    AnswerReasonCode.UnsupportedOperation,
+                    qid
+                  )
+                else if (p.unparsedQualifiers.nonEmpty)
+                  refuse(
+                    "UNSUPPORTED_OPERATION",
+                    QueryPlanner.PopulationQualifierMessage,
+                    AnswerReasonCode.UnsupportedOperation,
+                    qid
+                  )
+                // R10-4R (G9-10, L9-4): the backstop. Every token of a ranking question must be
+                // consumed by an element the final plan contains, or be a semantically empty
+                // function word in an admitted position (PlanGrammar.tokenAccount); a word that an
+                // earlier rule admitted but that the plan does not reflect is refused here. It
+                // applies to every grammar ranking plan, and to any plan for a question in
+                // ranking form.
+                else if (
+                  ranked && (version == RuntimeArtifacts.GrammarPlannerVersion ||
+                    PlanGrammar.isRankingForm(q)) &&
+                  PlanGrammar
+                    .unappliedTokens(q, rp.plan.steps, rp.requiresFilterRestrictedMetric)
+                    .nonEmpty
+                )
                   refuse(
                     "UNSUPPORTED_OPERATION",
                     QueryPlanner.UnaccountedWordsMessage,
@@ -1583,12 +3037,146 @@ object QueryPlanner {
       "limit, recognised filter or the ranked population; this question has words that cannot " +
       "be read, so no ranking is returned"
 
+  /**
+   * The fixed refusal of a ranking question with non-empty quoted or bracketed text (R10-1, L9-5;
+   * D10-D7). The text is not repeated.
+   */
+  val QuotedTextMessage: String =
+    "a ranking question with quoted or bracketed text is not answered: such text is never read, " +
+      "so a qualifier inside it could not be applied; ask without quotes or brackets"
+
+  /**
+   * The fixed refusal of a filter-like phrase the grammar cannot read as a topic, venue or
+   * institution (T9 D1, R-P9 m1; fixed text since R10-1R, F2). The phrase is not repeated.
+   */
+  val UninterpretableFilterMessage: String =
+    "the question has a filter-like phrase that cannot be interpreted as a topic, venue or " +
+      "institution; a result is never returned without it"
+
+  /**
+   * The fixed refusal of a plan with a topic, venue or institution filter that would not be
+   * applied: a second filter, or a filter on a step other than the ranking step (T9 D1, R-P9 m1;
+   * fixed text since R10-1R, F2). The filter values are not repeated.
+   */
+  val SeveralFiltersMessage: String =
+    "only one topic, venue or institution filter is supported, on a ranking or explanation step; " +
+      "this plan has a filter that would not be applied, so no result is returned"
+
+  /** The fixed start of the refusal of a ranking limit above the maximum (R10-1R, F2). */
+  val LimitOutOfRangeMessage: String = "the requested ranking limit exceeds the maximum"
+
+  /** The fixed refusal of a requested year range that is empty (R10-1R, F2). */
+  val EmptyYearsMessage: String = "the requested years are empty (the start is after the end)"
+
+  /** The fixed start of the refusal of years no computed window covers (R10-1R, F2). */
+  val UncoveredYearsMessage: String = "no computed window covers the requested years"
+
+  /**
+   * The fixed refusal of a plan that fails the core `QueryPlan` contract (R10-2R, NIT-C; code
+   * `PLAN_INVALID`). The validator's messages are not repeated: they can quote a value.
+   */
+  val PlanInvalidMessage: String =
+    "the plan does not satisfy the core QueryPlan contract, so it is refused"
+
+  /**
+   * The identifiers of the core `QueryPlan` contract rules a `PLAN_INVALID` refusal may name
+   * (R10-3R, F-NIT-C). Each is matched on the validator's fixed message text, never on a value; a
+   * violation outside these is reported as `OTHER`.
+   */
+  val PlanRuleIds: Vector[String] = Vector(
+    "NFC",
+    "NON_BLANK",
+    "NO_SURROUNDING_WHITESPACE",
+    "NO_CONTROL_CHARACTERS",
+    "MAX_LENGTH",
+    "OTHER"
+  )
+
+  /** The rule identifier of one validator message ([[PlanRuleIds]]). */
+  private[runtime] def planRuleId(validatorMessage: String): String =
+    validatorMessage match {
+      case "must be in Unicode NFC form" => "NFC"
+      case "must not be blank" | "must not be empty" => "NON_BLANK"
+      case "must not have leading or trailing whitespace" => "NO_SURROUNDING_WHITESPACE"
+      case "must not contain control characters" => "NO_CONTROL_CHARACTERS"
+      case m if m.matches("must be at most \\d+ characters") => "MAX_LENGTH"
+      case _ => "OTHER"
+    }
+
+  /**
+   * The fixed `PLAN_INVALID` refusal naming the violated rules (R10-3R, F-NIT-C): only identifiers
+   * of [[PlanRuleIds]], distinct and in that order, never a value or a path.
+   */
+  def planInvalidMessage(validatorMessages: Vector[String]): String = {
+    val found = validatorMessages.map(planRuleId).toSet
+    val ids = PlanRuleIds.filter(found.contains)
+    s"$PlanInvalidMessage (violated rule: ${(if (ids.isEmpty) Vector("OTHER") else ids).mkString(", ")})"
+  }
+
+  /** The fixed refusal of two different metrics after "by" (R10-1, L9-6; D10-D8). */
+  val TwoByMetricsMessage: String =
+    "the question names more than one ranking metric after \"by\"; a ranking uses one metric"
+
+  /**
+   * The fixed refusal of several metric phrases without a single metric after "by" (R10-1, L9-6;
+   * D10-D8): two metrics in the ranking clause, or a further metric in a clause that does not refer
+   * back to the ranked researchers.
+   */
+  val SeveralMetricsMessage: String =
+    "the question names several metrics and no single metric after \"by\", so the ranking metric " +
+      "is ambiguous; name one, for example \"ranked by distinct coauthors\""
+
+  /**
+   * The fixed uncertainty note of a ranking whose metric follows "by" while the question names
+   * another metric (R10-1, L9-6; D10-D8). Only enum wire names, never question text.
+   */
+  def byMetricNote(primary: CollaborationMetric, others: Vector[CollaborationMetric]): String =
+    s"The ranking uses ${primary.wire}, the metric named after \"by\"; the question also names " +
+      s"${others.map(_.wire).mkString(", ")}, which ${if (others.size == 1) "is" else "are"} " +
+      "not used to rank."
+
   /** Allowlisted plan parameters the workflow never reads; a plan holding one is refused (n3). */
   val UnusedIdParameters: Set[String] = Set(
     PlanParameters.ResearcherId,
     PlanParameters.SecondResearcherId,
     PlanParameters.CommunityId
   )
+}
+
+/**
+ * Request constraints applied to a plan (R10-1, D10-D6), built only by [[RequestConstraints]] after
+ * it found each value compatible with the question's own plan. `startYear`/`endYear` fill years the
+ * question does not state; `filter` (a `PlanParameters` filter key and its text) and `limit` are
+ * added to the ranking step, which has none of its own.
+ */
+final case class PlanOverrides(
+    startYear: Option[Int] = None,
+    endYear: Option[Int] = None,
+    filter: Option[(String, String)] = None,
+    limit: Option[Int] = None
+) {
+  def isEmpty: Boolean = this == PlanOverrides.Empty
+
+  private[runtime] def applyTo(question: String, p: PlanGrammar.Parsed): PlanGrammar.Parsed =
+    if (isEmpty) p
+    else
+      p.copy(
+        steps = p.steps.map(s =>
+          if (s.operation != QueryOperation.ResearcherRanking) s
+          else
+            s.copy(parameters =
+              s.parameters ++ filter ++ limit.map(PlanParameters.Limit -> _.toString)
+            )
+        ),
+        requestedStart = startYear.orElse(p.requestedStart),
+        requestedEnd = endYear.orElse(p.requestedEnd),
+        requiresFilterRestrictedMetric = p.requiresFilterRestrictedMetric ||
+          (filter.isDefined && PlanGrammar.hasRestrictedWording(question))
+      )
+}
+
+object PlanOverrides {
+  val Empty: PlanOverrides = PlanOverrides()
 }
 
 /** What one use of the LLM planner cost (audited, review R-P9 m2). */
@@ -1602,8 +3190,14 @@ final case class PlannerUsage(
  * The optional LLM planner (RAG.md section 13.2), used only when the grammar cannot parse. Its
  * output is JSON checked against `query-plan-v1`, then converted to steps that the planner checks
  * again with the core validator. At most `maxRetries` retries; any failure refuses the question.
+ * The constructor is package-private (R10-2R, MIN-1; L9-7): the planner stays disabled, and only
+ * code in package `scholarchain.rag.runtime` (tests with a scripted transport) can build one.
  */
-final class LlmPlanner(transport: ModelTransport, maxRetries: Int, maxTokens: Int) {
+final class LlmPlanner private[runtime] (
+    transport: ModelTransport,
+    maxRetries: Int,
+    maxTokens: Int
+) {
 
   /** The plan and the planner's model ID and token counts (summed over attempts). */
   def plan(question: String): Either[String, (PlanGrammar.Parsed, PlannerUsage)] = {

@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 import scala.collection.mutable
+import scala.util.control.NonFatal
 
 import scholarchain.core.ids.{IdEncoding, RunIds, StableIds}
 import scholarchain.core.json.AnswerHash
@@ -12,7 +13,15 @@ import scholarchain.core.validation.{RuntimeValidators, Validation}
 import scholarchain.core.validation.Validators.given
 import scholarchain.core.validation.RuntimeValidators.given
 import scholarchain.rag.context.SemanticContextItem
-import scholarchain.storage.repo.{QueryAudits, QuerySessions}
+import scholarchain.core.validation.ApiValidators.given
+import scholarchain.storage.repo.{
+  EvidenceBundles,
+  EvidenceIndex,
+  ExecutionTraces,
+  IdempotentOutcome,
+  QueryAudits,
+  QuerySessions
+}
 import scholarchain.storage.runtime.GraphAnalyticsReads
 
 /** Time sources of the workflow (injected, so tests and the benchmark runner are deterministic). */
@@ -28,13 +37,31 @@ object RuntimeClock {
 /**
  * Per-request stage timing: latency per stage (milliseconds, summed when a stage runs twice), the
  * elapsed time since the request began, and whether any stage ran past its budget.
+ *
+ * R10-2R (MIN-3): time spent outside the run's own work ([[outsideBudget]], the progress callback)
+ * is not on the budget clock: [[budgetElapsedMs]] excludes it, and the workflow's budget decisions
+ * read only [[budgetElapsedMs]] and the per-stage latencies (which never include it), so a slow
+ * callback cannot change a status, a reason code or the evidence. [[elapsedMs]] stays the wall time
+ * of the request (the audit's `totalLatencyMs`).
  */
 final class StageTimer(clock: RuntimeClock, stageTimeoutMs: Long) {
   private val t0 = clock.nanoTime()
   private val latency = mutable.LinkedHashMap.empty[String, Long]
   private var over = false
+  private var excludedNs = 0L
+
+  /** Runs `f` off the budget clock: its time is subtracted from [[budgetElapsedMs]]. */
+  def outsideBudget[A](f: => A): A = {
+    val s = clock.nanoTime()
+    try f
+    finally excludedNs += math.max(0L, clock.nanoTime() - s)
+  }
+
+  /** The elapsed time of the run's own work: wall time minus [[outsideBudget]] time. */
+  def budgetElapsedMs: Long = math.max(0L, (clock.nanoTime() - t0 - excludedNs) / 1000000L)
 
   def apply[A](stage: String)(f: => A): A = {
+    if (!latency.contains(stage)) latency(stage) = 0L
     val s = clock.nanoTime()
     val a = f
     val ms = math.max(0L, (clock.nanoTime() - s) / 1000000L)
@@ -48,7 +75,51 @@ final class StageTimer(clock: RuntimeClock, stageTimeoutMs: Long) {
 
   /** Every stage of [[Stages.All]], 0 when it did not run. */
   def latencies: Map[String, Long] = Stages.All.map(s => s -> latency.getOrElse(s, 0L)).toMap
+
+  /** The stages that ran, in the order they first ran (R10-1 trace instrumentation). */
+  def ran: Vector[String] = latency.keys.toVector
 }
+
+/**
+ * The optional stage progress callback (R10-1 item 8), used by the asynchronous worker to update
+ * the job stage. It is called once per stage of [[Stages.All]], in that order, when the run reaches
+ * the stage, before the stage's work (also for a stage that has nothing to do for this plan); a run
+ * that stops early (a refused question, a failed write) reaches fewer stages.
+ *
+ * Rule: progress is advisory and can never change the run. A callback that throws a non-fatal
+ * exception is caught, the stage is recorded in `WorkflowResult.progressFailures`, and the run
+ * continues exactly as without a callback (same plan, evidence, claims, statuses, records). A fatal
+ * error (for example `InterruptedException`, a `VirtualMachineError`) is not caught and ends the
+ * run without an answer and without any write the run had not yet made. The callback's own time
+ * counts in the request's wall-clock total latency (the audit's `totalLatencyMs`), but since R10-2R
+ * (MIN-3) it is off the run's budget clock (`StageTimer.outsideBudget`) and outside every stage
+ * latency, so a slow callback cannot change a status, a reason code or the evidence.
+ */
+final class StageProgress(onStage: String => Unit, timer: Option[StageTimer] = None) {
+  private val failed = Vector.newBuilder[String]
+  private var reached = Set.empty[String]
+
+  def enter(stage: String): Unit =
+    if (!reached.contains(stage)) {
+      reached += stage
+      def call(): Unit =
+        try onStage(stage)
+        catch { case NonFatal(_) => failed += stage }
+      timer.fold(call())(_.outsideBudget(call()))
+    }
+
+  def failures: Vector[String] = failed.result()
+}
+
+/**
+ * The stores of the evidence bundle, its evidence index and the execution trace (R10-1 items 6 and
+ * 7; STORAGE.md sections 4.4, 18.4, 18.5). The index lives in the bundle's table.
+ */
+final case class RuntimeRecords(
+    bundles: EvidenceBundles,
+    evidenceIndex: EvidenceIndex,
+    traces: ExecutionTraces
+)
 
 /** The read stages of one graph run, built by a wiring (offline fixture or, later, AWS stores). */
 final case class RuntimeStages(
@@ -62,22 +133,45 @@ final case class RuntimeStages(
     analytics: GraphAnalyticsReads,
     semantic: Option[SemanticContextStage],
     audits: QueryAudits,
-    sessions: QuerySessions
+    sessions: QuerySessions,
+    records: Option[RuntimeRecords] = None
 )
 
 /**
  * The Phase 9 runtime workflow (README Phase 9; RAG.md section 13): plan, resolve, read metrics,
  * paths, communities and semantic context, build the bounded bundle, synthesize, verify, assemble
  * the answer from verified claims by fixed templates, check it against the core contract floor
- * (`Validation`, `answerAgainstBundle`), and persist the audit record, the plan and the answer.
+ * (`Validation`, `answerAgainstBundle`), and persist (R10-1, RAG.md section 13.14) the evidence
+ * bundle, its evidence index entries, the execution trace, the audit record, the plan and the
+ * answer. The public constructor fails startup (`RuntimeConfigException`, `LLM_PLANNER_DISABLED`)
+ * when the settings enable the LLM planner or, since R10-1R (R2), when the supplied `QueryPlanner`
+ * holds an LLM planner, whatever the settings flag says (L9-7). The package-private constructor's
+ * `offlineScriptedLlm` is set only by the package-private, test-only
+ * `OfflineRuntime.scriptedLlmWorkflow` (in-memory fakes, offline mode; R10-2R, MIN-1), which keeps
+ * the Phase 9 scripted-planner tests of the LLM path runnable. No public path accepts an LLM
+ * planner (`QueryPlanner` and `LlmPlanner` construction with a planner is package-private).
  */
-final class RuntimeWorkflow(
+final class RuntimeWorkflow private[runtime] (
     settings: RuntimeSettings,
     stages: RuntimeStages,
     synthesizer: Synthesizer,
     planner: QueryPlanner,
-    clock: RuntimeClock = RuntimeClock.System
+    clock: RuntimeClock,
+    offlineScriptedLlm: Boolean
 ) {
+
+  /** The services' wiring: an LLM planner is refused whatever the settings say (L9-7, R2). */
+  def this(
+      settings: RuntimeSettings,
+      stages: RuntimeStages,
+      synthesizer: Synthesizer,
+      planner: QueryPlanner,
+      clock: RuntimeClock = RuntimeClock.System
+  ) = this(settings, stages, synthesizer, planner, clock, false)
+
+  RuntimeSettings.startupCheck(settings).left.foreach(e => throw new RuntimeConfigException(e))
+  if (planner.holdsLlmPlanner && !(offlineScriptedLlm && settings.mode == SynthesisMode.Offline))
+    throw new RuntimeConfigException(RuntimeWorkflow.LlmPlannerSuppliedError)
 
   private val budgets = settings.budgets
 
@@ -85,17 +179,98 @@ final class RuntimeWorkflow(
   def answer(question: String, traceId: String): Either[RuntimeError, AnswerResponse] =
     run(question, traceId).map(_.answer)
 
-  def run(question: String, traceId: String): Either[RuntimeError, WorkflowResult] =
+  /**
+   * One run of `question` for the request run `traceId`. `onStage` is the optional progress
+   * callback ([[StageProgress]]): called once per stage of [[Stages.All]], in order; a failing
+   * callback never changes the run.
+   */
+  def run(
+      question: String,
+      traceId: String,
+      onStage: String => Unit = RuntimeWorkflow.NoProgress
+  ): Either[RuntimeError, WorkflowResult] =
+    execute[RuntimeError](traceId, onStage, identity)((prov, _) =>
+      planner.plan(question, traceId, prov)
+    )
+
+  /**
+   * The services' entry point (R10-1 item 9, D10-D6): runs a core `ApiQueryRequest`, or returns a
+   * typed error. `QueryRequestError.Rejected` (services: HTTP 422) names every request field that
+   * cannot be honoured or that disagrees with the plan computed from the question, with fixed
+   * reasons that never repeat a value ([[RequestConstraints]], RAG.md section 13.14);
+   * `QueryRequestError.Failed` is a runtime error (a refused question, a failed write). A field is
+   * never silently dropped: it is honoured and visible in the plan (`RequestResult.result.plan`) or
+   * in `RequestResult.output`, or rejected. The request's `mode` is the services' concern.
+   */
+  def runRequest(
+      request: ApiQueryRequest,
+      traceId: String,
+      onStage: String => Unit = RuntimeWorkflow.NoProgress
+  ): Either[QueryRequestError, RequestResult] =
+    Validation.validate(request) match {
+      case Left(es) =>
+        Left(
+          QueryRequestError.Failed(
+            RuntimeError(
+              "INVALID_REQUEST",
+              s"the request is invalid at ${es.map(_.path).distinct.mkString(", ")}"
+            )
+          )
+        )
+      case Right(_) =>
+        RequestConstraints.output(request.output) match {
+          case Left(rs) => Left(QueryRequestError.Rejected(rs))
+          case Right(output) =>
+            execute[QueryRequestError](traceId, onStage, QueryRequestError.Failed(_)) { (prov, _) =>
+              planner
+                .plan(request.question, traceId, prov)
+                .left
+                .map(QueryRequestError.Failed(_))
+                .flatMap { plan0 =>
+                  RequestConstraints.check(request, plan0, budgets) match {
+                    case Left(rs) => Left(QueryRequestError.Rejected(rs))
+                    case Right(o) if o.isEmpty => Right(plan0)
+                    case Right(o) =>
+                      planner
+                        .plan(request.question, traceId, prov, o)
+                        .left
+                        .map(QueryRequestError.Failed(_))
+                  }
+                }
+            }.map(RequestResult(_, output))
+        }
+    }
+
+  private def execute[E](traceId: String, onStage: String => Unit, lift: RuntimeError => E)(
+      planStage: (RuntimeProvenance, StageTimer) => Either[E, RuntimePlan]
+  ): Either[E, WorkflowResult] =
     if (!RunIds.isValid(traceId))
-      Left(RuntimeError("INVALID_TRACE_ID", "the trace ID must be a run1: request run ID"))
+      Left(lift(RuntimeError("INVALID_TRACE_ID", "the trace ID must be a run1: request run ID")))
     else {
       val timed = new StageTimer(clock, budgets.stageTimeoutMs)
+      val progress = new StageProgress(onStage, Some(timed))
       val prov = RuntimeProvenance(traceId, stages.graphRunId)
-      for {
-        plan <- timed(Stages.Plan)(planner.plan(question, traceId, prov))
-        resolvedAll <- timed(Stages.Resolve)(resolveAll(plan, prov))
-        result <- continue(question, plan, resolvedAll, prov, timed)
-      } yield result
+      // R10-2R (MAJ-2, D10-D5): the deterministic reads this run issues are counted here.
+      val reads = new ReadLog
+      ReadLog.within(reads) {
+        for {
+          plan <- { progress.enter(Stages.Plan); timed(Stages.Plan)(planStage(prov, timed)) }
+          resolvedAll <- {
+            progress.enter(Stages.Resolve)
+            timed(Stages.Resolve)(resolveAll(plan, prov)).left.map(lift)
+          }
+          result <- continue(
+            plan.plan.question,
+            plan,
+            resolvedAll,
+            prov,
+            timed,
+            progress,
+            reads
+          ).left
+            .map(lift)
+        } yield result.copy(progressFailures = progress.failures)
+      }
     }
 
   private def resolveAll(
@@ -111,9 +286,11 @@ final class RuntimeWorkflow(
       )
       .left
       .map(e =>
+        // R10-2R (NIT-C): the store's message can quote the lookup key, which is the normalized
+        // mention (question text), so only the store error code is kept.
         RuntimeError(
           e.code,
-          s"researcher resolution failed: ${e.message}",
+          s"${RuntimeWorkflow.ResolutionFailedMessage} (${e.code})",
           None,
           Some(plan.plan.queryId)
         )
@@ -148,7 +325,7 @@ final class RuntimeWorkflow(
           wanted match {
             case None => (None, StageOutput.empty)
             case Some((kind, text)) =>
-              stages.analytics.resolveFilter(kind, text) match {
+              ReadLog.read(stages.analytics.resolveFilter(kind, text)) match {
                 case Left(e) => (None, StageOutput.failed(s"${kind.wire.toLowerCase} filter", e))
                 case Right(r) if r.status == ResolutionStatus.Resolved =>
                   (r.eligibilityFilter, StageOutput.empty)
@@ -185,7 +362,9 @@ final class RuntimeWorkflow(
       plan: RuntimePlan,
       resolvedAll: (Vector[ResearcherResolution], StageOutput),
       prov: RuntimeProvenance,
-      timed: StageTimer
+      timed: StageTimer,
+      progress: StageProgress,
+      reads: ReadLog
   ): Either[RuntimeError, WorkflowResult] = {
     val (resolutions, identityOut) = resolvedAll
     val resolved = resolutions.flatMap(r => r.selectedResearcherId.map(r.mention -> _)).toMap
@@ -200,39 +379,48 @@ final class RuntimeWorkflow(
       )
     val abstainForIdentity = unresolved.nonEmpty
     val readOut =
-      if (abstainForIdentity) StageOutput.empty
-      else {
+      if (abstainForIdentity) {
+        Vector(Stages.Metrics, Stages.Paths, Stages.Communities).foreach(progress.enter)
+        StageOutput.empty
+      } else {
+        progress.enter(Stages.Metrics)
         val (filter, filterOut) = timed(Stages.Metrics)(filterFor(plan))
         val m = timed(Stages.Metrics)(stages.metrics.run(plan, resolved, filter, prov))
+        progress.enter(Stages.Paths)
         val p = timed(Stages.Paths)(stages.paths.run(plan, resolved, prov))
+        progress.enter(Stages.Communities)
         val c = timed(Stages.Communities)(stages.communities.run(plan, resolved, prov))
         filterOut ++ m ++ p ++ c
       }
     val wantsSemantic =
       plan.has(QueryOperation.SemanticExplanation) || plan.has(QueryOperation.TopicProfile)
-    val (context, semanticOut) =
+    progress.enter(Stages.Semantic)
+    val (context, semanticOut, semanticSeen) =
       stages.semantic match {
-        case Some(s) if timed.elapsedMs < budgets.totalTimeoutMs =>
-          timed(Stages.Semantic)(
-            s.run(
+        case Some(s) if timed.budgetElapsedMs < budgets.totalTimeoutMs =>
+          val (c, o, seen) = timed(Stages.Semantic)(
+            s.runObserved(
               plan.plan.question,
               resolved.values.toVector.sorted.headOption,
               plan.windowLabel,
               prov
             )
           )
+          (c, o, Some(seen))
         case Some(_) =>
           (
             Vector.empty[SemanticContextItem],
             StageOutput(
               reasons = Vector(AnswerReasonCode.BudgetExceeded),
               budgetLimits = Vector(AnswerText.TimeBudget)
-            )
+            ),
+            None
           )
-        case None => (Vector.empty[SemanticContextItem], StageOutput.empty)
+        case None => (Vector.empty[SemanticContextItem], StageOutput.empty, None)
       }
     val out = identityOut ++ readOut ++ semanticOut
     val qid = plan.plan.queryId
+    progress.enter(Stages.Evidence)
     timed(Stages.Evidence) {
       val det = out.items.filter(_.evidenceType.evidenceClass == EvidenceClass.Deterministic)
       val desc = out.items.filter(_.evidenceType.evidenceClass == EvidenceClass.Descriptive)
@@ -265,6 +453,7 @@ final class RuntimeWorkflow(
         .filter(_._1.refs.nonEmpty)
       val groups = grouped.map(_._1)
       val teamWorkNotes = grouped.flatMap(_._2).distinct
+      progress.enter(Stages.Synthesis)
       val synth = timed(Stages.Synthesis) {
         if (abstainForIdentity)
           SynthesisOutput(
@@ -281,6 +470,7 @@ final class RuntimeWorkflow(
             SynthesisInput(question, plan, bundle, facts, groups, out.names, context, budgets)
           )
       }
+      progress.enter(Stages.Verification)
       val verified = timed(Stages.Verification) {
         val v = new ClaimVerifier(
           VerificationContext(
@@ -336,11 +526,22 @@ final class RuntimeWorkflow(
         reasons,
         abstained,
         synth,
-        out.copy(notes = (out.notes ++ teamWorkNotes).distinct, budgetLimits = limits),
+        out.copy(
+          notes = (out.notes ++ teamWorkNotes ++ plan.metricNote).distinct,
+          budgetLimits = limits
+        ),
         context,
         verified.map(_._2),
         timed,
-        prov
+        prov,
+        progress,
+        TraceObservations(
+          // R10-2R (MAJ-2): only when a stage actually issued a deterministic read; a read stage
+          // that ran with nothing to read for this plan does not count.
+          graphReadsRan = reads.issued > 0,
+          semantic = semanticSeen,
+          appliedFilters = out.filters
+        )
       )
     }
   }
@@ -364,7 +565,9 @@ final class RuntimeWorkflow(
       context: Vector[SemanticContextItem],
       outcomes: Vector[ClaimOutcome],
       timed: StageTimer,
-      prov: RuntimeProvenance
+      prov: RuntimeProvenance,
+      progress: StageProgress,
+      observed: TraceObservations
   ): Either[RuntimeError, WorkflowResult] = {
     val qid = plan.plan.queryId
     def err(code: String)(m: String) = RuntimeError(code, m, None, Some(qid))
@@ -419,7 +622,12 @@ final class RuntimeWorkflow(
             .map(m => scholarchain.storage.ports.StoreError.validation("CLAIM_INVALID", m))
         }
         .left
-        .map(e => err("CLAIM_INVALID")(e.message))
+        // R10-4R (NIT-3): fixed text and a fixed rule identifier, never the validator's text.
+        .map(_ =>
+          err("CLAIM_INVALID")(
+            RuntimeWorkflow.contractMessage(RuntimeWorkflow.ClaimInvalidMessage, "CLAIM_CONTRACT")
+          )
+        )
       aid <- StableIds.answer(qid, bundle.bundleId, text).left.map(err("ANSWER_INVALID"))
       ap <- prov.of(Vector(bundle.bundleId)).left.map(err("ANSWER_INVALID"))
       answer = AnswerResponse(
@@ -439,13 +647,25 @@ final class RuntimeWorkflow(
       _ <- Validation
         .validate(answer)
         .left
-        .map(es => err("ANSWER_CONTRACT_VIOLATION")(es.map(_.toString).mkString("; ")))
+        .map(_ =>
+          err("ANSWER_CONTRACT_VIOLATION")(
+            RuntimeWorkflow
+              .contractMessage(RuntimeWorkflow.AnswerContractMessage, "ANSWER_CONTRACT")
+          )
+        )
       floor = RuntimeValidators.answerAgainstBundle(answer, bundle)
       _ <-
         if (floor.isEmpty) Right(())
-        else Left(err("ANSWER_CONTRACT_VIOLATION")(floor.map(_.toString).mkString("; ")))
+        else
+          Left(
+            err("ANSWER_CONTRACT_VIOLATION")(
+              RuntimeWorkflow
+                .contractMessage(RuntimeWorkflow.AnswerContractMessage, "EVIDENCE_FLOOR")
+            )
+          )
     } yield answer
     built.flatMap { answer =>
+      progress.enter(Stages.Audit)
       // The audit stage's own latency is the time to assemble the record (measured first).
       timed(Stages.Audit)(
         RuntimeAudit.record(
@@ -474,13 +694,34 @@ final class RuntimeWorkflow(
         math.max(timed.elapsedMs, stagesMs.values.max),
         clock.now()
       )
+      // R10-1 (RAG.md section 13.14): every record is written before the answer is returned, in
+      // the order bundle, evidence index, trace, audit, plan, answer. Any failed write is a typed
+      // RuntimeError and no answer is returned, so no claim (verified or not) is ever reported
+      // without its stored evidence. Writes made before the failure stay (each is idempotent).
       for {
-        a <- audit.left.map(err("AUDIT_INVALID"))
+        a <- audit.left.map(_ =>
+          err("AUDIT_INVALID")(
+            RuntimeWorkflow.contractMessage(RuntimeWorkflow.AuditInvalidMessage, "AUDIT_RECORD")
+          )
+        )
         _ <- Validation
           .validate(a)
           .left
-          .map(es => err("AUDIT_INVALID")(es.map(_.toString).mkString("; ")))
-        _ <- stages.audits.put(a).left.map(e => err("AUDIT_NOT_PERSISTED")(e.code))
+          .map(_ =>
+            err("AUDIT_INVALID")(
+              RuntimeWorkflow.contractMessage(RuntimeWorkflow.AuditInvalidMessage, "AUDIT_CONTRACT")
+            )
+          )
+        trace <- ExecutionTracing
+          .build(qid, prov, observed, a.recordedAt)
+          .left
+          .map(err("TRACE_INVALID"))
+        _ <- stages.records.fold[Either[RuntimeError, Unit]](Right(()))(r =>
+          RuntimeWorkflow.persistRecords(r, bundle, trace, a.recordedAt).left.map {
+            case (code, detail) => err(code)(detail)
+          }
+        )
+        _ <- RuntimeWorkflow.persistAudit(stages.audits, a).left.map(err("AUDIT_NOT_PERSISTED"))
         createdAt = a.recordedAt
         _ <- stages.sessions
           .savePlan(plan.plan, createdAt)
@@ -490,12 +731,158 @@ final class RuntimeWorkflow(
           .saveAnswer(answer, createdAt)
           .left
           .map(e => err("ANSWER_NOT_PERSISTED")(e.code))
-      } yield WorkflowResult(plan, resolutions, bundle, answer, a, context, outcomes)
+      } yield WorkflowResult(
+        plan,
+        resolutions,
+        bundle,
+        answer,
+        a,
+        context,
+        outcomes,
+        trace,
+        stages.records.isDefined
+      )
     }
   }
 }
 
 object RuntimeWorkflow {
+
+  /**
+   * R10-4R (NIT-3): the fixed texts of CLAIM_INVALID, ANSWER_CONTRACT_VIOLATION and AUDIT_INVALID.
+   * The validators' messages can quote a value (evidence or template text), so, as for
+   * PLAN_INVALID, a refusal names only a fixed rule identifier ([[ContractRuleIds]]).
+   */
+  val ClaimInvalidMessage: String =
+    "a claim does not satisfy the core AnswerClaim contract, so no answer is returned"
+
+  val AnswerContractMessage: String =
+    "the answer does not satisfy the answer contract or the evidence floor, so it is not returned"
+
+  val AuditInvalidMessage: String =
+    "the audit record does not satisfy the core contract, so no answer is returned"
+
+  /**
+   * The rule identifiers these refusals may name: the core claim contract (ID or provenance), the
+   * core answer contract, the evidence floor (`RuntimeValidators.answerAgainstBundle`), the audit
+   * record assembly and the core audit contract.
+   */
+  val ContractRuleIds: Vector[String] =
+    Vector("CLAIM_CONTRACT", "ANSWER_CONTRACT", "EVIDENCE_FLOOR", "AUDIT_RECORD", "AUDIT_CONTRACT")
+
+  /** A fixed refusal text naming one rule of [[ContractRuleIds]] (never a value). */
+  def contractMessage(base: String, rule: String): String =
+    s"$base (violated rule: ${if (ContractRuleIds.contains(rule)) rule else "OTHER"})"
+
+  /** The default progress callback: nothing. */
+  val NoProgress: String => Unit = _ => ()
+
+  /**
+   * The startup path of a service wiring (R10-1): the workflow, or a typed error when the settings
+   * enable the LLM planner (`LLM_PLANNER_DISABLED`, L9-7), are otherwise invalid
+   * (`INVALID_RUNTIME_CONFIG`), or the stages have no [[RuntimeRecords]] (`RECORDS_NOT_CONFIGURED`:
+   * the bundle, evidence index and trace would not be stored).
+   */
+  def create(
+      settings: RuntimeSettings,
+      stages: RuntimeStages,
+      synthesizer: Synthesizer,
+      planner: QueryPlanner,
+      clock: RuntimeClock = RuntimeClock.System
+  ): Either[RuntimeConfigError, RuntimeWorkflow] =
+    RuntimeSettings.startupCheck(settings).flatMap { s =>
+      if (planner.holdsLlmPlanner) Left(LlmPlannerSuppliedError)
+      else if (stages.records.isEmpty)
+        Left(
+          RuntimeConfigError(
+            RecordsNotConfiguredCode,
+            "the runtime stages have no evidence bundle, evidence index and trace stores"
+          )
+        )
+      else Right(new RuntimeWorkflow(s, stages, synthesizer, planner, clock))
+    }
+
+  val RecordsNotConfiguredCode: String = "RECORDS_NOT_CONFIGURED"
+
+  /** The fixed start of a failed researcher resolution (R10-2R, NIT-C); the store code follows. */
+  val ResolutionFailedMessage: String = "researcher resolution failed"
+
+  /** The fixed message of a supplied `QueryPlanner` that holds an LLM planner (R10-1R, R2). */
+  val LlmPlannerSuppliedMessage: String =
+    "the supplied query planner holds an LLM planner, which is refused in every mode: the live " +
+      "LLM planner stays disabled until the human enables it in a later phase (L9-7)"
+
+  /** The typed startup error of a supplied LLM planner (code `LLM_PLANNER_DISABLED`, R2). */
+  val LlmPlannerSuppliedError: RuntimeConfigError =
+    RuntimeConfigError(RuntimeSettings.LlmPlannerDisabledCode, LlmPlannerSuppliedMessage)
+
+  /**
+   * Writes the bundle (`EvidenceBundles.put`), then its evidence index entries
+   * (`EvidenceIndex.putBundle`, after the bundle so an entry never names a missing bundle), then
+   * the trace (`ExecutionTraces.put`). A failure is `(code, store error code)`:
+   * `BUNDLE_NOT_PERSISTED` (also when another bundle with this ID is stored: the claims were
+   * verified against this one), `EVIDENCE_INDEX_NOT_PERSISTED`, `TRACE_NOT_PERSISTED`. A stored
+   * trace of the same query that differs only in `recordedAt` (an earlier attempt of the same
+   * request run, for example a job retried after its lease expired) is kept; any other stored trace
+   * is a conflict.
+   */
+  def persistRecords(
+      r: RuntimeRecords,
+      bundle: EvidenceBundle,
+      trace: QueryExecutionTrace,
+      recordedAt: String
+  ): Either[(String, String), Unit] =
+    for {
+      b <- r.bundles.put(bundle).left.map(e => ("BUNDLE_NOT_PERSISTED", e.code))
+      _ <- b._2.value match {
+        case IdempotentOutcome.Conflict(code, _) => Left(("BUNDLE_NOT_PERSISTED", code))
+        case _ => Right(())
+      }
+      _ <- r.evidenceIndex
+        .putBundle(bundle, recordedAt)
+        .left
+        .map(e => ("EVIDENCE_INDEX_NOT_PERSISTED", e.code))
+      t <- r.traces.put(trace).left.map(e => ("TRACE_NOT_PERSISTED", e.code))
+      _ <- t.value match {
+        case IdempotentOutcome.Conflict(code, _) =>
+          r.traces.get(trace.queryId) match {
+            case Right(Some(stored)) if stored.copy(recordedAt = trace.recordedAt) == trace =>
+              Right(())
+            case Right(_) => Left(("TRACE_NOT_PERSISTED", code))
+            case Left(e) => Left(("TRACE_NOT_PERSISTED", e.code))
+          }
+        case _ => Right(())
+      }
+    } yield ()
+
+  /**
+   * Writes the audit record (R10-2R, MIN-2; as for the trace in [[persistRecords]]). A stored audit
+   * of the same query that differs only in its timing fields (`stageLatencyMs`, `totalLatencyMs`)
+   * or `recordedAt` (an earlier attempt of the same request run, for example a job retried after
+   * its lease expired) is kept. Any other stored audit (another answer, plan, evidence or status)
+   * is a conflict: `Left(store error code)`, and the workflow returns `AUDIT_NOT_PERSISTED` and no
+   * answer, so an answer is never returned beside an audit of a different answer.
+   */
+  def persistAudit(audits: QueryAudits, a: QueryAuditRecord): Either[String, Unit] =
+    audits.put(a).left.map(_.code).flatMap { t =>
+      t.value match {
+        case IdempotentOutcome.Conflict(code, _) =>
+          audits.get(a.queryId) match {
+            case Right(Some(stored)) if sameExceptTiming(stored, a) => Right(())
+            case Right(_) => Left(code)
+            case Left(e) => Left(e.code)
+          }
+        case _ => Right(())
+      }
+    }
+
+  /** True when the two audits differ at most in their timing fields and `recordedAt`. */
+  def sameExceptTiming(stored: QueryAuditRecord, a: QueryAuditRecord): Boolean =
+    stored.copy(
+      stageLatencyMs = a.stageLatencyMs,
+      totalLatencyMs = a.totalLatencyMs,
+      recordedAt = a.recordedAt
+    ) == a
 
   /**
    * Safeguard 3 inside one claim: when a claim group carries work author counts, a maximum-team

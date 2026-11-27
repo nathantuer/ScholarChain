@@ -94,7 +94,9 @@ class PreNominalFilterSuite extends FunSuite with WorkflowHelpers {
       "Please rank very long winded obscure niche area researchers by distinct coauthors"
     ).foreach { q =>
       refusedUnsupported(q)
-      assert(plan(q).left.exists(_.message.contains("cannot be interpreted")), q)
+      // R10-1R (F2): fixed text that repeats no question word.
+      assert(plan(q).left.exists(_.message == QueryPlanner.UninterpretableFilterMessage), q)
+      assert(plan(q).left.exists(e => !e.message.toLowerCase.contains("graph")), q)
     }
   }
 

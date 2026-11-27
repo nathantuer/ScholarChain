@@ -86,6 +86,7 @@ Sources (package `scholarchain.core`):
 | Phase 6 layouts and run completion marker | `src/main/scala/scholarchain/core/layout/Phase6Layouts.scala`, `RunCompletion.scala` |
 | `ResearcherMetrics` reader (v1 and v2) | `src/main/scala/scholarchain/core/json/ResearcherMetricsReader.scala` |
 | Phase 9 runtime contracts (D9-1; D9-2) | `src/main/scala/scholarchain/core/model/RuntimeContracts.scala`, `validation/RuntimeValidators.scala`, `json/AnswerHash.scala`, `json/RankingEvidence.scala` |
+| Phase 10 API contracts (D10-1) | `src/main/scala/scholarchain/core/model/ApiContracts.scala`, `validation/ApiValidators.scala`, `json/ApiHashes.scala` |
 
 ## 1. Enums and wire values
 
@@ -119,6 +120,9 @@ All enums are written as fixed, case-sensitive strings. Any other string is reje
 | `SummarySubjectType` (Phase 6, approved 2026-11-21; §5.15; `ss1:` input) | `RESEARCHER`, `COMMUNITY`, `PATH`, `WORK`, `TOPIC`; appended in Phase 8 (H8-4, D8-1): `INSTITUTION` |
 | `LoadTarget` (Phase 6, approved 2026-11-21; §5.15) | `NEPTUNE`, `DYNAMODB`, `S3_VECTORS`, `S3` |
 | `TemporalMembershipMeasure` (Phase 6, DR6-1 option A, approved 2026-11-21; §5.15; `model/GraphEnums.scala`) | `COMPONENT_SIZE`, `COMMUNITY_SIZE`, `COMMUNITY_MEMBERSHIP_JACCARD`, `COMMUNITIES_CONNECTED` (separate from `CollaborationMetric`, which is unchanged) |
+| `ExecutionMode` (Phase 10, D10-1; §5.18) | `synchronous`, `asynchronous` (lower case, as in the README responses) |
+| `JobState` (Phase 10, D10-1; §5.18) | `QUEUED`, `RUNNING`, `SUCCEEDED` (final), `FAILED` (final) |
+| `TraceAvailability` (Phase 10, D10-D5; §5.18) | `RECORDED`, `NOT_APPLICABLE`, `NOT_INSTRUMENTED` |
 
 ## 2. External identifier normalization (shared contract S2)
 
@@ -1635,6 +1639,146 @@ binding and rank binding above).
 | `recordedAt` | ISO-8601 UTC instant ending in `Z` |
 | `provenance` | `SCHOLARCHAIN` runtime provenance (§5.1); `sourceRecordIds` = the answer ID |
 
+### 5.18 API contracts (Phase 10, work order D10-1; human decisions D10-D3 to D10-D6; proposed, pending review R-P10-1)
+
+Shared by services, storage, rag and `tests/**`. Sources: `model/ApiContracts.scala` (types),
+`validation/ApiValidators.scala` (rules, §7.4), `json/ApiHashes.scala`. **No new stable-ID formula
+and no new ID kind**: a job is identified by the existing `run1:` request run ID (D10-D3), its query
+by the existing `qp1:` of that run ID and the question, and the other records are keyed by existing
+IDs (`ev1:`, `eb1:`, `an1:`) or by content hashes that are not ID kinds (below). No existing record,
+field, wire value, stable ID or frozen example changes.
+
+**Query request (`ApiQueryRequest`; README `POST /v1/query`, D10-D6).** A helper value type,
+versioned by the `/v1/` path, with no `schemaVersion` of its own; inside a `JobRecord` it is covered
+by the job's schema version.
+
+| Field | Meaning |
+|---|---|
+| `question` | required; `TEXT` rule of §5.17 (non-blank, no surrounding whitespace, NFC, no control characters), at most 1000 characters |
+| `constraints` | `yearFrom`, `yearTo` (four-digit years, `yearFrom <= yearTo`; null when absent); `topics`, `institutions`, `venues` (at most 10 entries each, each `TEXT` of at most 200, distinct; empty when absent) |
+| `analysis` | `rankingMetric` (a `CollaborationMetric` wire value, or null), `includeTeamSize`, `includeBridgeMetrics`, `includeCommunities`, `includePaths` (booleans, or null) |
+| `retrieval` | `graphLimit` 1..1000, `vectorLimit` 1..1000, `maxPathDepth` 1..10 (or null) |
+| `output` | `includeEvidence`, `includeScores`, `includeUncertainty` (booleans, or null) |
+| `mode` | `synchronous` (default) or `asynchronous` |
+
+The bounds are **contract sanity bounds, not runtime capabilities**. Whether the runtime can honour
+a value (for example `maxPathDepth` 6 against the Phase 9 path bound of 3, a non-rankable
+`rankingMetric`, or an institution constraint) is decided by services and rag, which return a typed
+422 and never discard the value silently (D10-D6). A null boolean or limit means "not requested":
+the runtime default applies.
+
+*Request reading (a deliberate exception to §6, for this client wire form only).* `Json.parse`
+reads the client form: a missing or `null` section is the empty section; a missing or `null`
+optional field is null (lists: empty); a missing or `null` `mode` is `synchronous`; `question` is
+required. **Unknown keys are rejected at every level** (`unknown key 'x' (allowed: ...)`), and
+**duplicate keys are rejected at every level** (`duplicate key 'x'`), so a misspelled or repeated
+constraint can never be silently dropped. Integers must be JSON integers within `Int` range; types
+are checked; an unknown metric or mode is a read error. Writing follows §6: every key is always
+written. So the README example, which has no `mode`, reads as a synchronous request, and every
+client form that reads to the same value has one canonical form. The stored records of this section
+follow §6 unchanged (every key required on read).
+
+*Request hash (`ApiHashes.requestSha256`).* SHA-256 (64 lowercase hex) of the UTF-8 bytes of
+`Json.canonicalLine(request)` (§6.1; the same canonicalization as `answerSha256`, with the uPickle
+4.4.3 dependency stated in §5.17, "Serialization dependencies"). Key order, whitespace and omitted
+keys do not change it; `mode` does. A content hash, not a stable ID. Frozen value for
+`api-query-request.json`: `8ee1b949fb15aa568456ab4ab44a90dcb33b26f417014ccd7a1783b830a0b969`
+(recomputed independently with the Python standard library, §9).
+
+**Idempotency (`ApiIdempotencyRecord`, schema version 1).**
+
+| Field | Meaning |
+|---|---|
+| `keySha256` | `ApiHashes.idempotencyKeySha256(callerScope, key)`: SHA-256 of the §3.1 field encoding of the tag `scholarchain/api-idempotency-key-v1`, `callerScope` and `key` (two length-prefixed string fields). `callerScope` is the non-secret identity of the caller (for example the API key ID or principal), never the raw API key; `key` is the `Idempotency-Key` header, 1..255 visible ASCII characters (`ApiIdempotencyRecord.isValidKey`). **The raw key is never stored.** A content hash with a domain tag, not an ID kind |
+| `requestSha256` | the request hash; a repeated key with a different hash is an idempotency conflict (409, services) |
+| `runId`, `queryId` | the request run (`run1:`) and its `qp1:` |
+| `mode`, `createdAt` | the request mode; ISO-8601 UTC `Z` |
+| `httpStatus`, `answerId`, `jobId`, `errorCode` | the outcome needed to replay the response. Asynchronous: `jobId` = `runId`, `httpStatus` 202, the other two null. Synchronous in progress: all four null. Synchronous answered: 200 and `answerId` (`an1:`). Synchronous failed: 400..599 and `errorCode` (an upper-case token, the typed API error code) |
+| `provenance` | `SCHOLARCHAIN`, `runId` = the record's `runId`, `sourceRecordIds` contains `queryId` |
+
+No secret material is stored. Expiry of idempotency records is not part of this contract.
+
+**Jobs (`JobState`, `JobRecord`, schema version 1; D10-D3, D10-D4).**
+
+| Field | Meaning |
+|---|---|
+| `jobId` | the request run ID (`run1:`); equals `provenance.runId` |
+| `queryId` | `qp1:` of (`jobId`, `request.question`), recomputed by validation |
+| `request`, `requestSha256` | the request (its `mode` is `asynchronous`) and its recomputed hash |
+| `state` | `JobState` |
+| `stage` | null while `QUEUED`; otherwise optional, one of `JobStages.All` = `plan`, `resolve`, `metrics`, `paths`, `communities`, `semantic`, `evidence`, `synthesis`, `verification`, `audit` (mirrors rag `Stages.All`, the `stageLatencyMs` keys; the two lists must change together) |
+| `createdAt`, `updatedAt` | ISO-8601 UTC `Z`; `updatedAt >= createdAt` |
+| `attempts` | claims so far, 0..`JobRecord.MaxAttempts` (3); below 3 when `QUEUED`; at least 1 in every other state |
+| `leaseOwner`, `leaseExpiresAt` | present **exactly when `RUNNING`**; owner a token; expiry after `updatedAt` |
+| `answerId` | `an1:`, present **exactly when `SUCCEEDED`** |
+| `error` | `JobError(code, message, retryable)`, present **exactly when `FAILED`**; `code` `[A-Z][A-Z0-9_]*`; `message` `TEXT` of at most 500. The message is fixed text chosen by the failing code, **never user input** (question, constraint values, downstream messages); validation cannot detect that, so it is a producer obligation |
+| `version` | 1 when created, plus one on every write: the conditional-update token |
+| `provenance` | `SCHOLARCHAIN`, `runId` = `jobId`, `sourceRecordIds` contains `queryId` |
+
+*Job state changes (`ApiValidators.jobUpdate(prev, next)`).* Storage writes `next` with the
+condition `version = prev.version`, so two workers can never both win. `jobId`, `schemaVersion`,
+`queryId`, `request`, `requestSha256` and `createdAt` never change; `next.version = prev.version +
+1`; `updatedAt` never decreases. Allowed changes (`JobState.Allowed`):
+
+- `QUEUED` to `RUNNING` (a claim): `attempts` + 1, with a new lease.
+- `RUNNING` to `RUNNING` (stage progress or lease renewal): same `leaseOwner`, same `attempts`, and
+  only before the lease expires (`next.updatedAt < prev.leaseExpiresAt`).
+- `RUNNING` to `SUCCEEDED` or `FAILED`: same `attempts`.
+- `RUNNING` to `QUEUED`: **lease-expiry recovery only**: `next.updatedAt >= prev.leaseExpiresAt`,
+  `prev.attempts < MaxAttempts`, same `attempts`. A job whose lease expired after its last allowed
+  attempt is recovered to `FAILED` with code `ATTEMPTS_EXHAUSTED` (`JobRecord.AttemptsExhaustedCode`).
+- `SUCCEEDED` and `FAILED` are final: no change is allowed.
+
+Recovery finds abandoned jobs with a bounded `Query` (storage, D10-D4); this contract does not fix
+the storage key layout.
+
+**Execution trace (`QueryExecutionTrace`, schema version 1; D10-D5).** Keyed by `queryId` (`qp1:`),
+with `runId` (`run1:`), `recordedAt` and `SCHOLARCHAIN` provenance (`runId` equal, `sourceRecordIds`
+contains `queryId`). Each README explain item that is not already in the plan or the audit record
+is a `Traced` value `{availability, values}`:
+
+| Item | Values |
+|---|---|
+| `retrievalModes` | tokens, in execution order, distinct |
+| `queryTemplateIds` | parameterized query-template IDs executed, tokens, distinct |
+| `indexesQueried` | tokens, distinct |
+| `metadataFilters` | `MetadataFilter(key token, value TEXT of at most 500)`, distinct |
+| `scoreComponents` | `ScoreComponent(name, weight)`, sorted by name, distinct; weight finite |
+| `retryCounters` | `RetryCounter(dependency, retries >= 0)`, sorted, distinct |
+| `cacheCounters` | `CacheCounter(cache, hits >= 0, misses >= 0)`, sorted, distinct |
+
+Tokens are non-empty, without surrounding whitespace or control characters, at most 200
+characters. `RECORDED` requires at least one value; `NOT_APPLICABLE` (the activity did not happen)
+and `NOT_INSTRUMENTED` (the runtime cannot observe it) require none. So "nothing observed" can only
+be expressed by a marker, never by an empty or invented list. **Every value must come from the
+actual execution**: never estimated, defaulted, or copied from configuration. Validation checks the
+shape. It cannot check that a recorded value happened: that is the producer's (rag's) obligation,
+reviewed against the runtime code. Latency, prompt and model versions, evidence IDs and
+verification outcomes are read from the plan and `QueryAuditRecord` (§5.17), not duplicated here.
+
+**Evidence index (`EvidenceIndexEntry`, schema version 1).** `evidenceId` (`ev1:`) to `queryId`
+(`qp1:`), `bundleId` (`eb1:`), `recordedAt`, and `SCHOLARCHAIN` provenance whose `sourceRecordIds`
+contains `bundleId`. `ApiValidators.evidenceIndexAgainstBundle(entry, bundle)` checks that the
+bundle and query match and that the evidence ID is an item of the bundle.
+
+*One `ev1:` ID in several bundles.* The `ev1:` formula (§3.5) hashes only `evidenceType`,
+`sourceUri`, `workId`, `chunkId` and `graphPath`; score, text and provenance are not inputs.
+Identical IDs therefore imply identical **identity** fields, but **not identical content**:
+
+- `score` is query-dependent, and `provenance` (the request run) differs per query;
+- `text` is pinned only where an identity input fixes it: `TEXT_CHUNK` (the `ch1:` chunk ID hashes
+  the text hash) and `RANKING` (`sourceUri` is the content address of the text, §5.17); for other
+  types the text is not hashed and may differ.
+
+First-writer-wins (an index keyed by `evidenceId` alone, written with `attribute_not_exists`) is
+sound **for resolution**: an evidence ID resolves to one immutable stored item, the copy in the
+first bundle, and that copy has the same identity as every other copy, so every claim that cites
+the ID cites the same underlying source record. It is **not** sound for "the score or provenance of
+this evidence in query Q". The Evidence API must present the first bundle's item as that bundle's
+(with its `queryId` and `bundleId`); the per-query copy is always available through the query's own
+bundle. A layout keyed by (`evidenceId`, `queryId`) records every occurrence instead. The record
+supports both layouts; the choice belongs to storage.
+
 ## 6. JSON wire conventions (uPickle 4.4.3)
 
 Observed and frozen by `JsonSuite` and the contract fixtures:
@@ -2206,6 +2350,31 @@ of `Validators` call these rules, so `Validators.given` alone applies them; impo
   `answerSha256` 64 lowercase hex; `recordedAt` UTC instant. The hash cannot be recomputed from the
   audit record alone: the auditor recomputes it from the stored answer with `AnswerHash.sha256`.
 
+### 7.4 Validation of the Phase 10 API contracts (work order D10-1; proposed)
+
+`validation/ApiValidators.scala`; import `ApiValidators.given`. Every rule has a failing case in
+`Phase10ContractSuite` that asserts its path and message fragment.
+
+- `ApiQueryRequest`: the field rules of §5.18 (question `TEXT` at most 1000; years four-digit and
+  ordered; lists at most 10 distinct `TEXT` entries of at most 200; limits 1..1000, 1..1000, 1..10).
+  The reading rules of §5.18 (unknown and duplicate keys, types, enum values, required `question`)
+  are read errors, not validation errors.
+- `JobRecord`: the common §7 rules with `SCHOLARCHAIN` provenance (`runId` = `jobId`, cites
+  `queryId`); `jobId` `run1:`; request valid (errors under `$.request`) and asynchronous; `queryId`
+  and `requestSha256` recomputed; stage in `JobStages.All` and null while `QUEUED`; UTC times with
+  `updatedAt >= createdAt`; attempts 0..3, below 3 when `QUEUED`, at least 1 otherwise; lease
+  exactly when `RUNNING`, expiry after `updatedAt`; `answerId` (`an1:`) exactly when `SUCCEEDED`;
+  `error` exactly when `FAILED`, code token, message `TEXT` at most 500; `version >= 1`.
+- `jobUpdate(prev, next)` (paths from `$`, `next`): the change rules of §5.18.
+- `ApiIdempotencyRecord`: common rules with `SCHOLARCHAIN` provenance (`runId` equal, cites
+  `queryId`); both hashes 64 lowercase hex; `run1:`, `qp1:`, optional `an1:`; error code token;
+  `createdAt` UTC; the outcome rules of §5.18 per mode.
+- `QueryExecutionTrace`: common rules with `SCHOLARCHAIN` provenance (`runId` equal, cites
+  `queryId`); `qp1:`, `run1:`; per item the availability rule and the value rules of §5.18;
+  `recordedAt` UTC.
+- `EvidenceIndexEntry`: common rules with `SCHOLARCHAIN` provenance citing `bundleId`; `ev1:`,
+  `qp1:`, `eb1:`; `recordedAt` UTC. `evidenceIndexAgainstBundle` as in §5.18.
+
 ## 8. Configuration (`ConfigLoader`)
 
 HOCON through Typesafe Config 1.4.9. `scholarchain.config-version` must be in `{1}`; any other value
@@ -2406,6 +2575,18 @@ written by `src/test/python/stable_id_vectors_p9_ranking.py` from the frozen `ra
 `Phase9RankingSuite` checks it; `StableIdVectorSuite` does not read it (its coverage rule is
 unchanged). No frozen example changes, and `vectors-v1.json`, `vectors-p4-proposed.json` and
 `vectors-p6-proposed.json` stay byte-identical.
+
+Phase 10 D10-1 (additive; proposed): four positive v1 examples, `job-record.json` (a `RUNNING`
+job), `api-idempotency-record.json` (an asynchronous outcome), `query-execution-trace.json` (every
+availability marker) and `evidence-index-entry.json` (51 positive v1 files in `ContractSuite`;
+`field-sets.json` gains their four entries and no existing entry changes). There is one more file,
+`api-query-request.json`: the README request in its canonical written form, with `mode`
+`asynchronous`. The request has no `schemaVersion`, so it is outside `Contracts.all` and
+`field-sets.json`; `Phase10ContractSuite` checks it the same three ways and pins its key sets. The
+request hash, the idempotency key hash and the job's `qp1:` were recomputed independently with the
+Python standard library (`json.dumps(sort_keys=True, separators=(',', ':'), ensure_ascii=False)`,
+then SHA-256; the §3.1 field encoding) and are pinned in `Phase10ContractSuite`. No existing frozen
+file, vector file or stable ID changes.
 
 ### 9.1 Change policy (review 01 L8)
 
@@ -3126,3 +3307,40 @@ formula, tag, field order, codec, validator, frozen example or wire value change
 `tests/**` should read L9-3 before they expose or assert on `IDENTITY_NOT_FOUND`. If the vector test
 ever fails after a uPickle or codec change, every stored `RANKING` evidence ID would change; that
 is a stable-ID change for human sign-off.
+
+### 11.17 Phase 10 work order D10-1 (API contracts; additive; proposed, pending review R-P10-1)
+
+Authority: work order D10-1 (`docs/agent-runs/phase-10/work-orders/D10-1.md`) and human decisions
+D10-D3 to D10-D6 (`docs/agent-runs/phase-10/decision-register.md`).
+
+**No new stable-ID formula, no new ID kind, and no existing stable ID changes.** No formula, tag,
+field order, existing record, field set, wire value, ordinal, codec, validator, frozen example or
+vector file changes. Two content hashes are added. Neither is an ID kind, and no ID is derived from
+either: `requestSha256` (SHA-256 of the canonical line JSON, like `answerSha256`) and
+`idempotencyKeySha256` (SHA-256 of the §3.1 encoding with the tag
+`scholarchain/api-idempotency-key-v1`). The second uses the stable-ID byte encoding with its own
+domain tag, so it can never equal the hash input of an ID. It is listed here for the human, in case
+it is treated as formula-class.
+
+| Item | Change |
+|---|---|
+| Enums (additive) | `ExecutionMode`, `JobState`, `TraceAvailability`; §1, §5.18. |
+| Types (additive) | `ApiQueryRequest` with `QueryConstraints`, `AnalysisOptions`, `RetrievalOptions`, `OutputOptions` (a client-form reader that rejects unknown and duplicate keys; §5.18, the only exception to the §6 reading rule); `JobRecord`, `JobError`, `JobStages`; `ApiIdempotencyRecord`; `QueryExecutionTrace` with `Traced`, `MetadataFilter`, `ScoreComponent`, `RetryCounter`, `CacheCounter`; `EvidenceIndexEntry`; `json.ApiHashes`. |
+| Validation | §7.4 (new): `ApiValidators` givens, `jobUpdate`, `evidenceIndexAgainstBundle`. |
+| Frozen examples | `job-record.json`, `api-idempotency-record.json`, `query-execution-trace.json`, `evidence-index-entry.json` (51 in `Contracts.all`), `api-query-request.json` (outside `all`); `field-sets.json` gains four entries. §9. |
+| Tests | `Phase10ContractSuite`, `Phase10Samples` (new); `Contracts` (`phase10`, `apiRequest`), `ContractSuite` (counts 51). |
+
+**Downstream impact.** All additive, so nothing outside core stops compiling.
+
+- storage (S10-1): repositories for `JobRecord` (conditional claim and update on `version`, lease
+  recovery per `jobUpdate`), `ApiIdempotencyRecord` (conditional create on `keySha256`),
+  `EvidenceIndexEntry` (layout choice in §5.18) and `QueryExecutionTrace`; bounded queries only.
+- rag (R10-1): writes the evidence index and the execution trace from actual execution only
+  (D10-D5), and reports stages from `JobStages.All`. `JobStages.All` mirrors rag `Stages.All`;
+  `tests/**` should pin that the two are equal, because core cannot import rag.
+- services (SV10-1, SV10-2): read requests with `Json.parse[ApiQueryRequest]` (400 on read or
+  validation errors); map unhonourable values to a typed 422 (D10-D6); hash keys with
+  `idempotencyKeySha256` and never store or log the raw key; keep `JobError.message` fixed text.
+  Services must bound the request body size before parsing, because the list bounds are checked
+  after reading.
+- tests (T10-1, T10-2): may assert on these contracts. hadoop, entity-resolution, spark: none.

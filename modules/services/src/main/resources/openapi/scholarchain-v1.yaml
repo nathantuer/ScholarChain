@@ -1,0 +1,724 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ScholarChain runtime services",
+    "version": "1.0.0",
+    "description": "REST contract of the ScholarChain runtime services (README Phase 10 and \"REST API contract\"; modules/services/SERVICES.md). This file is written in the JSON subset of YAML 1.2, so it is valid YAML and the contract tests read it with the JSON reader the module already has (no new dependency). Every response carries X-Request-Id and X-Trace-Id (a run1: ID); every error body is {error, message, traceId, retryable} plus fields where listed, with fixed text by code (x-error-catalog). Path parameters are single percent-encoded path segments: the server splits the raw path on literal / and then decodes each segment once, strictly, as UTF-8. Clients must percent-encode / (as %2F) and % (as %25) inside node, evidence, query and job IDs; every Work ID with a DOI or DBLP key contains /, for example w1:doi:10.5555/fixture-1 is sent as w1:doi:10.5555%2Ffixture-1. An unencoded / inside an ID adds a segment, so the path matches no route (404 NOT_FOUND); a segment that is not valid percent-encoded UTF-8 is 400 with the parameter's own ID code (INVALID_NODE_ID, INVALID_EVIDENCE_ID, INVALID_QUERY_ID, INVALID_JOB_ID); a double-encoded ID (%252F) is decoded once and refused or not found as the literal text. Links in responses (links.neighbors, links.node, links.next) carry IDs already encoded. A path that matches no route is 404 NOT_FOUND; a known path with another method is 405 METHOD_NOT_ALLOWED with Allow (x-path-errors). Examples use placeholder values only."
+  },
+  "servers": [{"url": "http://localhost:8080", "description": "Local fixture backend (role local)"}],
+  "tags": [
+    {"name": "query", "description": "Query API (role query-api)"},
+    {"name": "jobs", "description": "Jobs API (role jobs-api)"},
+    {"name": "evidence", "description": "Evidence API (role evidence-api)"},
+    {"name": "graph", "description": "Graph exploration API (role graph-api)"},
+    {"name": "explain", "description": "Explain and audit API (role explain-api)"},
+    {"name": "ops", "description": "Operations endpoints, served by every role (the query worker included)"}
+  ],
+  "x-path-errors": ["NOT_FOUND", "METHOD_NOT_ALLOWED", "SERVICE_SATURATED"],
+  "x-error-catalog": {
+    "ANSWER_CONTRACT_VIOLATION": {"status": 500, "retryable": false, "message": "The answer failed the answer contract or the evidence floor, so it is not returned."},
+    "ANSWER_INVALID": {"status": 500, "retryable": false, "message": "The answer could not be assembled, so no answer is returned."},
+    "ANSWER_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The answer could not be stored."},
+    "ATTEMPTS_EXHAUSTED": {"status": 500, "retryable": false, "message": "The job's lease expired after its last allowed attempt; it will not be retried."},
+    "AUDIT_INVALID": {"status": 500, "retryable": false, "message": "The audit record failed its contract check."},
+    "AUDIT_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The audit record could not be stored."},
+    "AUTH_INVALID": {"status": 401, "retryable": false, "message": "The API key is not valid."},
+    "AUTH_REQUIRED": {"status": 401, "retryable": false, "message": "Authentication is required: send an API key as a Bearer token."},
+    "BUNDLE_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The evidence bundle could not be stored."},
+    "CLAIM_INVALID": {"status": 500, "retryable": false, "message": "A claim failed its contract check, so no answer is returned."},
+    "DOWNSTREAM_FAILURE": {"status": 502, "retryable": true, "message": "A downstream dependency failed."},
+    "DOWNSTREAM_THROTTLED": {"status": 503, "retryable": true, "message": "A downstream dependency is throttling requests."},
+    "DOWNSTREAM_TIMEOUT": {"status": 504, "retryable": true, "message": "A downstream dependency did not answer in time."},
+    "EMPTY_QUESTION": {"status": 400, "retryable": false, "message": "The question is blank."},
+    "EVIDENCE_INDEX_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The evidence index could not be stored."},
+    "EVIDENCE_INVALID": {"status": 500, "retryable": false, "message": "The evidence bundle failed its contract check."},
+    "EVIDENCE_NOT_FOUND": {"status": 404, "retryable": false, "message": "No stored evidence exists with this ID."},
+    "FORBIDDEN": {"status": 403, "retryable": false, "message": "The API key is not authorized for this operation."},
+    "IDEMPOTENCY_CONFLICT": {"status": 409, "retryable": false, "message": "The Idempotency-Key was already used with a different request."},
+    "IDEMPOTENCY_IN_PROGRESS": {"status": 409, "retryable": true, "message": "A request with this Idempotency-Key is still in progress; retry later."},
+    "INTERNAL_ERROR": {"status": 500, "retryable": false, "message": "An unexpected internal error occurred."},
+    "INVALID_CONTENT_TYPE": {"status": 400, "retryable": false, "message": "The request body must be sent as application/json."},
+    "INVALID_CURSOR": {"status": 400, "retryable": false, "message": "The cursor is not valid for this request."},
+    "INVALID_DEPTH": {"status": 400, "retryable": false, "message": "The depth must be an integer from 1 to 3."},
+    "INVALID_DIRECTION": {"status": 400, "retryable": false, "message": "The direction must be out, in or both."},
+    "INVALID_EDGE_TYPE": {"status": 400, "retryable": false, "message": "The edge types must be 1 to 5 of AFFILIATED_WITH, AUTHORED, COAUTHORED_WITH, HAS_TOPIC, PUBLISHED_IN, separated by commas."},
+    "INVALID_EVIDENCE_ID": {"status": 400, "retryable": false, "message": "The evidence ID is not a well-formed evidence ID."},
+    "INVALID_IDEMPOTENCY_KEY": {"status": 400, "retryable": false, "message": "The Idempotency-Key header must be 1 to 255 visible ASCII characters."},
+    "INVALID_JOB_ID": {"status": 400, "retryable": false, "message": "The job ID is not a well-formed job ID."},
+    "INVALID_JSON": {"status": 400, "retryable": false, "message": "The request body is not valid UTF-8 JSON."},
+    "INVALID_LIMIT": {"status": 400, "retryable": false, "message": "The limit must be an integer from 1 to 200."},
+    "INVALID_NODE_ID": {"status": 400, "retryable": false, "message": "The node ID is not the ID of a graph node kind."},
+    "INVALID_QUERY_ID": {"status": 400, "retryable": false, "message": "The query ID is not a well-formed query ID."},
+    "INVALID_QUERY_PARAMETER": {"status": 400, "retryable": false, "message": "A query parameter is unknown, repeated or not correctly encoded."},
+    "INVALID_REQUEST": {"status": 400, "retryable": false, "message": "The request does not match the query request contract."},
+    "INVALID_TRACE_ID": {"status": 500, "retryable": false, "message": "The service produced an invalid trace ID."},
+    "JOB_NOT_FINISHED": {"status": 409, "retryable": true, "message": "The job has not finished; poll the job status."},
+    "JOB_NOT_FOUND": {"status": 404, "retryable": false, "message": "No job exists with this ID."},
+    "LIMIT_OUT_OF_RANGE": {"status": 422, "retryable": false, "message": "The requested result limit is outside the supported range."},
+    "METHOD_NOT_ALLOWED": {"status": 405, "retryable": false, "message": "This method is not allowed on this path."},
+    "NODE_NOT_FOUND": {"status": 404, "retryable": false, "message": "No graph node exists with this ID in the active graph run."},
+    "NOT_FOUND": {"status": 404, "retryable": false, "message": "No resource exists at this path."},
+    "NOT_READY": {"status": 503, "retryable": false, "message": "The service is not ready."},
+    "PLAN_INVALID": {"status": 422, "retryable": false, "message": "The question could not be turned into a valid query plan."},
+    "PLAN_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The query plan could not be stored."},
+    "QUERY_BOUND_EXCEEDED": {"status": 422, "retryable": false, "message": "The graph exploration reached more nodes than one hop may expand; use a smaller depth or fewer edge types."},
+    "QUERY_NOT_FOUND": {"status": 404, "retryable": false, "message": "No stored query record exists with this ID."},
+    "QUESTION_TOO_LONG": {"status": 400, "retryable": false, "message": "The question exceeds the maximum length."},
+    "RATE_LIMITED": {"status": 429, "retryable": true, "message": "The request rate limit for this API key was exceeded."},
+    "REQUEST_INTERRUPTED": {"status": 500, "retryable": true, "message": "The earlier request with this Idempotency-Key was interrupted before it finished; send the request again with a new Idempotency-Key."},
+    "REQUEST_TOO_LARGE": {"status": 400, "retryable": false, "message": "The request body exceeds the maximum accepted size."},
+    "SERVICE_SATURATED": {"status": 429, "retryable": true, "message": "The service is at capacity; retry later."},
+    "SERVICE_UNAVAILABLE": {"status": 503, "retryable": true, "message": "A dependency is temporarily unavailable (circuit open); retry later."},
+    "TRACE_INVALID": {"status": 500, "retryable": false, "message": "The execution trace failed its contract check."},
+    "TRACE_NOT_PERSISTED": {"status": 502, "retryable": true, "message": "The execution trace could not be stored."},
+    "UNSUPPORTED_CONSTRAINT": {"status": 422, "retryable": false, "message": "A request field cannot be honoured or disagrees with the plan computed from the question."},
+    "UNSUPPORTED_OPERATION": {"status": 422, "retryable": false, "message": "The question asks for an operation, qualifier or phrasing the runtime does not support."},
+    "WINDOW_NOT_COMPUTED": {"status": 422, "retryable": false, "message": "No computed graph window covers the requested years."},
+    "WORKFLOW_TIMEOUT": {"status": 504, "retryable": true, "message": "The query workflow did not finish within its time limit."}
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "healthz",
+        "summary": "Liveness: the process is alive and serving; no dependency is called.",
+        "security": [],
+        "x-error-codes": ["SERVICE_SATURATED", "INTERNAL_ERROR"],
+        "responses": {
+          "200": {
+            "description": "Alive.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Status"}, "example": {"status": "ok"}}}
+          },
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "readyz",
+        "summary": "Readiness: dependencies wired at startup and every circuit breaker closed. Reveals no configuration, key, version or dependency name.",
+        "security": [],
+        "x-error-codes": ["NOT_READY", "SERVICE_SATURATED", "INTERNAL_ERROR"],
+        "responses": {
+          "200": {
+            "description": "Ready.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Status"}, "example": {"status": "ready"}}}
+          },
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "metrics",
+        "summary": "In-process counters in the Prometheus text exposition format 0.0.4 (decision D10-D9; SERVICES.md section 9). Read scope.",
+        "security": [{"readKey": []}],
+        "x-scopes": ["read"],
+        "x-error-codes": ["AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR"],
+        "responses": {
+          "200": {
+            "description": "Counters since the process started.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"text/plain; version=0.0.4; charset=utf-8": {"schema": {"type": "string"}, "example": "# HELP scholarchain_http_requests_total HTTP requests by route and status class.\n# TYPE scholarchain_http_requests_total counter\nscholarchain_http_requests_total{service=\"local\",route=\"GET /healthz\",status_class=\"2xx\"} 1\n"}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        }
+      }
+    },
+    "/v1/query": {
+      "post": {
+        "tags": ["query"],
+        "operationId": "submitQuery",
+        "summary": "Validate the request, create the query and (with Idempotency-Key) the idempotency record, then answer synchronously (200) or return a job reference (202).",
+        "security": [{"queryKey": []}],
+        "x-scopes": ["query"],
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/ApiQueryRequest"},
+              "examples": {
+                "synchronous": {"value": {"question": "How many coauthors does Alice Archer have?", "mode": "synchronous"}},
+                "asynchronous": {"value": {"question": "How many coauthors does Alice Archer have?", "mode": "asynchronous"}}
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "INVALID_JSON", "INVALID_REQUEST", "REQUEST_TOO_LARGE", "INVALID_CONTENT_TYPE", "INVALID_IDEMPOTENCY_KEY", "EMPTY_QUESTION", "QUESTION_TOO_LONG",
+          "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN",
+          "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS",
+          "UNSUPPORTED_CONSTRAINT", "UNSUPPORTED_OPERATION", "LIMIT_OUT_OF_RANGE", "WINDOW_NOT_COMPUTED", "PLAN_INVALID",
+          "RATE_LIMITED", "SERVICE_SATURATED",
+          "INTERNAL_ERROR", "REQUEST_INTERRUPTED", "INVALID_TRACE_ID", "EVIDENCE_INVALID", "CLAIM_INVALID", "ANSWER_INVALID", "ANSWER_CONTRACT_VIOLATION", "AUDIT_INVALID", "TRACE_INVALID",
+          "DOWNSTREAM_FAILURE", "BUNDLE_NOT_PERSISTED", "EVIDENCE_INDEX_NOT_PERSISTED", "TRACE_NOT_PERSISTED", "AUDIT_NOT_PERSISTED", "PLAN_NOT_PERSISTED", "ANSWER_NOT_PERSISTED",
+          "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED",
+          "WORKFLOW_TIMEOUT", "DOWNSTREAM_TIMEOUT"
+        ],
+        "responses": {
+          "200": {
+            "description": "Synchronous answer; abstentions included (IDENTITY_NOT_FOUND is a 200 abstention). A replay carries Idempotent-Replayed: true.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}, "Idempotent-Replayed": {"$ref": "#/components/headers/Idempotent-Replayed"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QueryAnswer"}, "examples": {"synchronous": {"$ref": "#/components/examples/QueryAnswerSync"}}}}
+          },
+          "202": {
+            "description": "Asynchronous request accepted: a QUEUED job (jobId = the request run ID).",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}, "Location": {"$ref": "#/components/headers/Location"}, "Idempotent-Replayed": {"$ref": "#/components/headers/Idempotent-Replayed"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QueryAccepted"}, "example": {"queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001", "mode": "asynchronous", "jobId": "run1:00000000-0000-4000-8000-000000000001", "status": "QUEUED", "statusUrl": "/v1/jobs/run1:00000000-0000-4000-8000-000000000001"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/Unprocessable"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/jobs/{jobId}": {
+      "get": {
+        "tags": ["jobs"],
+        "operationId": "getJob",
+        "summary": "Job state, stage, attempts, timestamps, result link and typed error.",
+        "security": [{"queryKey": []}, {"readKey": []}],
+        "x-scopes": ["query", "read"],
+        "parameters": [{"$ref": "#/components/parameters/JobId"}],
+        "x-error-codes": ["INVALID_JOB_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "JOB_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "responses": {
+          "200": {
+            "description": "The job.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JobStatus"}, "example": {"jobId": "run1:00000000-0000-4000-8000-000000000001", "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001", "state": "RUNNING", "stage": "CLAIM_VERIFICATION", "attempts": 1, "maxAttempts": 3, "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:01.000Z", "resultUrl": null, "error": null}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/jobs/{jobId}/result": {
+      "get": {
+        "tags": ["jobs"],
+        "operationId": "getJobResult",
+        "summary": "The answer of a SUCCEEDED job; 409 JOB_NOT_FINISHED (Retry-After, Location) while QUEUED or RUNNING; a FAILED job's typed error with the status of its code.",
+        "security": [{"queryKey": []}, {"readKey": []}],
+        "x-scopes": ["query", "read"],
+        "parameters": [{"$ref": "#/components/parameters/JobId"}],
+        "x-error-codes": [
+          "INVALID_JOB_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "JOB_NOT_FOUND", "JOB_NOT_FINISHED", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT",
+          "EMPTY_QUESTION", "QUESTION_TOO_LONG", "INVALID_REQUEST",
+          "UNSUPPORTED_CONSTRAINT", "UNSUPPORTED_OPERATION", "LIMIT_OUT_OF_RANGE", "WINDOW_NOT_COMPUTED", "PLAN_INVALID",
+          "ATTEMPTS_EXHAUSTED", "INVALID_TRACE_ID", "EVIDENCE_INVALID", "CLAIM_INVALID", "ANSWER_INVALID", "ANSWER_CONTRACT_VIOLATION", "AUDIT_INVALID", "TRACE_INVALID",
+          "BUNDLE_NOT_PERSISTED", "EVIDENCE_INDEX_NOT_PERSISTED", "TRACE_NOT_PERSISTED", "AUDIT_NOT_PERSISTED", "PLAN_NOT_PERSISTED", "ANSWER_NOT_PERSISTED",
+          "WORKFLOW_TIMEOUT"
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer, with mode asynchronous and the jobId.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QueryAnswer"}, "examples": {"asynchronous": {"$ref": "#/components/examples/QueryAnswerAsync"}}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/Unprocessable"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/evidence/{evidenceId}": {
+      "get": {
+        "tags": ["evidence"],
+        "operationId": "getEvidence",
+        "summary": "One stored evidence item: provenance, source dataset and record IDs, source URI, graph path or text pointer (chunkId), and compact supporting text (at most 2,000 characters; textTruncated). When the ID occurs in several queries, the occurrence with the byte-wise smallest (queryId, bundleId) is returned (occurrence FIRST_BY_QUERY_ID), with its queryId and bundleId; use /v1/queries/{queryId}/evidence for a given query's exact copy.",
+        "security": [{"readKey": []}],
+        "x-scopes": ["read"],
+        "parameters": [{"$ref": "#/components/parameters/EvidenceId"}],
+        "x-error-codes": ["INVALID_EVIDENCE_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "EVIDENCE_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "responses": {
+          "200": {
+            "description": "The item, as the copy of the named bundle and query.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Evidence"}, "examples": {"evidence": {"$ref": "#/components/examples/Evidence"}}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/queries/{queryId}/evidence": {
+      "get": {
+        "tags": ["evidence"],
+        "operationId": "getQueryEvidence",
+        "summary": "Every item of the query's own stored bundles, in stored order (occurrence QUERY): exactly this query's copies.",
+        "security": [{"readKey": []}],
+        "x-scopes": ["read"],
+        "parameters": [{"$ref": "#/components/parameters/QueryId"}],
+        "x-error-codes": ["INVALID_QUERY_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "QUERY_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "responses": {
+          "200": {
+            "description": "The query's evidence.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QueryEvidence"}, "examples": {"queryEvidence": {"$ref": "#/components/examples/QueryEvidence"}}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/graph/nodes/{nodeId}": {
+      "get": {
+        "tags": ["graph"],
+        "operationId": "getGraphNode",
+        "summary": "One node of the active graph run (label from the node ID kind).",
+        "security": [{"readKey": []}],
+        "x-scopes": ["read"],
+        "parameters": [{"$ref": "#/components/parameters/NodeId"}],
+        "x-error-codes": ["INVALID_NODE_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "NODE_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "responses": {
+          "200": {
+            "description": "The node.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GraphNode"}, "example": {"nodeId": "sr1:0000000000000000000000000000000000000000000000000000000000000006", "label": "Researcher", "properties": {"displayName": "Example Researcher", "identityStatus": "CLUSTERED"}, "graphRunId": "run1:00000000-0000-4000-8000-000000000002", "links": {"neighbors": "/v1/graph/nodes/sr1:0000000000000000000000000000000000000000000000000000000000000006/neighbors"}}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/graph/nodes/{nodeId}/neighbors": {
+      "get": {
+        "tags": ["graph"],
+        "operationId": "getGraphNeighbors",
+        "summary": "One page of the distinct nodes reachable in 1..depth hops, in byte-wise node-ID order, each with its fewest hops. Unbounded exploration is refused: depth 1..3, limit 1..200, 1..5 allow-listed edge types, and a hop that reaches more than 1,000 nodes is 422 QUERY_BOUND_EXCEEDED. nextCursor is set exactly when another page exists; a cursor is bound to its node, run, direction, depth and edge types (the page size may change).",
+        "security": [{"readKey": []}],
+        "x-scopes": ["read"],
+        "parameters": [
+          {"$ref": "#/components/parameters/NodeId"},
+          {"name": "direction", "in": "query", "required": false, "schema": {"type": "string", "enum": ["out", "in", "both"], "default": "both"}},
+          {"name": "depth", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 3, "default": 1}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25}},
+          {"name": "edgeTypes", "in": "query", "required": false, "description": "Comma-separated; default: all five.", "style": "form", "explode": false, "schema": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/components/schemas/EdgeType"}}},
+          {"name": "cursor", "in": "query", "required": false, "description": "The nextCursor of the previous page (gnc1.<payload>.<check>, at most 4,096 characters).", "schema": {"type": "string", "maxLength": 4096}}
+        ],
+        "x-error-codes": ["INVALID_NODE_ID", "INVALID_QUERY_PARAMETER", "INVALID_DEPTH", "INVALID_LIMIT", "INVALID_DIRECTION", "INVALID_EDGE_TYPE", "INVALID_CURSOR", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "NODE_NOT_FOUND", "QUERY_BOUND_EXCEEDED", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NeighborPage"}, "example": {"nodeId": "sr1:0000000000000000000000000000000000000000000000000000000000000006", "graphRunId": "run1:00000000-0000-4000-8000-000000000002", "direction": "both", "depth": 1, "limit": 1, "edgeTypes": ["COAUTHORED_WITH"], "neighbors": [{"nodeId": "sr1:0000000000000000000000000000000000000000000000000000000000000007", "label": "Researcher", "hops": 1}], "nextCursor": "gnc1.cGxhY2Vob2xkZXI.00000000000000000000000000000000", "links": {"node": "/v1/graph/nodes/sr1:0000000000000000000000000000000000000000000000000000000000000006", "next": "/v1/graph/nodes/sr1:0000000000000000000000000000000000000000000000000000000000000006/neighbors?direction=both&depth=1&limit=1&edgeTypes=COAUTHORED_WITH&cursor=gnc1.cGxhY2Vob2xkZXI.00000000000000000000000000000000"}}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "422": {"$ref": "#/components/responses/Unprocessable"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+    "/v1/explain/{queryId}": {
+      "get": {
+        "tags": ["explain"],
+        "operationId": "explainQuery",
+        "summary": "The stored audit (normalized plan, resolutions, evidence IDs, prompt, schema and model versions, token counts, stage and total latency, verification status), the stored QueryExecutionTrace with every availability marker as stored (RECORDED, NOT_APPLICABLE, NOT_INSTRUMENTED; never filled or inferred), and each stored claim's verification outcome. A record that is not stored is reported NOT_STORED with a null value. No prompt text, credential or model reasoning is stored or returned.",
+        "security": [{"auditKey": []}],
+        "x-scopes": ["audit"],
+        "parameters": [{"$ref": "#/components/parameters/QueryId"}],
+        "x-error-codes": ["INVALID_QUERY_ID", "AUTH_REQUIRED", "AUTH_INVALID", "FORBIDDEN", "QUERY_NOT_FOUND", "RATE_LIMITED", "SERVICE_SATURATED", "INTERNAL_ERROR", "DOWNSTREAM_FAILURE", "SERVICE_UNAVAILABLE", "DOWNSTREAM_THROTTLED", "DOWNSTREAM_TIMEOUT"],
+        "responses": {
+          "200": {
+            "description": "The stored explanation.",
+            "headers": {"X-Request-Id": {"$ref": "#/components/headers/X-Request-Id"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Explain"}, "examples": {"explain": {"$ref": "#/components/examples/Explain"}}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "502": {"$ref": "#/components/responses/BadGateway"},
+          "503": {"$ref": "#/components/responses/Unavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "queryKey": {"type": "http", "scheme": "bearer", "description": "A static API key with scope query (decision D10-D2). Only its SHA-256 is configured; deployed hashes come from Secrets Manager."},
+      "readKey": {"type": "http", "scheme": "bearer", "description": "A static API key with scope read (jobs, evidence, graph, /metrics)."},
+      "auditKey": {"type": "http", "scheme": "bearer", "description": "A static API key with scope audit (explain)."}
+    },
+    "parameters": {
+      "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": false, "description": "1..255 visible ASCII characters; the same key with the same request replays the stored outcome (24 h retention), with another request 409.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}},
+      "JobId": {"name": "jobId", "in": "path", "required": true, "description": "A run1: request run ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^run1:[0-9a-f-]{36}$"}},
+      "EvidenceId": {"name": "evidenceId", "in": "path", "required": true, "description": "An ev1: evidence ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^ev1:[0-9a-f]{64}$"}},
+      "QueryId": {"name": "queryId", "in": "path", "required": true, "description": "A qp1: query ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^qp1:[0-9a-f]{64}$"}},
+      "NodeId": {"name": "nodeId", "in": "path", "required": true, "description": "The ID of a Researcher, Work, Topic, Venue or Institution node, as one percent-encoded path segment: / inside the ID must be sent as %2F (a Work ID with a DOI or DBLP key contains /, for example w1:doi:10.5555%2Ffixture-1). An unencoded / matches no route (404 NOT_FOUND).", "style": "simple", "schema": {"type": "string"}}
+    },
+    "headers": {
+      "X-Request-Id": {"description": "The client's X-Request-Id when it matches [A-Za-z0-9._-]{1,64}, else a generated UUID.", "schema": {"type": "string"}},
+      "X-Trace-Id": {"description": "A run1: trace ID (the workflow run ID of a query, the job ID on job routes, else a fresh ID). Equal to traceId in error bodies.", "schema": {"type": "string"}},
+      "Idempotent-Replayed": {"description": "true on a replayed Idempotency-Key outcome.", "schema": {"type": "string", "enum": ["true"]}},
+      "Location": {"description": "The job status path.", "schema": {"type": "string"}},
+      "Retry-After": {"description": "Seconds to wait (1).", "schema": {"type": "integer"}},
+      "WWW-Authenticate": {"description": "Bearer realm=\"scholarchain\".", "schema": {"type": "string"}},
+      "Allow": {"description": "The methods of the path (405 only).", "schema": {"type": "string"}}
+    },
+    "responses": {
+      "BadRequest": {"description": "Malformed request or invalid field (fields lists fixed field paths only).", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "INVALID_QUERY_PARAMETER", "message": "A query parameter is unknown, repeated or not correctly encoded.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false, "fields": [{"field": "depth"}]}}}},
+      "Unauthorized": {"description": "Missing or invalid API key.", "headers": {"WWW-Authenticate": {"$ref": "#/components/headers/WWW-Authenticate"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "AUTH_REQUIRED", "message": "Authentication is required: send an API key as a Bearer token.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},
+      "Forbidden": {"description": "Valid key without the route's scope.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "FORBIDDEN", "message": "The API key is not authorized for this operation.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},
+      "NotFound": {"description": "Unknown job, evidence, query or node.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "EVIDENCE_NOT_FOUND", "message": "No stored evidence exists with this ID.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},
+      "Conflict": {"description": "Idempotency conflict or incompatible state (JOB_NOT_FINISHED carries Retry-After and Location).", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}, "Retry-After": {"$ref": "#/components/headers/Retry-After"}, "Location": {"$ref": "#/components/headers/Location"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "JOB_NOT_FINISHED", "message": "The job has not finished; poll the job status.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": true}}}},
+      "Unprocessable": {"description": "Valid JSON with an unsupported constraint or retrieval plan (UNSUPPORTED_CONSTRAINT lists every rejected field with a fixed reason).", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "UNSUPPORTED_CONSTRAINT", "message": "A request field cannot be honoured or disagrees with the plan computed from the question.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false, "fields": [{"field": "retrieval.vectorLimit", "reason": "the semantic retrieval size is a runtime budget"}]}}}},
+      "TooManyRequests": {"description": "Per-key rate limit or capacity (handler, workflow or store-call pool) exceeded.", "headers": {"Retry-After": {"$ref": "#/components/headers/Retry-After"}, "X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "RATE_LIMITED", "message": "The request rate limit for this API key was exceeded.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": true}}}},
+      "InternalError": {"description": "Unexpected internal failure, with a trace ID.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "INTERNAL_ERROR", "message": "An unexpected internal error occurred.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": false}}}},
+      "BadGateway": {"description": "Downstream failure.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "DOWNSTREAM_FAILURE", "message": "A downstream dependency failed.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": true}}}},
+      "Unavailable": {"description": "Not ready, circuit open, or a throttling dependency.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "SERVICE_UNAVAILABLE", "message": "A dependency is temporarily unavailable (circuit open); retry later.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": true}}}},
+      "GatewayTimeout": {"description": "Workflow or downstream timeout.", "headers": {"X-Trace-Id": {"$ref": "#/components/headers/X-Trace-Id"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}, "example": {"error": "DOWNSTREAM_TIMEOUT", "message": "A downstream dependency did not answer in time.", "traceId": "run1:00000000-0000-4000-8000-000000000009", "retryable": true}}}}
+    },
+    "examples": {
+      "QueryAnswerSync": {"value": {
+        "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+        "mode": "synchronous",
+        "answer": {"answerId": "an1:0000000000000000000000000000000000000000000000000000000000000002", "summary": "Example Researcher has 4 distinct coauthors in the window.", "verificationStatus": "VERIFIED", "abstained": false, "reasonCodes": [], "uncertainty": null, "evidenceBundleId": "eb1:0000000000000000000000000000000000000000000000000000000000000003", "modelVersion": "rag-deterministic-synthesizer-v1"},
+        "claims": [{"claimId": "cl1:0000000000000000000000000000000000000000000000000000000000000004", "ordinal": 0, "text": "Example Researcher has 4 distinct coauthors in the window.", "evidenceIds": ["ev1:0000000000000000000000000000000000000000000000000000000000000005"], "verificationStatus": "VERIFIED", "uncertainty": null}],
+        "links": {"evidence": "/v1/queries/qp1:0000000000000000000000000000000000000000000000000000000000000001/evidence", "explain": "/v1/explain/qp1:0000000000000000000000000000000000000000000000000000000000000001"},
+        "evidence": [{"evidenceId": "ev1:0000000000000000000000000000000000000000000000000000000000000005", "evidenceType": "METRIC", "workId": null, "sourceUri": "urn:scholarchain:example:metric", "excerpt": "{\"record\":\"placeholder\"}", "href": "/v1/evidence/ev1:0000000000000000000000000000000000000000000000000000000000000005", "score": 1}]
+      }},
+      "QueryAnswerAsync": {"value": {
+        "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+        "mode": "asynchronous",
+        "answer": {"answerId": "an1:0000000000000000000000000000000000000000000000000000000000000002", "summary": "Example Researcher has 4 distinct coauthors in the window.", "verificationStatus": "VERIFIED", "abstained": false, "reasonCodes": [], "uncertainty": null, "evidenceBundleId": "eb1:0000000000000000000000000000000000000000000000000000000000000003", "modelVersion": "rag-deterministic-synthesizer-v1"},
+        "claims": [{"claimId": "cl1:0000000000000000000000000000000000000000000000000000000000000004", "ordinal": 0, "text": "Example Researcher has 4 distinct coauthors in the window.", "evidenceIds": ["ev1:0000000000000000000000000000000000000000000000000000000000000005"], "verificationStatus": "VERIFIED", "uncertainty": null}],
+        "links": {"evidence": "/v1/queries/qp1:0000000000000000000000000000000000000000000000000000000000000001/evidence", "explain": "/v1/explain/qp1:0000000000000000000000000000000000000000000000000000000000000001"},
+        "jobId": "run1:00000000-0000-4000-8000-000000000001",
+        "evidence": [{"evidenceId": "ev1:0000000000000000000000000000000000000000000000000000000000000005", "evidenceType": "METRIC", "workId": null, "sourceUri": "urn:scholarchain:example:metric", "excerpt": "{\"record\":\"placeholder\"}", "href": "/v1/evidence/ev1:0000000000000000000000000000000000000000000000000000000000000005", "score": 1}]
+      }},
+      "Evidence": {"value": {
+        "evidenceId": "ev1:0000000000000000000000000000000000000000000000000000000000000005",
+        "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+        "bundleId": "eb1:0000000000000000000000000000000000000000000000000000000000000003",
+        "occurrence": "FIRST_BY_QUERY_ID",
+        "evidenceType": "METRIC",
+        "workId": null,
+        "sourceDataset": "SCHOLARCHAIN",
+        "sourceRecordIds": ["sr1:0000000000000000000000000000000000000000000000000000000000000006"],
+        "snapshot": "run-00000000-0000-4000-8000-000000000001",
+        "sourceUri": "urn:scholarchain:example:metric",
+        "chunkId": null,
+        "graphPath": null,
+        "text": "{\"record\":\"placeholder\"}",
+        "textTruncated": false,
+        "score": 1,
+        "provenance": {"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000001", "sourceRecordIds": ["sr1:0000000000000000000000000000000000000000000000000000000000000006"], "runId": "run1:00000000-0000-4000-8000-000000000001", "schemaVersion": 1, "upstreamSnapshots": [{"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000002"}], "policyVersion": "rag-runtime-v1"},
+        "notStored": ["textHash", "textS3Uri"],
+        "links": {"self": "/v1/evidence/ev1:0000000000000000000000000000000000000000000000000000000000000005", "queryEvidence": "/v1/queries/qp1:0000000000000000000000000000000000000000000000000000000000000001/evidence", "explain": "/v1/explain/qp1:0000000000000000000000000000000000000000000000000000000000000001"}
+      }},
+      "QueryEvidence": {"value": {
+        "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+        "bundleIds": ["eb1:0000000000000000000000000000000000000000000000000000000000000003"],
+        "links": {"explain": "/v1/explain/qp1:0000000000000000000000000000000000000000000000000000000000000001"},
+        "evidence": [{
+        "evidenceId": "ev1:0000000000000000000000000000000000000000000000000000000000000005",
+        "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+        "bundleId": "eb1:0000000000000000000000000000000000000000000000000000000000000003",
+        "occurrence": "QUERY",
+        "evidenceType": "METRIC",
+        "workId": null,
+        "sourceDataset": "SCHOLARCHAIN",
+        "sourceRecordIds": ["sr1:0000000000000000000000000000000000000000000000000000000000000006"],
+        "snapshot": "run-00000000-0000-4000-8000-000000000001",
+        "sourceUri": "urn:scholarchain:example:metric",
+        "chunkId": null,
+        "graphPath": null,
+        "text": "{\"record\":\"placeholder\"}",
+        "textTruncated": false,
+        "score": 1,
+        "provenance": {"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000001", "sourceRecordIds": ["sr1:0000000000000000000000000000000000000000000000000000000000000006"], "runId": "run1:00000000-0000-4000-8000-000000000001", "schemaVersion": 1, "upstreamSnapshots": [{"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000002"}], "policyVersion": "rag-runtime-v1"},
+        "notStored": ["textHash", "textS3Uri"],
+        "links": {"self": "/v1/evidence/ev1:0000000000000000000000000000000000000000000000000000000000000005", "queryEvidence": "/v1/queries/qp1:0000000000000000000000000000000000000000000000000000000000000001/evidence", "explain": "/v1/explain/qp1:0000000000000000000000000000000000000000000000000000000000000001"}
+      }]
+      }},
+      "Explain": {"value": {
+        "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+        "runId": "run1:00000000-0000-4000-8000-000000000001",
+        "answerId": "an1:0000000000000000000000000000000000000000000000000000000000000002",
+        "verificationStatus": "VERIFIED",
+        "plan": {"queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001", "schemaVersion": 1, "question": "How many coauthors does Example Researcher have?", "steps": [{"operation": "COAUTHOR_BREADTH", "parameters": {"metric": "DISTINCT_COAUTHOR_COUNT", "researcherName": "Example Researcher"}}], "researcherIds": [], "windowStartYear": 2016, "windowEndYear": 2026, "plannerVersion": "rag-grammar-planner-v1", "provenance": {"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000001", "sourceRecordIds": ["run1:00000000-0000-4000-8000-000000000002"], "runId": "run1:00000000-0000-4000-8000-000000000001", "schemaVersion": 1, "upstreamSnapshots": [{"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000002"}], "policyVersion": "rag-runtime-v1"}},
+        "audit": {
+          "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+          "answerId": "an1:0000000000000000000000000000000000000000000000000000000000000002",
+          "schemaVersion": 1,
+          "plan": {"queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001", "schemaVersion": 1, "question": "How many coauthors does Example Researcher have?", "steps": [{"operation": "COAUTHOR_BREADTH", "parameters": {"metric": "DISTINCT_COAUTHOR_COUNT", "researcherName": "Example Researcher"}}], "researcherIds": [], "windowStartYear": 2016, "windowEndYear": 2026, "plannerVersion": "rag-grammar-planner-v1", "provenance": {"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000001", "sourceRecordIds": ["run1:00000000-0000-4000-8000-000000000002"], "runId": "run1:00000000-0000-4000-8000-000000000001", "schemaVersion": 1, "upstreamSnapshots": [{"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000002"}], "policyVersion": "rag-runtime-v1"}},
+          "resolvedResearcherIds": ["sr1:0000000000000000000000000000000000000000000000000000000000000006"],
+          "resolutions": [{"mention": "Example Researcher", "status": "RESOLVED", "candidates": [{"researcherId": "sr1:0000000000000000000000000000000000000000000000000000000000000006", "displayName": "Example Researcher", "sourceIdentifiers": [], "affiliationInstitutionIds": ["in1:openalex:I00001"], "coauthorContextIds": ["sr1:0000000000000000000000000000000000000000000000000000000000000007"], "confidence": 1, "evidenceIds": ["ev1:0000000000000000000000000000000000000000000000000000000000000005"]}], "selectedResearcherId": "sr1:0000000000000000000000000000000000000000000000000000000000000006"}],
+          "evidenceBundleId": "eb1:0000000000000000000000000000000000000000000000000000000000000003",
+          "evidenceIds": ["ev1:0000000000000000000000000000000000000000000000000000000000000005"],
+          "metricPolicyVersions": {"graph-policy": "graph-policy-1"},
+          "windowLabels": ["w2016-2026"],
+          "graphRunId": "run1:00000000-0000-4000-8000-000000000002",
+          "promptVersions": {"answer-templates": "rag-answer-templates-v1"},
+          "jsonSchemaVersions": {"answer-draft-v1": "v1", "query-plan-v1": "v1"},
+          "modelId": "offline-deterministic",
+          "modelVersion": "rag-deterministic-synthesizer-v1",
+          "inputTokens": null,
+          "outputTokens": null,
+          "stageLatencyMs": {"plan": 1, "resolve": 1, "metrics": 1, "paths": 0, "communities": 0, "semantic": 0, "evidence": 1, "synthesis": 1, "verification": 1, "audit": 1},
+          "totalLatencyMs": 7,
+          "verificationStatus": "VERIFIED",
+          "reasonCodes": [],
+          "abstained": false,
+          "answerSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "recordedAt": "2026-01-01T00:00:00Z",
+          "provenance": {"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000001", "sourceRecordIds": ["an1:0000000000000000000000000000000000000000000000000000000000000002"], "runId": "run1:00000000-0000-4000-8000-000000000001", "schemaVersion": 1, "upstreamSnapshots": [{"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000002"}], "policyVersion": "rag-runtime-v1"}
+        },
+        "executionTraceStatus": "STORED",
+        "executionTrace": {
+          "queryId": "qp1:0000000000000000000000000000000000000000000000000000000000000001",
+          "schemaVersion": 1,
+          "runId": "run1:00000000-0000-4000-8000-000000000001",
+          "retrievalModes": {"availability": "RECORDED", "values": ["deterministic-graph"]},
+          "queryTemplateIds": {"availability": "NOT_INSTRUMENTED", "values": []},
+          "indexesQueried": {"availability": "NOT_APPLICABLE", "values": []},
+          "metadataFilters": {"availability": "NOT_APPLICABLE", "values": []},
+          "scoreComponents": {"availability": "NOT_APPLICABLE", "values": []},
+          "retryCounters": {"availability": "NOT_INSTRUMENTED", "values": []},
+          "cacheCounters": {"availability": "NOT_INSTRUMENTED", "values": []},
+          "recordedAt": "2026-01-01T00:00:00Z",
+          "provenance": {"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000001", "sourceRecordIds": ["qp1:0000000000000000000000000000000000000000000000000000000000000001"], "runId": "run1:00000000-0000-4000-8000-000000000001", "schemaVersion": 1, "upstreamSnapshots": [{"sourceType": "SCHOLARCHAIN", "snapshot": "run-00000000-0000-4000-8000-000000000002"}], "policyVersion": "rag-runtime-v1"}
+        },
+        "claimVerification": {"status": "STORED", "claims": [{"claimId": "cl1:0000000000000000000000000000000000000000000000000000000000000004", "ordinal": 0, "verificationStatus": "VERIFIED", "evidenceIds": ["ev1:0000000000000000000000000000000000000000000000000000000000000005"], "uncertainty": null}]},
+        "links": {"evidence": "/v1/queries/qp1:0000000000000000000000000000000000000000000000000000000000000001/evidence"}
+      }}
+    },
+    "schemas": {
+      "Status": {"type": "object", "additionalProperties": false, "required": ["status"], "properties": {"status": {"type": "string", "enum": ["ok", "ready"]}}},
+      "Error": {
+        "type": "object", "additionalProperties": false, "required": ["error", "message", "traceId", "retryable"],
+        "properties": {
+          "error": {"type": "string", "description": "A code of x-error-catalog."},
+          "message": {"type": "string", "description": "Fixed text chosen by the code; never client input or a downstream message."},
+          "traceId": {"type": "string", "pattern": "^run1:"},
+          "retryable": {"type": "boolean"},
+          "fields": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["field"], "properties": {"field": {"type": "string"}, "reason": {"type": "string"}}}}
+        }
+      },
+      "CollaborationMetric": {"type": "string", "enum": ["PUBLICATION_COUNT", "DISTINCT_COAUTHOR_COUNT", "TOTAL_COAUTHOR_OCCURRENCES", "AVERAGE_COAUTHORS_PER_PAPER", "MAXIMUM_COAUTHORS_ON_ONE_PAPER", "WEIGHTED_DEGREE", "JOINT_PUBLICATION_COUNT", "SHORTEST_PATH_LENGTH", "COMPONENT_ID", "COMMUNITY_ID", "BRIDGE_SCORE", "CORENESS"]},
+      "ExecutionMode": {"type": "string", "enum": ["synchronous", "asynchronous"]},
+      "VerificationStatus": {"type": "string", "enum": ["VERIFIED", "PARTIALLY_SUPPORTED", "UNSUPPORTED", "CONFLICTING"]},
+      "EvidenceType": {"type": "string", "enum": ["WORK_METADATA", "AUTHORSHIP", "COAUTHOR_EDGE", "GRAPH_PATH", "TEXT_CHUNK", "METRIC", "MATCH_DECISION", "AFFILIATION", "TOPIC_ASSIGNMENT", "COMMUNITY", "RANKING"]},
+      "SourceType": {"type": "string", "enum": ["DBLP", "OPENALEX", "ORCID", "CROSSREF", "SEMANTIC_SCHOLAR", "ARXIV", "OPENCITATIONS", "SCHOLARCHAIN"]},
+      "JobState": {"type": "string", "enum": ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]},
+      "EdgeType": {"type": "string", "enum": ["AFFILIATED_WITH", "AUTHORED", "COAUTHORED_WITH", "HAS_TOPIC", "PUBLISHED_IN"]},
+      "NodeLabel": {"type": "string", "enum": ["Researcher", "Work", "Topic", "Venue", "Institution"]},
+      "TraceAvailability": {"type": "string", "enum": ["RECORDED", "NOT_APPLICABLE", "NOT_INSTRUMENTED"]},
+      "AnswerReasonCode": {"type": "string", "enum": ["IDENTITY_AMBIGUOUS", "IDENTITY_NOT_FOUND", "INSUFFICIENT_EVIDENCE", "UNSUPPORTED_OPERATION", "FILTER_RESTRICTED_METRIC_UNAVAILABLE", "RANKING_INCOMPLETE", "BUDGET_EXCEEDED", "MODEL_OUTPUT_INVALID", "MODEL_UNAVAILABLE", "CLAIM_REMOVED_BY_VERIFICATION", "SEMANTIC_CONTEXT_ONLY"]},
+      "ApiQueryRequest": {
+        "type": "object", "additionalProperties": false, "required": ["question"],
+        "description": "Core ApiQueryRequest (CONTRACTS.md section 5.18). Unknown and duplicate keys are refused at every level; a missing or null section is empty; mode defaults to synchronous. A field the runtime cannot honour is a typed 422, never silently dropped (D10-D6).",
+        "properties": {
+          "question": {"type": "string", "minLength": 1, "maxLength": 1000, "description": "A blank question (empty or only whitespace) is 400 EMPTY_QUESTION and one longer than 1000 characters is 400 QUESTION_TOO_LONG, both with fields [question]; any other question defect (leading or trailing whitespace, not NFC, control characters) is 400 INVALID_REQUEST with fields [question]."},
+          "constraints": {"type": "object", "nullable": true, "additionalProperties": false, "properties": {
+            "yearFrom": {"type": "integer", "nullable": true, "minimum": 1000, "maximum": 9999},
+            "yearTo": {"type": "integer", "nullable": true, "minimum": 1000, "maximum": 9999},
+            "topics": {"type": "array", "nullable": true, "maxItems": 10, "items": {"type": "string", "maxLength": 200}},
+            "institutions": {"type": "array", "nullable": true, "maxItems": 10, "items": {"type": "string", "maxLength": 200}},
+            "venues": {"type": "array", "nullable": true, "maxItems": 10, "items": {"type": "string", "maxLength": 200}}
+          }},
+          "analysis": {"type": "object", "nullable": true, "additionalProperties": false, "properties": {
+            "rankingMetric": {"allOf": [{"$ref": "#/components/schemas/CollaborationMetric"}], "nullable": true},
+            "includeTeamSize": {"type": "boolean", "nullable": true},
+            "includeBridgeMetrics": {"type": "boolean", "nullable": true},
+            "includeCommunities": {"type": "boolean", "nullable": true},
+            "includePaths": {"type": "boolean", "nullable": true}
+          }},
+          "retrieval": {"type": "object", "nullable": true, "additionalProperties": false, "properties": {
+            "graphLimit": {"type": "integer", "nullable": true, "minimum": 1, "maximum": 1000},
+            "vectorLimit": {"type": "integer", "nullable": true, "minimum": 1, "maximum": 1000},
+            "maxPathDepth": {"type": "integer", "nullable": true, "minimum": 1, "maximum": 10}
+          }},
+          "output": {"type": "object", "nullable": true, "additionalProperties": false, "properties": {
+            "includeEvidence": {"type": "boolean", "nullable": true},
+            "includeScores": {"type": "boolean", "nullable": true},
+            "includeUncertainty": {"type": "boolean", "nullable": true}
+          }},
+          "mode": {"allOf": [{"$ref": "#/components/schemas/ExecutionMode"}], "nullable": true}
+        }
+      },
+      "QueryAnswer": {
+        "type": "object", "additionalProperties": false, "required": ["queryId", "mode", "answer", "claims", "links"],
+        "description": "evidence is present when output.includeEvidence is not false (the cited items, excerpt at most 500 characters; score when output.includeScores is not false); jobId on a job result. The README answer.researchers table is not produced (the runtime returns claims; nothing is fabricated).",
+        "properties": {
+          "queryId": {"type": "string"},
+          "mode": {"$ref": "#/components/schemas/ExecutionMode"},
+          "answer": {"type": "object", "additionalProperties": false, "properties": {
+            "answerId": {"type": "string"}, "summary": {"type": "string"}, "verificationStatus": {"$ref": "#/components/schemas/VerificationStatus"},
+            "abstained": {"type": "boolean"}, "reasonCodes": {"type": "array", "items": {"$ref": "#/components/schemas/AnswerReasonCode"}},
+            "uncertainty": {"type": "string", "nullable": true}, "evidenceBundleId": {"type": "string"}, "modelVersion": {"type": "string"}
+          }},
+          "claims": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {
+            "claimId": {"type": "string"}, "ordinal": {"type": "integer"}, "text": {"type": "string"},
+            "evidenceIds": {"type": "array", "items": {"type": "string"}}, "verificationStatus": {"$ref": "#/components/schemas/VerificationStatus"},
+            "uncertainty": {"type": "string", "nullable": true}
+          }}},
+          "links": {"type": "object", "additionalProperties": false, "properties": {"evidence": {"type": "string"}, "explain": {"type": "string"}}},
+          "jobId": {"type": "string"},
+          "evidence": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {
+            "evidenceId": {"type": "string"}, "evidenceType": {"$ref": "#/components/schemas/EvidenceType"}, "workId": {"type": "string", "nullable": true},
+            "sourceUri": {"type": "string"}, "excerpt": {"type": "string", "nullable": true}, "href": {"type": "string"}, "score": {"type": "number"}
+          }}}
+        }
+      },
+      "QueryAccepted": {"type": "object", "additionalProperties": false, "required": ["queryId", "mode", "jobId", "status", "statusUrl"], "properties": {"queryId": {"type": "string"}, "mode": {"$ref": "#/components/schemas/ExecutionMode"}, "jobId": {"type": "string"}, "status": {"$ref": "#/components/schemas/JobState"}, "statusUrl": {"type": "string"}}},
+      "JobStatus": {
+        "type": "object", "additionalProperties": false,
+        "required": ["jobId", "queryId", "state", "stage", "attempts", "maxAttempts", "createdAt", "updatedAt", "resultUrl", "error"],
+        "properties": {
+          "jobId": {"type": "string"}, "queryId": {"type": "string"}, "state": {"$ref": "#/components/schemas/JobState"},
+          "stage": {"type": "string", "nullable": true, "enum": ["QUERY_PLANNING", "IDENTITY_RESOLUTION", "METRIC_RETRIEVAL", "PATH_RETRIEVAL", "COMMUNITY_RETRIEVAL", "SEMANTIC_RETRIEVAL", "EVIDENCE_ASSEMBLY", "ANSWER_SYNTHESIS", "CLAIM_VERIFICATION", "AUDIT", "UNKNOWN", null]},
+          "attempts": {"type": "integer"}, "maxAttempts": {"type": "integer"}, "createdAt": {"type": "string"}, "updatedAt": {"type": "string"},
+          "resultUrl": {"type": "string", "nullable": true},
+          "error": {"type": "object", "nullable": true, "additionalProperties": false, "properties": {"code": {"type": "string"}, "message": {"type": "string"}, "retryable": {"type": "boolean"}}}
+        }
+      },
+      "Provenance": {
+        "type": "object", "additionalProperties": false,
+        "required": ["sourceType", "snapshot", "sourceRecordIds", "runId", "schemaVersion", "upstreamSnapshots", "policyVersion"],
+        "properties": {
+          "sourceType": {"$ref": "#/components/schemas/SourceType"}, "snapshot": {"type": "string"},
+          "sourceRecordIds": {"type": "array", "items": {"type": "string"}}, "runId": {"type": "string"}, "schemaVersion": {"type": "integer"},
+          "upstreamSnapshots": {"type": "array", "items": {"type": "object", "properties": {"sourceType": {"$ref": "#/components/schemas/SourceType"}, "snapshot": {"type": "string"}}}},
+          "policyVersion": {"type": "string", "nullable": true}
+        }
+      },
+      "Evidence": {
+        "type": "object", "additionalProperties": false,
+        "required": ["evidenceId", "queryId", "bundleId", "occurrence", "evidenceType", "workId", "sourceDataset", "sourceRecordIds", "snapshot", "sourceUri", "chunkId", "graphPath", "text", "textTruncated", "score", "provenance", "notStored", "links"],
+        "properties": {
+          "evidenceId": {"type": "string"}, "queryId": {"type": "string"}, "bundleId": {"type": "string"},
+          "occurrence": {"type": "string", "enum": ["FIRST_BY_QUERY_ID", "QUERY"]},
+          "evidenceType": {"$ref": "#/components/schemas/EvidenceType"}, "workId": {"type": "string", "nullable": true},
+          "sourceDataset": {"$ref": "#/components/schemas/SourceType"}, "sourceRecordIds": {"type": "array", "items": {"type": "string"}},
+          "snapshot": {"type": "string"}, "sourceUri": {"type": "string"},
+          "chunkId": {"type": "string", "nullable": true, "description": "The text pointer of a TEXT_CHUNK item."},
+          "graphPath": {"type": "array", "nullable": true, "items": {"type": "string"}},
+          "text": {"type": "string", "nullable": true, "maxLength": 2000}, "textTruncated": {"type": "boolean"},
+          "score": {"type": "number"}, "provenance": {"$ref": "#/components/schemas/Provenance"},
+          "notStored": {"type": "array", "description": "README evidence fields no stored record holds (never filled).", "items": {"type": "string", "enum": ["textHash", "textS3Uri"]}},
+          "links": {"type": "object", "additionalProperties": false, "properties": {"self": {"type": "string"}, "queryEvidence": {"type": "string"}, "explain": {"type": "string"}}}
+        }
+      },
+      "QueryEvidence": {
+        "type": "object", "additionalProperties": false, "required": ["queryId", "bundleIds", "evidence", "links"],
+        "properties": {
+          "queryId": {"type": "string"}, "bundleIds": {"type": "array", "items": {"type": "string"}},
+          "evidence": {"type": "array", "items": {"$ref": "#/components/schemas/Evidence"}},
+          "links": {"type": "object", "additionalProperties": false, "properties": {"explain": {"type": "string"}}}
+        }
+      },
+      "GraphNode": {
+        "type": "object", "additionalProperties": false, "required": ["nodeId", "label", "properties", "graphRunId", "links"],
+        "properties": {
+          "nodeId": {"type": "string"}, "label": {"$ref": "#/components/schemas/NodeLabel"},
+          "properties": {"type": "object", "additionalProperties": {"type": "string"}, "description": "The label's stored properties that are present."},
+          "graphRunId": {"type": "string"},
+          "links": {"type": "object", "additionalProperties": false, "properties": {"neighbors": {"type": "string"}}}
+        }
+      },
+      "NeighborPage": {
+        "type": "object", "additionalProperties": false,
+        "required": ["nodeId", "graphRunId", "direction", "depth", "limit", "edgeTypes", "neighbors", "nextCursor", "links"],
+        "properties": {
+          "nodeId": {"type": "string"}, "graphRunId": {"type": "string"},
+          "direction": {"type": "string", "enum": ["out", "in", "both"]}, "depth": {"type": "integer"}, "limit": {"type": "integer"},
+          "edgeTypes": {"type": "array", "items": {"$ref": "#/components/schemas/EdgeType"}},
+          "neighbors": {"type": "array", "maxItems": 200, "items": {"type": "object", "additionalProperties": false, "properties": {"nodeId": {"type": "string"}, "label": {"$ref": "#/components/schemas/NodeLabel"}, "hops": {"type": "integer", "minimum": 1, "maximum": 3}}}},
+          "nextCursor": {"type": "string", "nullable": true},
+          "links": {"type": "object", "additionalProperties": false, "properties": {"node": {"type": "string"}, "next": {"type": "string", "nullable": true}}}
+        }
+      },
+      "Traced": {"type": "object", "additionalProperties": false, "required": ["availability", "values"], "properties": {"availability": {"$ref": "#/components/schemas/TraceAvailability"}, "values": {"type": "array", "description": "Non-empty exactly when RECORDED.", "items": {}}}},
+      "Explain": {
+        "type": "object", "additionalProperties": false,
+        "required": ["queryId", "runId", "answerId", "verificationStatus", "plan", "audit", "executionTraceStatus", "executionTrace", "claimVerification", "links"],
+        "properties": {
+          "queryId": {"type": "string"}, "runId": {"type": "string"}, "answerId": {"type": "string"},
+          "verificationStatus": {"$ref": "#/components/schemas/VerificationStatus"},
+          "plan": {"type": "object", "description": "Core QueryPlan, as stored in the audit."},
+          "audit": {"type": "object", "description": "Core QueryAuditRecord, as stored (CONTRACTS.md section 5.17). stageLatencyMs has every stage name (0 for a stage not timed), so it does not show which stages did work."},
+          "executionTraceStatus": {"type": "string", "enum": ["STORED", "NOT_STORED"]},
+          "executionTrace": {"type": "object", "nullable": true, "description": "Core QueryExecutionTrace, as stored (CONTRACTS.md section 5.18).", "properties": {
+            "retrievalModes": {"$ref": "#/components/schemas/Traced"}, "queryTemplateIds": {"$ref": "#/components/schemas/Traced"},
+            "indexesQueried": {"$ref": "#/components/schemas/Traced"}, "metadataFilters": {"$ref": "#/components/schemas/Traced"},
+            "scoreComponents": {"$ref": "#/components/schemas/Traced"}, "retryCounters": {"$ref": "#/components/schemas/Traced"},
+            "cacheCounters": {"$ref": "#/components/schemas/Traced"}
+          }},
+          "claimVerification": {"type": "object", "additionalProperties": false, "properties": {
+            "status": {"type": "string", "enum": ["STORED", "NOT_STORED"]},
+            "claims": {"type": "array", "nullable": true, "items": {"type": "object", "additionalProperties": false, "properties": {
+              "claimId": {"type": "string"}, "ordinal": {"type": "integer"}, "verificationStatus": {"$ref": "#/components/schemas/VerificationStatus"},
+              "evidenceIds": {"type": "array", "items": {"type": "string"}}, "uncertainty": {"type": "string", "nullable": true}
+            }}}
+          }},
+          "links": {"type": "object", "additionalProperties": false, "properties": {"evidence": {"type": "string"}}}
+        }
+      }
+    }
+  }
+}

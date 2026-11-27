@@ -25,6 +25,20 @@
     "uncertainty",
     "verificationStatus"
   ],
+  "api-idempotency-record.json": [
+    "answerId",
+    "createdAt",
+    "errorCode",
+    "httpStatus",
+    "jobId",
+    "keySha256",
+    "mode",
+    "provenance",
+    "queryId",
+    "requestSha256",
+    "runId",
+    "schemaVersion"
+  ],
   "author-mention.json": [
     "institutionIds",
     "mentionId",
@@ -157,6 +171,14 @@
     "queryId",
     "schemaVersion"
   ],
+  "evidence-index-entry.json": [
+    "bundleId",
+    "evidenceId",
+    "provenance",
+    "queryId",
+    "recordedAt",
+    "schemaVersion"
+  ],
   "evidence-item.json": [
     "chunkId",
     "evidenceId",
@@ -217,6 +239,24 @@
     "provenance",
     "schemaVersion",
     "windowLabel"
+  ],
+  "job-record.json": [
+    "answerId",
+    "attempts",
+    "createdAt",
+    "error",
+    "jobId",
+    "leaseExpiresAt",
+    "leaseOwner",
+    "provenance",
+    "queryId",
+    "request",
+    "requestSha256",
+    "schemaVersion",
+    "stage",
+    "state",
+    "updatedAt",
+    "version"
   ],
   "load-manifest.json": [
     "files",
@@ -379,6 +419,20 @@
     "totalLatencyMs",
     "verificationStatus",
     "windowLabels"
+  ],
+  "query-execution-trace.json": [
+    "cacheCounters",
+    "indexesQueried",
+    "metadataFilters",
+    "provenance",
+    "queryId",
+    "queryTemplateIds",
+    "recordedAt",
+    "retrievalModes",
+    "retryCounters",
+    "runId",
+    "schemaVersion",
+    "scoreComponents"
   ],
   "query-plan.json": [
     "plannerVersion",

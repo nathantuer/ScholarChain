@@ -1,0 +1,62 @@
+{
+  "answerId": null,
+  "attempts": 1,
+  "createdAt": "2026-09-14T18:00:00Z",
+  "error": null,
+  "jobId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+  "leaseExpiresAt": "2026-09-14T18:01:12Z",
+  "leaseOwner": "worker-placeholder-1",
+  "provenance": {
+    "policyVersion": null,
+    "runId": "run1:7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "schemaVersion": 1,
+    "snapshot": "run-7a0d5e62-1c3b-4f8e-a4d9-2b6c8e1f0a35",
+    "sourceRecordIds": [
+      "qp1:71d9fc9e65b5d12122794137f07ce3619df5ac243c4c0643709d112b445fc8b8"
+    ],
+    "sourceType": "SCHOLARCHAIN",
+    "upstreamSnapshots": [
+      {
+        "snapshot": "run-3f1c2a9e-5b7d-4c11-9e2a-6d8b0f4a7c21",
+        "sourceType": "SCHOLARCHAIN"
+      }
+    ]
+  },
+  "queryId": "qp1:71d9fc9e65b5d12122794137f07ce3619df5ac243c4c0643709d112b445fc8b8",
+  "request": {
+    "analysis": {
+      "includeBridgeMetrics": true,
+      "includeCommunities": true,
+      "includePaths": true,
+      "includeTeamSize": true,
+      "rankingMetric": "DISTINCT_COAUTHOR_COUNT"
+    },
+    "constraints": {
+      "institutions": [],
+      "topics": [
+        "distributed systems"
+      ],
+      "venues": [],
+      "yearFrom": 2015,
+      "yearTo": 2026
+    },
+    "mode": "asynchronous",
+    "output": {
+      "includeEvidence": true,
+      "includeScores": true,
+      "includeUncertainty": true
+    },
+    "question": "Which researchers have the most distinct coauthors in distributed systems since 2015, which of them participated in the largest author teams, and which are the strongest bridges between collaboration communities?",
+    "retrieval": {
+      "graphLimit": 100,
+      "maxPathDepth": 6,
+      "vectorLimit": 30
+    }
+  },
+  "requestSha256": "8ee1b949fb15aa568456ab4ab44a90dcb33b26f417014ccd7a1783b830a0b969",
+  "schemaVersion": 1,
+  "stage": "verification",
+  "state": "RUNNING",
+  "updatedAt": "2026-09-14T18:00:12Z",
+  "version": 3
+}
