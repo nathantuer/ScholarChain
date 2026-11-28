@@ -35,6 +35,10 @@ provider "aws" {
       phase        = "phase-07"
       stack        = "neptune-it"
       "cost-guard" = "destroy-after-test"
+      # Phase 12 (I12-1 item 1): the two required tag keys this root lacked. Additive; this root
+      # has never been planned or applied, so no existing resource changes.
+      environment  = "integration-test"
+      "owner-role" = "infra-engineer"
     }
   }
 }

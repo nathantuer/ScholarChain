@@ -77,3 +77,7 @@ hs_err_pid*.log
 /infra/**/crash.*.log
 # Per-run Terraform inputs (review R-I2 finding F9): generated for each run, no secrets.
 /infra/terraform/**/run.auto.tfvars
+# Private Terraform variable files are never committed; committed *.tfvars.example stay tracked (HD-6, Phase 12).
+/infra/terraform/**/*.tfvars
+/infra/terraform/**/*.tfvars.json
+!/infra/terraform/**/*.tfvars.example

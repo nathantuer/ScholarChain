@@ -4,6 +4,34 @@ Sections 1-8 cover the Phase 6 roots `base` and `emr-run`. Sections 9 and 10 cov
 storage integration roots `storage-it` and `neptune-it` (work order I7): Terraform source only,
 formatted and validated, **never planned, applied or deployed by an agent**. Section 11 covers
 the Phase 8 additions to `storage-it` (work order I8-1, human decision H8-5): the same status.
+Sections 12 and 13 cover the Phase 12 roots `foundation`, `network` and `identity` and the
+shared module `modules/naming` (work order I12-1): the same status. Section 14 covers the Phase 12
+roots `data`, `neptune`, `runtime`, `workflow` and `observability`, the `emr-run` extension
+(stage `hadoop`, managed scaling) and the additive `base` lifecycle option (work order I12-2): the
+same status. Section 15 covers the six Phase 12 operational scripts under `scripts/` (work
+order I12-3): authored and syntax-checked offline, **never run against AWS or Terraform by an
+agent**. Companion documents: `PLANNING.md` (plan order for unapplied roots) and
+`REMOTE-STATE.md` (remote-state design, not implemented).
+
+### Roots at a glance (Phase 12)
+
+| Root | Status | Reads | Billable by default |
+|---|---|---|---|
+| `base` | **live** (applied in Phase 6, local state); I12-2 adds one gated lifecycle option whose default changes nothing (section 14.1) | — | no hourly charge (bucket storage only) |
+| `emr-run` | state empty (cluster terminated); I12-2 adds stage `hadoop` and optional managed scaling, Phase 6 graph defaults kept (section 14.4) | `base` | no (exists only per run) |
+| `storage-it` | never planned or applied; Phase 12 adds two tags | `base` | no |
+| `neptune-it` | never planned or applied; Phase 12 adds two tags | `base`, `storage-it` | no (`neptune_enabled = false`) |
+| `foundation` | new, never planned or applied | — | no (budget off) |
+| `network` | new, never planned or applied | `base` | no (interface endpoints and ingress off) |
+| `identity` | new, never planned or applied | `base` | the secret, once it exists ([U] price) |
+| `data` | new (I12-2), never planned or applied | `base` | no (on-demand tables, empty indexes; storage only) |
+| `neptune` | new (I12-2), never planned or applied | `base`, `network`, `data` | no (`neptune_enabled = false`) |
+| `runtime` | new (I12-2), never planned or applied | `network`, `identity` | no (desired counts 0; ECR storage only) |
+| `workflow` | new (I12-2), never planned or applied | `identity` | no (per transition and request only) |
+| `observability` | new (I12-2), never planned or applied | `network` | no (dashboard and alarms off) |
+
+Order: `base` → (`foundation`, `network`, `identity`, `storage-it`, `data`) → (`neptune-it`,
+`neptune`, `runtime`, `workflow`, `observability`) (`PLANNING.md` sections 1 and 3).
 
 Owner: infra-engineer. Authority: decision register, Phase 6 round 2 ("EMR preparation authorized
 (authoring only)", "EMR path"); background `docs/agent-runs/phase-06/report-I1-infra-engineer.md`.
@@ -458,8 +486,8 @@ source, the file count and the marker SHA-256.
 
 | Pin | Value | Where |
 |---|---|---|
-| Terraform CLI | `= 1.17.0` | `required_version` in the `versions.tf` of `base`, `emr-run`, `storage-it` and `neptune-it` |
-| AWS provider | `= 6.73.0` | `required_providers` in every `versions.tf`; hashes in each `.terraform.lock.hcl` (the two Phase 7 lock files are byte-identical copies of the `base` lock file) |
+| Terraform CLI | `= 1.17.0` | `required_version` in the `versions.tf` of `base`, `emr-run`, `storage-it`, `neptune-it`, `foundation`, `network`, `identity`, `data`, `neptune`, `runtime`, `workflow` and `observability` |
+| AWS provider | `= 6.73.0` | `required_providers` in every `versions.tf`; hashes in each `.terraform.lock.hcl` (the Phase 7 and Phase 12 lock files are byte-identical copies of the `base` lock file, SHA-256 `bb53926c…f7b497a`) |
 | EMR release | `emr-spark-8.2.0` | `emr-run/main.tf` `local.release_label` |
 
 **Ledger question for the human:** CLAUDE.md says every pinned dependency version lives in the
@@ -539,6 +567,8 @@ EMR nodes carry the cluster tags, including `project=scholarchain`, so the insta
 them. Terminated instances disappear from listings about an hour after termination.
 
 ## 7. Security checklist (manual; tfsec and checkov are not installed)
+
+This table covers `base` and `emr-run`. The Phase 12 extension is section 13.8.
 
 | Check | Where |
 |---|---|
@@ -1262,3 +1292,922 @@ approval. Read-only checks afterwards: those of section 9.4, plus
 aws iam get-role --role-name scholarchain-it-embedding-ingest                 # NoSuchEntity
 aws iam get-role --role-name scholarchain-it-semantic-retrieval-ro            # NoSuchEntity (full teardown)
 ```
+
+## 12. Phase 12 foundation (root `foundation`, module `naming`, environment files)
+
+Authority: work order I12-1 item 1; decisions H12-A2, A3, A16
+(`docs/agent-runs/phase-12/decision-register.md`). **Nothing in sections 12 and 13 has been
+planned, applied or deployed. No AWS request of any kind was made to write them.** The agent had
+no documentation server in this session, so every AWS documentation fact in sections 12 and 13
+is `[U]` (from general knowledge, not re-read). Each one names the page to check.
+
+### 12.1 Pins, tags, naming
+
+- The pins are unchanged (H12-A3): Terraform `= 1.17.0` and `hashicorp/aws = 6.73.0` in every
+  new root. The lock files are byte-identical copies of the `base` lock file (section 5).
+- Required tags (I12-1 item 1) through provider `default_tags` in every Phase 12 root:
+  `project=scholarchain`, `environment=<var.environment>` (default `course`),
+  `stack=<root>`, `phase=phase-12`, `cost-guard=<var.cost_guard>` (default
+  `destroy-after-course`), and `owner-role=infra-engineer` (the agent role that owns the
+  Terraform). `storage-it` and `neptune-it` gained the two keys they lacked (`environment =
+  integration-test`, `owner-role`), an additive change in roots without state. Their `phase-07`
+  and `destroy-after-test` values stay.
+- **`base` and `emr-run` keep their single `project` tag.** Adding the other five keys to `base`
+  is an in-place tag update of every live `base` resource. It forces no replacement, but it puts
+  about 20 updates into the drift-check plan. Prefer no change to `base` (I12-1). This is human
+  decision HD-3 (section 13.11). `emr-run` is extended by I12-2.
+- `modules/naming` is a module with no provider and no resources. It is the single source of the
+  names that more than one root needs before the named resource exists: the ECR repository, the
+  ECS cluster, services and families, the log groups, the secret, the state machine, the Cloud
+  Map names, and the route table of SERVICES.md section 2. `identity` computes its policy ARNs
+  from it. The I12-2 roots must take the same names from it.
+
+### 12.2 Budget and cost-allocation tags
+
+- `foundation` creates one `aws_budgets_budget` **only with `budget_enabled = true`** (default
+  false, H12-A16). There is no duplicate budget until the human has checked the account's existing
+  budgets in an approved read-only session (`aws budgets describe-budgets --account-id <id>`;
+  section 2 mentions a $25 monthly account budget from Phase 6 report I1).
+- Defaults: $25, `ANNUALLY` from `budget_period_start` (so earlier project spend counts; H12-A16
+  "including previous and future spend"), actual-spend alerts at 40/60/80/100 %, and a forecast
+  alert at 100 %. All costs of the account are counted unless `budget_filter_by_project_tag =
+  true`. **A budget alerts. It never caps or stops spending.**
+- The notification addresses come only from an uncommitted variable file
+  (`budget_notification_emails`, `sensitive = true`, so plans print `(sensitive value)`).
+- **Cost-allocation tag activation is an account-level Billing setting, and a human action.** In
+  the Billing console, go to Cost allocation tags and activate `project` (and optionally
+  `environment`, `stack` and `cost-guard`). The tags appear there only after a tagged resource has
+  reported usage, and filtering starts only from activation on [U]. The agent does not run the
+  CLI equivalent, because it is a mutating Billing call.
+
+### 12.3 Cost of the foundation
+
+`foundation` with defaults creates nothing ($0). The AWS Budgets price is `[U]`, not looked up:
+the human checks the AWS Budgets pricing page before enabling it.
+
+### 12.4 Environment variable files
+
+`environments/course.tfvars.example` holds every non-secret variable of the Phase 12 roots. Every
+billable flag is at its safe default. Copy it to a private path **outside** the repository (the
+repository `.gitignore` ignores only `emr-run`'s `run.auto.tfvars`, so a copy inside the
+repository could be committed) and pass it with `-var-file`. Only the variables declared by every
+Phase 12 root are active in it, so plans give no undeclared-variable warnings. Root-specific values
+are commented. A gitignore rule for private `*.tfvars` is a suggestion for build-engineer
+(section 13.11, HD-6).
+
+## 13. Phase 12 network and identity (roots `network`, `identity`)
+
+### 13.1 `network`: what it creates
+
+Defaults (no hourly charge): **25 resources.**
+
+| Resource | Count | Notes |
+|---|---|---|
+| `aws_subnet.app` | 2 | `10.42.32.0/24` (us-east-2a) and `10.42.33.0/24` (us-east-2b). Private: no public IP. ECS tasks, the VPC link and the interface endpoints go here. |
+| `aws_subnet.data` | 2 | `10.42.48.0/24`, `10.42.49.0/24`, for the production Neptune subnet group (I12-2) |
+| `aws_route_table.private` + 4 associations | 5 | Local route plus the two gateway-endpoint routes only. No internet gateway route, no NAT gateway (H12-A6). |
+| `aws_vpc_endpoint.s3_gateway` | 1 | Policy: the base run bucket (Get/Put/List/Location) and the ECR layer bucket `prod-us-east-2-starport-layer-bucket` (GetObject) [U] |
+| `aws_vpc_endpoint.dynamodb_gateway` | 1 | Policy: GetItem, PutItem, UpdateItem, Query, DescribeTable on `table/scholarchain-*` of this account |
+| `aws_security_group` | 5 | `ingress-link`, `services`, `endpoints`, `neptune-client`, `neptune` |
+| security-group rules | 9 | Section 13.2. No CIDR anywhere. |
+
+`interface_endpoints_enabled = true` adds one `aws_vpc_endpoint.interface` per entry of
+`interface_endpoint_services` (6 by default), with network interfaces in
+`interface_endpoint_az_count` application subnets (default 1). `ingress_enabled = true` adds 23:
+1 Cloud Map namespace, 5 Cloud Map services, 1 access-log group, 1 HTTP API, 1 VPC link,
+5 integrations, 8 routes and 1 stage.
+
+`base` is read, not changed. The VPC is found from the base public subnet, as `neptune-it`
+does. A precondition stops the plan if the VPC CIDR is not `10.42.0.0/16`.
+
+### 13.2 CIDR plan and subnet choice
+
+| Block | Use | Root |
+|---|---|---|
+| `10.42.0.0/24` | public subnet (EMR) | `base`, live |
+| `10.42.16.0/24`, `10.42.17.0/24` | Neptune IT private subnets | `neptune-it`, never applied |
+| `10.42.32.0/24`, `10.42.33.0/24` | application subnets | `network` |
+| `10.42.48.0/24`, `10.42.49.0/24` | data subnets | `network` |
+
+The validations keep `network` inside `10.42.32.0-10.42.63.255` and forbid a block shared
+between the app and data lists. **Choice: new production data subnets, not the `neptune-it`
+ones.** `neptune-it` is a disposable IT root (`destroy-after-test`): its teardown would remove
+anything placed in its subnets, and H12-A10 keeps IT and production separate. No block overlaps
+another, so there is no overlapping duplicate. `neptune-it` keeps its own route table and S3
+gateway endpoint. No public subnet is added: the HTTP API is a regional AWS endpoint, and its VPC
+link interfaces sit in the private application subnets.
+
+Security-group chain (every rule references a group or an AWS prefix list):
+
+| Group | Inbound | Outbound |
+|---|---|---|
+| `ingress-link` (VPC link ENIs) | none | TCP 8080 to `services` |
+| `services` (ECS tasks) | TCP 8080 from `ingress-link` | TCP 443 to `endpoints`; TCP 443 to the S3 and DynamoDB prefix lists |
+| `endpoints` (interface endpoints) | TCP 443 from `services` | none |
+| `neptune-client` (ECS tasks join it too) | none | TCP 8182 to `neptune` |
+| `neptune` (production cluster, I12-2) | TCP 8182 from `neptune-client` | TCP 443 to the S3 prefix list (bulk loader) |
+
+### 13.3 Runtime dependencies and controlled egress (H12-A6)
+
+There is no NAT gateway, so a private task reaches an AWS service only through an endpoint.
+"Endpoint in us-east-2" below is `[U]` for every interface endpoint: the agent could not read
+the documentation in this session. The plan verifies each one, because `network` looks up every
+enabled interface endpoint service (`data.aws_vpc_endpoint_service`). If a service has no
+endpoint in us-east-2, the plan fails at that lookup, before anything is created.
+
+| Dependency (used by) | Path from the private subnets | VPC endpoint in us-east-2? | Citation to check |
+|---|---|---|---|
+| S3: semantic context, evidence bundles, graph tables (task roles); ECR image layers (Fargate pull) | gateway endpoint `com.amazonaws.us-east-2.s3` | **yes** (evidence: the live `base` root has an S3 gateway endpoint in us-east-2, section 1, applied in Phase 6) | Amazon VPC User Guide, "Gateway endpoints for Amazon S3" |
+| DynamoDB: QuerySession, EvidenceBundle, caches, registry (task roles) | gateway endpoint `com.amazonaws.us-east-2.dynamodb` | [U] (expected yes) | Amazon VPC User Guide, "Gateway endpoints for Amazon DynamoDB" |
+| ECR API: registry auth (Fargate pull) | interface `ecr.api` | [U] (expected yes) | Amazon ECR User Guide, "Amazon ECR interface VPC endpoints (AWS PrivateLink)" |
+| ECR Docker registry: image manifests (Fargate pull) | interface `ecr.dkr` | [U] (expected yes) | same page; it also names the S3 layer bucket the gateway policy allows |
+| CloudWatch Logs: awslogs driver (execution role) | interface `logs` | [U] (expected yes) | CloudWatch Logs User Guide, "Using CloudWatch Logs with interface VPC endpoints" |
+| Secrets Manager: injection of `SCHOLARCHAIN_API_KEY_HASHES` at task start (execution role) | interface `secretsmanager` | [U] (expected yes) | Secrets Manager User Guide, "Using an AWS Secrets Manager VPC endpoint"; ECS Developer Guide, Fargate platform 1.4.0 networking for secrets and image pull through the task ENI [U] |
+| S3 Vectors: QueryVectors, GetVectors (query-api, query-worker) | interface `s3vectors` | **[U] (unknown; escalated, C1)** | S3 User Guide, S3 Vectors, "AWS PrivateLink" section, if one exists |
+| Bedrock runtime: InvokeModel for the generation model and Titan query embeddings (query-api, query-worker; gated) | interface `bedrock-runtime` | [U] (expected yes) | Bedrock User Guide, "Use interface VPC endpoints (AWS PrivateLink)" |
+| Neptune: openCypher reads (query-api, query-worker, graph-api) | inside the VPC, data subnets, TCP 8182 | not needed | — |
+| STS | not needed: task credentials come from the ECS container credential endpoint, and no code calls AssumeRole [U] | `sts` allowed in the variable, off | ECS Developer Guide, "Task IAM role" |
+| ECS control plane for Fargate tasks | not needed for Fargate [U] (the `ecs`, `ecs-agent` and `ecs-telemetry` endpoints are for the EC2 launch type) | — | ECS Developer Guide, "Amazon ECS interface VPC endpoints" |
+| SQS, Step Functions, CloudWatch metrics | not used by any implemented service code (SQS integration is SWO-3) | `sqs`, `states` and `monitoring` allowed, off | — |
+| Voyage embedding fallback (H8-2, non-AWS) | **no path**: there is no NAT and no internet route | none possible | escalated, C10 |
+
+**Private DNS of the interface endpoints is VPC-wide (review R-P12-1 m2; HD-17).** The interface
+endpoints set `private_dns_enabled = true` (`network/endpoints.tf`). Private DNS applies to the
+whole `base` VPC [U], not only to the application subnets: while the endpoints exist, the public
+names of `logs`, `secretsmanager`, `ecr.api`, `ecr.dkr`, `bedrock-runtime` and `s3vectors` (and
+`sts` or `monitoring` if they are added) resolve to the endpoint addresses from the live EMR public
+subnet and the `neptune-it` subnets too. The `endpoints` security group admits TCP 443 only from
+the `services` group (section 13.2), so any non-ECS caller of those services in the VPC (an EMR
+node, a `neptune-it` client) would have its connection dropped instead of reaching the public
+endpoint. Whether a default EMR cluster calls any of them is [U]. **Operating rule: enable
+`interface_endpoints_enabled` only for an approved runtime window, never while an EMR run is
+active** (and destroy `emr-run` before a runtime window starts). No rule admits the EMR groups;
+whether to keep this documented rule or admit the EMR groups in a reviewed `network` change is
+HD-17 (section 16).
+
+### 13.4 Interface endpoint cost (`[U]`, not from the Pricing API or a documentation read)
+
+From general knowledge, to be verified by the human on the AWS PrivateLink pricing page: about
+$0.01 per endpoint per AZ per hour, plus about $0.01 per GB processed, in us-east-2. With the 6
+default endpoints in 1 AZ, that is about $0.06 per hour (about $1.44 per day). In 2 AZs it is
+about $0.12 per hour. **A forgotten enabled set costs about $43 per month in 1 AZ, above the $25
+project budget.** So `interface_endpoints_enabled` defaults to false, and it is enabled only for
+an approved runtime window, together with ECS desired counts above 0 (I12-2). Without it, no ECS
+task can pull its image or read its secret. That is safe: the task fails to start and costs
+nothing.
+
+### 13.5 Ingress: API Gateway HTTP API, VPC link and Cloud Map (H12-A5)
+
+Built (behind `ingress_enabled`, default false):
+
+1. A Cloud Map private DNS namespace `<environment>.scholarchain.internal` in the base VPC,
+   with one Cloud Map service per routed role: `query-api`, `jobs-api`, `evidence-api`,
+   `graph-api`, `explain-api`. Records are SRV (TTL 10 s, multivalue), with a custom health
+   check, so ECS reports task health. The I12-2 ECS services register into them through
+   `service_registries` (container name and port 8080).
+2. A VPC link (HTTP API type) in the two application subnets, in the `ingress-link` group.
+3. One `HTTP_PROXY` private integration per routed role (`connection_type = VPC_LINK`,
+   `integration_uri` = the Cloud Map service ARN, payload format 1.0, timeout 30 s).
+4. One explicit route per public route of SERVICES.md section 2 (8 routes; `modules/naming`
+   `public_routes`). There is **no `$default` route and no `{proxy+}` route.** `/metrics`,
+   `/healthz`, `/readyz` and unknown paths therefore get API Gateway's own 404 and never reach a
+   service. `/metrics` is not publicly routed (H12-A15).
+5. A `$default` stage with auto-deploy and throttling (rate 10/s, burst 20), and an access log of
+   `$context` fields only. No header is logged, so an `Authorization` value is never logged.
+
+| Requirement | Design | Status |
+|---|---|---|
+| The HTTP API VPC link integrates with Cloud Map for ECS | Private integration whose URI is a Cloud Map service ARN; API Gateway discovers healthy instances itself | [U], from general knowledge (API Gateway Developer Guide, "Working with private integrations for HTTP APIs"; ECS Developer Guide, "Service discovery"). **Not verified from documentation in this session (C5).** |
+| Routes map to the six services | 8 routes to 5 roles; `query-worker` has no route (it only polls jobs) | done in code |
+| Bearer authentication preserved | Routes use `authorization_type = NONE`. The services authenticate every request themselves (SERVICES.md section 5). The proxy integration forwards the request headers, `Authorization` included, unchanged | [U] (C6) |
+| Path parameters with `%2F` | SERVICES.md section 2 requires the raw, percent-encoded path. DOI work IDs contain `/` (`w1:doi:10.5555%2Ffixture-1`) | **[U] (C3)**: whether HTTP API matches `{nodeId}` on an encoded `%2F` and forwards it unchanged |
+| Pricing | HTTP API: per million requests. VPC link for HTTP APIs: no extra charge. Cloud Map: the private DNS namespace's Route 53 private hosted zone (monthly), plus DNS queries and discovery calls. Access-log ingestion and storage (CloudWatch Logs). | **All [U]**: verify on the API Gateway, Cloud Map, Route 53 and CloudWatch pricing pages. The idle cost is expected to be the hosted zone only (about $0.50 per month [U]). |
+
+Because the documentation verification required by I12-1 could not be performed in this session,
+**ingress stays off by default, and H12-A5 is not yet confirmed.** See C3-C6 in section 13.7.
+
+### 13.6 Identity: what it creates (19 resources, no hourly charge)
+
+| Resource | Count | Notes |
+|---|---|---|
+| `aws_secretsmanager_secret.api_key_hashes` | 1 | `scholarchain/<env>/services/api-key-hashes`. **The container only: no value, no version, no `aws_secretsmanager_secret_version`.** AWS managed key `aws/secretsmanager`. Recovery window 7 days. |
+| `aws_iam_role.task_execution` + inline policy | 2 | Shared by the six task definitions |
+| `aws_iam_role.task` + inline policy | 12 | One per service role |
+| `aws_iam_role.step_functions` + inline policy | 2 | Bounded pipeline state machine (I12-2) |
+| `aws_iam_role.deployment` + inline policy | 2 | deploy.sh and rollback.sh (I12-3) |
+
+Reused, not duplicated: the EMR service role, instance role and instance profile (`base`, whose
+ARNs are passed through as outputs) and the storage loader roles (`storage-it`).
+
+### 13.7 Unresolved connectivity items (for escalation, H12-A6)
+
+| ID | Item | Effect if unresolved | Options for the human |
+|---|---|---|---|
+| C1 | S3 Vectors interface endpoint in us-east-2 [U] | Semantic retrieval fails from private subnets (plan fails at the endpoint lookup when enabled) | (a) confirm and keep; (b) drop `s3vectors` from the list and run without semantic retrieval; (c) a NAT gateway (hourly cost [U], rejected by default by H12-A6) |
+| C2 | Bedrock model availability: the Claude Haiku 4.5 model ID, and whether us-east-2 needs a cross-Region inference profile [U] | No live synthesis. The model grant stays off (`model_invoke_enabled = false`). | Human approves the model ARNs and budget; the grant lists the profile ARN and the foundation-model ARN in every destination Region |
+| C3 | `%2F` inside path parameters through the HTTP API (match and forward) [U] | Graph, evidence and explain requests for IDs that contain `/` (DOI work IDs) may 404 at the gateway or reach the service decoded | Verify with a smoke test before relying on it. If it fails, this is a service-engineer contract decision (escalate), not an infrastructure workaround. |
+| C4 | Integration timeout maximum 30 s [U] equals `query.sync-timeout-ms` 30 s | A synchronous query that uses its whole deadline gets the gateway's 503/504 instead of the service's typed 504 | service-engineer sets a deployed `sync-timeout-ms` below 30 s (for example 25 s), or clients use the asynchronous mode |
+| C5 | HTTP API private integration with Cloud Map SRV records registered by ECS [U] | Ingress does not reach the tasks | Verify from documentation and with the first approved smoke test |
+| C6 | `Authorization` forwarded unchanged without an authorizer [U] | Every authenticated route answers 401 | Verify with the smoke test (an authenticated GET) |
+| C7 | HTTP API access logging needs no account-level CloudWatch role (unlike REST APIs) [U] | Stage creation fails at apply | Verify from documentation; else add the documented permission in a reviewed change |
+| C8 | The ECR layer bucket name `prod-us-east-2-starport-layer-bucket` in the S3 gateway policy [U] | Image pull fails (the task does not start) | Verify from the ECR PrivateLink page |
+| C9 | The services' `aws` backend is not wired (SWO-1) | No live runtime regardless of network | SWO-1 (service-engineer, Phase 13) |
+| C10 | No egress to non-AWS endpoints (the Voyage fallback, H8-2) | The fallback is unusable in the deployment | Accept Bedrock-only, or approve a NAT gateway |
+
+### 13.8 Security checklist (Phase 12 extension; no scanner installed)
+
+| Check | Where | Result (by reading the code; no plan run) |
+|---|---|---|
+| No `0.0.0.0/0` ingress or egress | `network/security-groups.tf` | Every rule uses `referenced_security_group_id` or `prefix_list_id`; there is no `cidr_ipv4` or `cidr_ipv6` |
+| No NAT gateway, no IGW route on private subnets | `network/subnets.tf` | None declared; `map_public_ip_on_launch = false` |
+| `/metrics` not public | `network/ingress.tf`, `modules/naming` | Explicit routes only; no `$default` or greedy route |
+| No secret value | `identity/api-key-secret.tf` | Secret container only; no version resource; no value variable |
+| Secrets referenced by ARN | `identity/runtime-roles.tf` | `GetSecretValue` on the one secret ARN |
+| Personal data out of plans | `foundation/variables.tf` | `budget_notification_emails` is `sensitive` |
+| Least-privilege IAM | `identity/*.tf`, section 13.9 | No `*` action. `*` resource only for `ecr:GetAuthorizationToken` (x2), `ecs:DescribeTaskDefinition`, `ecs:ListTasks` (with an `ecs:cluster` condition), `ec2:DescribeVpcEndpoints` (deployment role, read-only, for the deploy.sh endpoint check; IR12-3, review R-P12-1 M1) and the Step Functions log-delivery actions, none of which supports resource-level permissions [U]. The Step Functions role has `elasticmapreduce:DescribeStep` only. |
+| Confused-deputy protection | ECS and Step Functions trust policies | `aws:SourceAccount` plus `aws:SourceArn` |
+| Deployment role separate from runtime | `identity/pipeline-deploy-roles.tf` | Trusts only `trusted_principal_arns` (no account root); no data, secret, model, IAM, `RegisterTaskDefinition`, `iam:PassRole`, `ecs:TagResource` or `ecs:ListTagsForResource` access (HD-16, decided H12-E3) |
+| No customer-managed KMS key | all Phase 12 roots | None; AWS-managed encryption (H12-A7) |
+| Endpoint policies | `network/endpoints.tf` | S3 and DynamoDB gateway policies restricted; interface endpoints keep the default policy (access is limited by IAM and the endpoints group), a possible later hardening |
+| Bounded defaults | all Phase 12 roots | Budget, interface endpoints, ingress, model grant, Neptune grant: all off |
+
+### 13.9 IAM grants (identity) and their sources
+
+Task roles. ARNs are computed from names: tables `<table_prefix>-<suffix>` (default null, which
+means `module.naming.table_prefix` = `scholarchain-<environment>`, the `data` root's tables; the
+suffixes come from `module.naming.table_suffixes`), the vector bucket (default null, which means
+`module.naming.vector_bucket_name` = `scholarchain-<environment>-vectors`) with its five indexes,
+and the base bucket prefixes under `store_root_prefix` and `graph_root_prefix` (IR12-3, I12-4
+items 1-6).
+
+| Role | Statement | Actions | Resources | Condition |
+|---|---|---|---|---|
+| query-api, query-worker | QuerySessionReadWrite | GetItem, PutItem, UpdateItem, Query | `-query-session` | LeadingKeys `run1:*`, `AUDIT#*`, `JOB#*`, `JOBQ#*`, `IDEMPOTENCY#*`, `TRACE#*` |
+| | EvidenceBundleReadWrite | GetItem, PutItem, Query | `-evidence-bundle` | LeadingKeys `qp1:*`, `EVIDENCE#*` |
+| | ReadCaches | GetItem, Query | `-entity-link-cache`, `-researcher-metric-cache`, `-artifact-registry` | — |
+| | ListRunBucket | s3:ListBucket | the base run bucket ARN only | — (unconditioned, H12-E4 O-1 option A; see the note below) |
+| | ReadStoreObjects | s3:GetObject | `semantic-context/*`, `reports/evidence-bundles/*`, `<graph root>/*` | — |
+| | WriteLargeEvidenceBundles | s3:PutObject | `reports/evidence-bundles/*` (bundles above 300 KB, STORAGE.md 4.4) | — |
+| | QueryProductionIndexes | s3vectors:QueryVectors, GetVectors | the five index ARNs | — |
+| | NeptuneReadOpenCypher (only with `neptune_cluster_resource_id`) | neptune-db:ReadDataViaQuery | `arn:aws:neptune-db:us-east-2:<acct>:<cluster resource id>/*` | QueryLanguage `opencypher` (IgnoreCase) |
+| | InvokeApprovedModels (only with `model_invoke_enabled`) | bedrock:InvokeModel | `generation_model_arns` + the Titan V2 ARN | — |
+| jobs-api | ReadJobsAndAnswers / ReadBundles / ListRunBucket / ReadLargeEvidenceBundles | GetItem, Query; s3:ListBucket; s3:GetObject | `-query-session` (`JOB#*`, `run1:*`), `-evidence-bundle` (`qp1:*`), the base run bucket, `reports/evidence-bundles/*` | LeadingKeys; ListBucket unconditioned (no graph read) |
+| evidence-api | ReadEvidence / ListRunBucket / ReadLargeEvidenceBundles | GetItem, Query; s3:ListBucket; s3:GetObject | `-evidence-bundle` (`qp1:*`, `EVIDENCE#*`), the base run bucket, `reports/evidence-bundles/*` | LeadingKeys; ListBucket unconditioned |
+| graph-api | ReadArtifactRegistry; NeptuneReadOpenCypher (gated) | GetItem, Query; ReadDataViaQuery | `-artifact-registry`; the cluster | as above |
+| explain-api | ReadAuditsTracesAnswers | GetItem, Query | `-query-session` (`AUDIT#*`, `TRACE#*`, `run1:*`) | LeadingKeys |
+
+Sources: SERVICES.md section 7 (which repositories each role calls); STORAGE.md sections 4.3,
+4.4, 17.8 and 18 (keys, tables, `AUDIT#`), 18.9 (the runtime IAM open item: GetItem, PutItem,
+UpdateItem and Query on QuerySession and EvidenceBundle, plus the prefixes); and
+`ports/KeyValueTable.scala` (get, put, update, query, batchPut; there is no delete). Items to
+confirm with storage-engineer and service-engineer when SWO-1 wires the `aws` backend
+(`[U]`): whether graph-api reads ArtifactRegistry directly; whether the workflow reads
+`run-ledger` (not granted); and whether `neptune-db:GetQueryStatus` is needed (not granted; the
+work order allows ReadDataViaQuery only).
+
+**`s3:ListBucket` on the task roles (review R-P12-1 M2; O-1 resolved by H12-E4, option A, in
+IR12-5).** Without `s3:ListBucket`, S3 answers a `GetObject` of a missing key with 403, which the
+storage adapters classify as AUTHORIZATION instead of FILE_MISSING or absent
+(`modules/storage/STORAGE.md` section 14 item 28, about lines 1902-1907: S3 is expected to answer
+404 `NoSuchKey` only when the caller holds `s3:ListBucket` on the bucket). Section 9.1 (review
+R-P7 m3) records that object requests carry no `s3:prefix` key, so a prefix-conditioned ListBucket
+(the IR12-3 form) is not expected to count for that check. The grant is therefore one
+**unconditioned** `s3:ListBucket` statement (`ListRunBucket`) on the base run bucket ARN only, for
+exactly query-api, query-worker, jobs-api and evidence-api; graph-api and explain-api read no S3
+and get none. This is the same form the `data` and `storage-it` loader roles hold. No other bucket,
+no new object action, no write or delete action was added.
+
+**Trade-off (accepted by the human, H12-E4).** These four roles can list every object key name in
+the run bucket (for example `input/`, `output/`, `emr-logs/`, `spark-events/` key names). They
+cannot read the contents of other objects: `s3:GetObject` and `s3:PutObject` stay limited to the
+prefixes in the table above. **Live AWS verification of the 404 behaviour remains required**
+(SWO-4, the first approved `RequiresAws` window); until then it is [U].
+
+Execution role: `ecr:GetAuthorizationToken` (`*`); BatchCheckLayerAvailability,
+GetDownloadUrlForLayer and BatchGetImage on the one repository; `logs:CreateLogStream` and
+`PutLogEvents` on `arn:aws:logs:us-east-2:<account>:log-group:<name>:*` for the six service log
+groups (review R-P12-1 m5: the documented ARN form for log-stream actions, [U]; replaces the earlier
+`:log-stream:*` form); `secretsmanager:GetSecretValue` on the one secret. No `kms:Decrypt` is
+granted, because the secret uses the AWS managed key [U].
+
+Step Functions role (IR12-3, I12-4 items 7-10): `elasticmapreduce:DescribeStep` only, on EMR
+clusters tagged `project=scholarchain` (statement `DescribeStepsOnProjectClusters`), and log
+delivery (`*`). The state machine is watch-only (`workflow/states.tf` calls only
+`aws-sdk:emr:describeStep`), so AddJobFlowSteps, CancelSteps and the `.sync` managed EventBridge
+rule grants were removed. It has no RunJobFlow, no TerminateJobFlows, no scaling and no PassRole:
+cluster capacity stays with the reviewed EMR Terraform (H12-A13). A launching state machine
+(HD-11) would be a reviewed change to this policy.
+
+Deployment role: ECR push and inspection on the one repository, including
+`ecr:DescribeRepositories` (IR12-3, review R-P12-1 M1: deploy.sh and rollback.sh read the
+repository URI); `ec2:DescribeVpcEndpoints` on `*` (statement `DescribeVpcEndpointsReadOnly`; no
+resource-level permission [U]; read-only; deploy.sh `prerequisite-endpoints`); UpdateService and
+DescribeServices on the six service ARNs; DescribeClusters; ListTasks (cluster condition);
+DescribeTasks on the cluster's tasks; DescribeTaskDefinition (`*`); FilterLogEvents and
+GetLogEvents on `log-group:<name>:*` of the six service log groups (m5). **Not granted (HD-16,
+decided H12-E3):** `ecs:RegisterTaskDefinition`, `iam:PassRole`, `ecs:TagResource`,
+`ecs:ListTagsForResource` (section 15.3). **Residual:** `ecs:UpdateService` can also change
+`desiredCount`, and there is no IAM condition key for it (capacity, HD-5).
+
+Data store names: since IR12-3 the defaults follow `modules/naming`, so the task policies name the
+`data` root's stores (`scholarchain-<environment>-<suffix>`, `scholarchain-<environment>-vectors`)
+without any override. An explicit `table_prefix` and `vector_bucket_name` (for example
+`scholarchain-it` and `scholarchain-it-vectors`) scope them to the `storage-it` stores instead.
+`production_index_names` is unchanged (equal to `keys(module.naming.production_indexes)`). The
+`data_store_names` output records the resolved names the policies are scoped to.
+
+### 13.10 Human-only steps (after a recorded approval; never by an agent)
+
+1. Plan in the order of `PLANNING.md` section 3, review against section 13.8 and `PLANNING.md`
+   section 5, and record the checksums.
+2. Apply `network` and `identity` (and `foundation` if the budget is wanted).
+3. **Set the secret value** (outside Terraform, never in a file in the repository). Enter it
+   with the console, or with
+   `aws secretsmanager put-secret-value --secret-id <api_key_hashes_secret_arn> --secret-string file://<private file outside the repository>`
+   holding the JSON array of `{"id", "sha256", "scopes"}` (hashes only, SERVICES.md section 5).
+   Then delete the private file. Until a value is set, a task fails to start (fail closed).
+4. After the production Neptune root (I12-2) is applied, set `neptune_cluster_resource_id` from
+   its output and re-plan `identity` (3 policies change in place).
+5. Only for an approved runtime window: `interface_endpoints_enabled = true`, ingress if wanted,
+   ECS desired counts above 0 (I12-2), then back to the defaults at the end of the window.
+
+### 13.11 Human decisions needed (I12-1)
+
+| ID | Decision |
+|---|---|
+| HD-1 | Confirm or reject the ingress design (H12-A5) after documentation verification of C3, C5, C6 and C7, and the pricing. The agent could not read the documentation in this session. |
+| HD-2 | C1 (S3 Vectors endpoint), C2 (model ARNs and budget), C10 (Voyage fallback without egress): the options in section 13.7 |
+| HD-3 | Whether to add the five missing required tags to the live `base` root (an in-place tag update, no replacement) or leave `base` untouched |
+| HD-4 | Whether to enable the budget (`budget_enabled`), after checking the existing account budgets; and when to activate cost-allocation tags |
+| HD-5 | Capacity: the deployment role can change ECS desired counts (no IAM condition exists). Accept, with scripts and approvals as the guard (I12-3), or require Terraform-only capacity changes. |
+| HD-6 | A `.gitignore` rule for private variable files (`/infra/terraform/**/*.tfvars`, keeping `*.tfvars.example`) is build-engineer's (`.gitignore` owner) |
+| HD-7 | P7: plan permissions and the remote-state migration (`REMOTE-STATE.md`), when wanted |
+| HD-8 | Interface endpoints in 1 AZ (default, cheaper, cross-AZ traffic) or 2 AZs |
+| HD-17 | VPC-wide private DNS of the interface endpoints (section 13.3, review R-P12-1 m2): keep the documented operating rule (endpoints only in runtime windows, never during an EMR run), or admit the EMR groups to the `endpoints` group in a reviewed `network` change |
+
+All human decisions HD-1 to HD-18 are consolidated in section 16.
+
+### 13.12 Phase 7, 8 and 10 prerequisites (H12-C)
+
+| Prerequisite | Source | Status after I12-1 |
+|---|---|---|
+| Runtime IAM: GetItem, PutItem, UpdateItem, Query on QuerySession and EvidenceBundle, with the `JOB#`, `JOBQ#`, `IDEMPOTENCY#`, `TRACE#` and `EVIDENCE#` prefixes (plus `run1:`, `AUDIT#`, `qp1:`) | STORAGE.md 17.8, 18.9 | **Addressed** in `identity` (section 13.9) |
+| Runtime writes to QuerySession and EvidenceBundle | section 9.1 open item; STORAGE.md 4.3 | **Addressed** (query-api, query-worker task roles) |
+| ECS task trust of the runtime roles | section 9.1 open item | **Addressed** (new per-role task roles trust `ecs-tasks.amazonaws.com` with SourceAccount and SourceArn; the IT runtime role of `storage-it` is unchanged) |
+| API key hashes in Secrets Manager by ARN (`auth.keys-secret-arn`, `auth.keys-env`) | SERVICES.md 5, 6 | **Addressed** (secret container and execution-role read; the value is a human step, section 13.10) |
+| `/metrics` not public | SERVICES.md 9 (D10-D9), H12-A15 | **Addressed** (no public route) |
+| TTL on `expiresAt` for QuerySession | STORAGE.md 4.3, 18.9 | **Addressed by I12-2** (`data/dynamodb.tf`, section 14.3) |
+| Neptune query-timeout parameter | STORAGE.md 18.9 | **Addressed by I12-2** (`neptune/neptune.tf`, both parameter groups, 15,000 ms; section 14.5) |
+| Neptune in-VPC client choice | section 10.3, H12-A9 | **Human decision** (O12-2): options and a recommendation in section 14.5, not implemented |
+
+## 14. Phase 12 data, compute, workflow, observability, cost and safety (work order I12-2)
+
+Authority: work order I12-2; decisions H12-A1 to A16 and H12-E1
+(`docs/agent-runs/phase-12/decision-register.md`). **Nothing in this section has been planned,
+applied or deployed. No AWS request of any kind was made to write it.** No documentation or
+registry server was available to the agent, so every AWS documentation and price fact here is
+`[U]` (from general knowledge, not re-read) unless it cites a verified source. The only verified
+prices are the Phase 6 Pricing API rates of section 2 (report I1, us-east-2).
+
+**Guard block during I12-2 (H12-E1).** A Bash edit of `identity/variables.tf`, `main.tf` and
+`outputs.tf`, which would have made identity's data-store defaults follow the `data` root and
+narrowed the Step Functions policy, was blocked by the guard ("Bash command mutates Terraform
+state"). It was not retried by any other means. **Resolved in IR12-3** (human decision H12-E3,
+I12-4 sections A-C applied with the Edit tool only): identity's `table_prefix` and
+`vector_bucket_name` now default to the `modules/naming` (`data`) names, so no override is needed
+for the course environment, and the Step Functions policy grants `elasticmapreduce:DescribeStep`
+only (AddJobFlowSteps, CancelSteps and the `.sync` managed-rule grants were removed; section 13.9,
+HD-14).
+
+### 14.1 Data lake (category 4): one bucket, prefixes per data class
+
+No new bucket. The live `base` run bucket already has SSE-S3, all four public-access-block
+settings, BucketOwnerEnforced, a TLS-only policy and `force_destroy = false`. A second bucket would
+add a second policy, lifecycle and public-access configuration to keep in step and buys no
+isolation that the prefix-scoped role policies do not already give.
+
+| Data class | Prefix in the base bucket | Writer (role) | Readers | Lifecycle | Versioning need |
+|---|---|---|---|---|---|
+| Raw source datasets (DBLP, OpenAlex, Crossref, ORCID) for EMR | `input/raw/<source>/<snapshot>/` (convention; any key under `input/` works) | the human (upload) | EMR instance role (`input/*` read-only) | none (provenance; the human deletes) | no: written once by the human |
+| Uploaded curated Hadoop tree (Phase 6) | `input/hadoop/` | the human | EMR (GraphRun) | none | no |
+| Curated Hadoop output from EMR (AG-09) | `output/hadoop/curated/`, with `rejects/`, `reports/` (run evidence) and `_work/` (scratch) beside it (HADOOP.md "Hadoop-owned directories") | EMR stage `hadoop` (`output/*`) | EMR stage `graph` (`--curated-root s3a://<bucket>/output/hadoop`), the human (fetch for ER) | none (scratch expiry not implemented, below) | no: the pipeline never overwrites (manifest create-only) |
+| Entity-resolution root | `input/er/` | the human (upload after the local ResolveRun) | EMR stage `graph` | none | no |
+| Graph output | `output/graph/graph/run=<label>/` | EMR stage `graph` | loaders, ingest, runtime task roles (`<graph root>/*` read) | none | no: GraphRun publishes once with `_RUN_COMPLETE.json` |
+| RAG semantic context | `scholarchain/semantic-context/` | data loader and ingest roles (put-if-absent) | query-api, query-worker | none | no: keys never overwritten |
+| Evidence bundles and reports | `scholarchain/reports/` (incl. `evidence-bundles/`, `embedding-ingest/`) | loaders, ingest, query roles (large bundles) | runtime roles | **never expired** (evidence) | no: put-if-absent |
+| Artifacts | `jars/`, `config/` | the human (upload script refuses to overwrite) | EMR | none | no |
+| Logs | `emr-logs/` (EMR log URI), `spark-events/` (event logs), `scholarchain/logs/` | EMR, loaders | the human | `emr-logs/` 30 days (existing rule); **`spark-events/` never expired** (section 1.4) | no |
+| Scratch | `work/`, `output/hadoop/_work/` | EMR | EMR | none (not implemented, below) | no |
+
+**Lifecycle (`base` unchanged, H12-E4).** `base` is byte-identical to `ec051a6`: its lifecycle
+configuration keeps exactly the existing rules (`emr-logs/` expiry and the incomplete-multipart
+abort), so the `base` drift-check plan is **No changes**. Scratch expiry for `work/` and
+`output/hadoop/_work/` is not implemented in `base` (H12-E4, HD-9). If it is ever needed, it is a
+later reviewed change outside the live lifecycle resource, approved by the human. The lifecycle
+stays one document managed by `base` only; no other root manages the bucket's lifecycle or policy.
+
+No file in `base` changed in Phase 12.
+
+**Versioning: off for every class (unchanged).** Every writer is create-only or put-if-absent, so
+versioning would protect against no overwrite that the code can make; it would keep every deleted
+or superseded object as a billable noncurrent version, and once enabled a bucket can only be
+suspended, never returned to "never versioned". Deletion safeguards instead: no role except the
+EMR instance role has `s3:DeleteObject`, and that role only on `output/*`, `work/*`, `emr-logs/*`
+and `spark-events/*`; `force_destroy = false`; the guard blocks agent S3 deletes. A persistent
+environment that needs recovery from human error should enable versioning in a reviewed `base`
+change (HD-9).
+
+**Glue: not used.** No Athena query, Glue job or crawler reads the lake; Spark and the loaders read
+fixed layouts by path (CuratedLayout, the graph load manifests), so a catalog would be unused.
+
+### 14.2 Resources per root (counted from the code; no plan was run)
+
+| Root | Defaults | With flags |
+|---|---|---|
+| `base` | 0 changes | — (no flags; unchanged from `ec051a6`, H12-E4) |
+| `emr-run` | 1 (`aws_emr_cluster.graph_run`), as in Phase 6 | 2 with `managed_scaling_enabled` (`aws_emr_managed_scaling_policy.run`) |
+| `data` | 12: 6 tables, 1 vector bucket, 5 indexes | +2 with `loader_role_enabled`, +2 with `embedding_ingest_enabled` |
+| `neptune` | 5: subnet group, cluster parameter group, instance parameter group, bulk-loader role and policy | +2 with `neptune_enabled` (cluster, instance), +1 when the `data` loader role also exists |
+| `runtime` | 21: ECR repository and lifecycle policy, ECS cluster, 6 log groups, 6 task definitions, 6 services (desired 0) | — (Cloud Map registration is an attribute of the 5 routed services) |
+| `workflow` | 7: log group, state machine, 2 queues, redrive-allow policy, 2 queue policies | — |
+| `observability` | 0 | 1 dashboard; 7 alarms (+1 API with ingress, +1 Neptune with monitoring) |
+
+### 14.3 DynamoDB (`data`, category 6)
+
+Six tables (`scholarchain-<environment>-<suffix>`, suffixes of STORAGE.md section 4; checked
+against `storage-it/dynamodb.tf` and STORAGE.md section 18: Phase 10 added item kinds, not
+tables). `pk`/`sk` strings, no index, on demand (no idle charge; provisioned capacity would bill per
+hour). **TTL on `expiresAt` for QuerySession only** (job hints and idempotency records, STORAGE.md
+sections 4.3, 18.9); no other table has a transient item. **PITR and deletion protection:**
+`stateful_protection_enabled`, default false for the disposable course environment (PITR bills per
+GB-month [U]; every table is rebuilt from S3 or holds per-request records; protection would block
+the end-of-course destroy). A precondition refuses `cost_guard = persistent` without it (H12-A8).
+
+The `data` loader and ingest roles mirror the `storage-it` ones (sections 9.1, 11.2), scoped to
+these names and off by default. The runtime task roles are in `identity` (section 13.9); since
+IR12-3 identity's defaults already name these tables and this vector bucket (`modules/naming`).
+
+### 14.4 EMR (`emr-run`, category 5)
+
+`emr-run` now takes `stage = "graph"` (default) or `"hadoop"`.
+
+- **Phase 6 reproducibility.** With the e301 `run.auto.tfvars` and every new variable at its
+  default, the cluster name, release, instance groups, step (name, arguments, timeout wrapper),
+  configurations, tags and bounds are those of Phase 6. The one difference is `applications =
+  ["Hadoop", "Spark"]` (was `["Spark"]`): EMR installs Hadoop on every cluster and Spark on YARN
+  depends on it [U], so this is expected to change nothing on the nodes; the plan shows it, and
+  each run is a new cluster anyway. `graph_run_id`, `hadoop_run_id` and `er_run_id` are now
+  nullable; a precondition requires all three for stage graph, so a missing ID still stops the plan.
+- **Stage hadoop (AG-09).** Arguments read from `HadoopDriver.scala` and HADOOP.md (not changed):
+  `--config <local file>` (read with java.nio `Paths.get`, so it must be local), `--input
+  <source>:<snapshot>:<uri>` (repeatable; URIs, read through S3A), `--run-id`, `--started-at`,
+  `--code-version`. Steps, all `TERMINATE_CLUSTER`, all wrapped in `timeout`:
+  1. `hadoop fs -copyToLocal s3://<bucket>/<jar_key> /tmp/scholarchain-hadoop-<label>.jar` (bound `fetch_timeout_seconds`, default 300 s);
+  2. the same for `<config_key>` to `/tmp/scholarchain-hadoop-<label>.conf`;
+  3. `bash -c 'printf ... | sha256sum --check --strict -' <jar_sha256> <jar path>` (values passed as positional parameters, never in the script text; 120 s);
+  4. `timeout --kill-after=120 2700 hadoop jar <jar> scholarchain.hadoop.pipeline.HadoopDriver --config <conf> --input ... --run-id <hadoop_run_id> --started-at <started_at> --code-version <git sha>`.
+
+  Worst case: 2 x (300 + 30) + 130 + 2,820 = 3,610 s (about 60 minutes), plus provisioning. The
+  configuration's `scholarchain.hadoop.output-root` must be `s3a://<bucket>/output/hadoop` (or
+  another `output/` prefix): the instance role writes only `output/*`, `work/*`, `emr-logs/*`,
+  `spark-events/*`. Terraform cannot read the file; the run fails with an access error otherwise.
+  The graph stage then reads it with `hadoop_input_prefix = "output/hadoop"` (now accepted).
+- **Managed scaling** (`managed_scaling_enabled`, default false): `aws_emr_managed_scaling_policy`
+  on the core group, minimum `core_instance_count` (default 1), maximum `managed_scaling_max_units`
+  (default 3, allowed 2 or 3, must exceed the minimum), all on-demand. The limits count core and
+  task nodes, not the primary [U]. No Spot (no failure handling is implemented). Scale-in of core
+  nodes decommissions HDFS data nodes, which EMR does gracefully [U]; the jobs keep their data in
+  S3. The graph stage has a fixed executor count (dynamic allocation off), so scaling is meant for
+  the hadoop stage and the Phase 15 experiments.
+- **Kept:** idle auto-termination 900 s, `keep_job_flow_alive_when_no_steps = false`, termination
+  protection off, log URI `s3://<bucket>/emr-logs/`. **No bootstrap action** (nothing to install:
+  the jars are fat jars and the steps use only `hadoop`, `bash`, `sha256sum` and `timeout`).
+- **Cost bound** (Phase 6 Pricing API rates, section 2: $0.2554 per m5.xlarge node-hour all-in):
+  1 primary + 1 core: $0.51 per hour; at the scaling maximum (1 + 3): **$1.02 per hour**. One hadoop
+  attempt bounded at about 75 minutes including provisioning [U]: about $0.64 without scaling,
+  about $1.28 if it stayed at the maximum the whole time, plus S3 requests.
+- **Destroy after every run** as in section 6.1: the destroy plan shows 1 to destroy (2 with the
+  scaling policy). Whether deleting the scaling policy of an already terminated cluster succeeds
+  is [U] (risk R-4).
+- **Main-Class [U]:** `hadoop jar <jar> <class> <args>` passes the class name as the first program
+  argument if the jar's manifest names a `Main-Class`. The assembly on disk from 2026-11-03 has no
+  `Main-Class` (checked with `unzip -p ... META-INF/MANIFEST.MF`), but a current build may (sbt
+  sets it when one main exists). The human checks the manifest of the uploaded jar before the
+  launch; with a `Main-Class`, HadoopDriver exits 2 (usage error, "odd argument count") before it
+  reads anything. Confirmation by hadoop-engineer and build-engineer: HD-12.
+
+### 14.5 Neptune (`neptune`, category 7)
+
+Smallest suitable configuration: one provisioned `db.t4g.medium` (or `db.t3.medium`) instance,
+STORAGE.md section 11 item 4. Serverless was not chosen (its minimum bills per NCU-hour while the
+cluster exists; a comparison needs prices not read here [U]). The engine version has no default:
+the human picks an exact version that offers the class (`describe-orderable-db-instance-options`,
+[U]); `parameter_group_family` must match its major line (default `neptune1.4` [U]).
+
+- Private: the subnet group uses the two `network` data subnets; the cluster joins only the
+  `network` `neptune` security group (8182 from `neptune-client` only; egress 443 to the S3 prefix
+  list). `publicly_accessible = false`. IAM database authentication on. Storage encrypted (AWS
+  managed key).
+- **Query timeout:** `neptune_query_timeout = 15000` ms in both the cluster and the instance
+  parameter group (STORAGE.md sections 3.6, 18.9). Above the adapter's 10 s client timeout, so the
+  client reports its typed error first, and far below the default (120 s [U]). That the parameter
+  exists in both group types is [U]; if an apply rejects it in one, it is removed there in a
+  reviewed change.
+- Backups `backup_retention_days` (default 1). `stateful_protection_enabled` (default false) turns
+  on deletion protection and a final snapshot; required for `cost_guard = persistent`.
+  `stop_by_utc` is required for an enabled cluster unless persistent.
+- Loader and runtime access: the bulk-loader role (Neptune assumes it, S3 read and list of the
+  graph root only), the loader data-plane policy on the `data` loader role (as `neptune-it` does
+  for `storage-it`), and the runtime grant in `identity` (`neptune_cluster_resource_id` from this
+  root's output, then a new identity plan; section 13.10 step 4).
+
+**Neptune client: options for the human (O12-2, not implemented).** The runtime clients exist
+already (ECS tasks in the `neptune-client` group). What is missing is the client from which the
+human runs `StorageLoadMain` (bulk load start and status) and `NeptuneIT`.
+
+| Option | What | Cost and effort | Fit |
+|---|---|---|---|
+| A | EC2 in the base public subnet, public IPv4, no inbound rule, SSM Session Manager over the internet gateway, in `neptune-client` | instance [U] plus public IPv4 $0.005/h (Phase 6 Pricing API); needs a JDK, sbt and a checkout on the instance and an AMI choice | cheapest; a public address in the VPC, though with no inbound rule |
+| B | EC2 in a private application subnet with SSM interface endpoints (`ssm`, `ssmmessages`, `ec2messages`) | 3 more interface endpoints per AZ-hour [U], and a way to fetch the JDK and the repository without internet access | private, but the most moving parts |
+| C | Lambda in the private subnets | no hourly charge; needs a new packaged harness, because `NeptuneIT` is an sbt suite | poor fit (new code) |
+| D | One-off ECS Fargate task in the private application subnets running `StorageLoadMain` from a loader image | Fargate per run (minutes); the existing interface endpoints and ECS cluster; needs a loader image (build-engineer packaging) and a task role (the `data` loader grants) | private, no new network path, the same image pipeline (ECR, scan on push) as the services |
+
+**Recommendation: D** as the deployed design (it keeps every task out of public subnets, H12-A4,
+and reuses the reviewed network path), with **A** as a time-boxed fallback for the first approved
+load window if the loader image is not ready. `NeptuneIT` stays a human-run suite on option A or
+on a developer machine with a VPN, which this project does not have. The choice is HD-10.
+
+### 14.6 Workflow and messaging (`workflow`, category 11)
+
+The pipeline's entry points as built: Hadoop (`HadoopDriver`, EMR stage hadoop), entity
+resolution (`ResolveRun`, **local file system only**: java.nio paths and POSIX permissions, so not
+an EMR or Fargate stage without new code), Spark (`GraphRun`, EMR stage graph) and the storage load
+(`StorageLoadMain`, human-run with the loader role; its Neptune part needs the client of section
+14.5).
+
+The state machine `scholarchain-<environment>-bounded-pipeline` therefore **watches one EMR stage
+run** that the human launched through the reviewed `emr-run` apply: input `{stage, clusterId,
+stepId}` (the stage's last step), `DescribeStep` every `poll_seconds` (60) until `COMPLETED` (the
+next stage is named in the output with `automated = false`) or `CANCELLED`, `FAILED`,
+`INTERRUPTED` or `CANCEL_PENDING` (fail). Timeout `max_execution_seconds` (7,200). It creates,
+resizes and terminates nothing; a timeout ends only the watch. Logging level ALL to its log group
+(IDs and states only). `run-bounded-pipeline.sh` (I12-3) starts it.
+
+Alternative not chosen (HD-11): a state machine that launches the cluster itself
+(`elasticmapreduce:createCluster.sync`, then `addStep.sync`, then `terminateCluster`). It needs
+`RunJobFlow`, `TerminateJobFlows` and `iam:PassRole` of the EMR roles for the Step Functions role and
+a cluster kept alive between steps, which conflicts with "no keep-alive" and with capacity staying
+in reviewed Terraform.
+
+**SQS:** the embedding queue and its DLQ (STORAGE.md section 16.4, `SqsWorkQueue`, designed, not
+built): visibility timeout 300 s (one batch lease), redrive to the DLQ after `maxReceiveCount = 3`
+(PlanBounds `maxReceives`), retention 4 days (DLQ 14 days), long polling 20 s, SQS-managed SSE,
+TLS-only queue policies, the DLQ accepts only this source queue. **Application integration is SWO-3
+and does not work yet**: no code uses the queues and no role has an SQS grant. No other queue is
+designed (the query worker claims jobs from DynamoDB, STORAGE.md section 18.2). EventBridge: not used.
+
+### 14.7 Runtime compute (`runtime`, category 10)
+
+- ECR: one repository (`scholarchain-<environment>-services`), `IMMUTABLE` tags, scan on push,
+  AES256, `force_delete = false`; lifecycle: untagged after 1 day, keep the newest 20 images.
+- ECS cluster (Container Insights off by default: billable custom metrics [U]); 6 log groups
+  (retention 14 days); 6 Fargate task definitions (one image `<repo>:<image_tag>`, `image_tag` a
+  required 40-hex Git SHA; `SCHOLARCHAIN_SERVICE_ROLE` per role; `SCHOLARCHAIN_SERVICES_CONFIG` =
+  `services_config_path`; secret `SCHOLARCHAIN_API_KEY_HASHES` from the identity secret **by ARN**;
+  read-only root file system with a task-local `/tmp`; user 10001; port 8080; awslogs).
+- 6 services, **desired count 0**, private application subnets, no public IP, groups `services` and
+  `neptune-client`, deployment circuit breaker with rollback, minimum healthy 0 % and maximum 100 %
+  (never more tasks than desired). The five routed roles register in their Cloud Map services
+  (SRV, container `service`, port 8080) when `network` ingress is enabled; `query-worker` never does.
+- **Preconditions:** a desired count above 0 is refused unless `services_backend_ready = true` (the
+  operator's confirmation that SWO-1 exists: the `aws` backend and a deployed configuration file in
+  the image at `services_config_path`, with `auth.keys-env = "SCHOLARCHAIN_API_KEY_HASHES"`) and the
+  `network` interface endpoints are enabled. Today the `aws` backend refuses startup (SERVICES.md
+  section 12), and the image built by `docker/services/Dockerfile` contains no configuration file.
+  Both are prerequisites outside this root (SWO-1, build-engineer packaging).
+- Terraform is authoritative for the task definition and desired count: a later plan shows any
+  change made by `deploy.sh` or `rollback.sh` (HD-5).
+
+**Sizing (512 MiB not assumed; nothing was measured):** the image runs `java
+-XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=75.0`, so the heap is 75 % of the task memory
+and 25 % is left for metaspace, code cache, thread stacks and direct buffers.
+
+| Role | CPU / memory | Heap (75 %) | Basis |
+|---|---|---|---|
+| query-api | 1 vCPU / 2048 MiB | 1536 MiB | 16 HTTP handler threads (queue 64), 4 workflow threads (each a full RuntimeWorkflow run: graph, vector and evidence reads, ranking, synthesis, verification; evidence bundles up to 300 KB inline, documents up to 1 MiB each), 16 store threads, AWS SDK clients for DynamoDB, S3, S3 Vectors and Bedrock; about 40 threads at 1 MiB stack each |
+| query-worker | 1 vCPU / 2048 MiB | 1536 MiB | the same workflow per claimed job (job timeout 120 s) |
+| jobs-api, evidence-api, graph-api, explain-api | 0.5 vCPU / 1024 MiB | 768 MiB | 16 handler and 16 store threads, read-only paths (graph pages: at most 3 one-hop queries, frontier cap 1,000 nodes); no workflow |
+
+The services hold no in-process cache that grows with data (SERVICES.md sections 4, 7). These
+sizes are a starting point for Phase 15; the `ecs_memory` alarms (section 14.8) show when the two
+workflow roles need more. The Fargate CPU and memory combinations accepted by the validation are
+[U] (ECS Developer Guide, Fargate task sizes).
+
+**README service list mapped to the six roles (consolidation).**
+
+| README service | Role | Why |
+|---|---|---|
+| query | query-api | the synchronous API and job creation |
+| graph retrieval, vector retrieval, ranking, answer synthesis, verification | inside query-api and query-worker | they are stages of rag's `RuntimeWorkflow`, one in-process pipeline with per-stage budgets (10 s per stage, 60 s total); splitting them would add a network hop and a contract per stage that no code has |
+| workers | query-worker | asynchronous jobs, scaled separately from the API |
+| (graph exploration, evidence, jobs, explain APIs) | graph-api, evidence-api, jobs-api, explain-api | read paths with their own scaling and their own read-only task roles |
+
+Independent scaling is kept where load differs: synchronous queries, asynchronous work and the four
+read APIs each have their own service and desired count. Autoscaling policies are not added until
+the human sets capacity thresholds (P8).
+
+### 14.8 Observability (`observability`, category 12)
+
+Log groups with retention: six service groups (`runtime`), the state machine group (`workflow`),
+the HTTP API access log (`network`). EMR writes to S3 (`emr-logs/`, 30-day expiry), not CloudWatch
+Logs. Dashboard (`dashboard_enabled`) and alarms (`alarms_enabled`) default to false.
+
+| Metric source | Emitted by | On the dashboard / alarms |
+|---|---|---|
+| ECS CPU and memory per service | AWS (AWS/ECS, while tasks run) | dashboard; memory alarm for query-api and query-worker |
+| SQS queue depth, age, DLQ depth | AWS (AWS/SQS) | dashboard; DLQ alarm |
+| DynamoDB consumed capacity and throttle events per table | AWS (AWS/DynamoDB) | dashboard; read and write throttle alarms (metric math over the six tables) |
+| Neptune CPU, request queue, openCypher and Gremlin request rates | AWS (AWS/Neptune) | with `neptune_monitoring_enabled`; CPU alarm |
+| EMR nodes, YARN memory, pending containers, idleness | AWS (AWS/ElasticMapReduce, per cluster) | with `emr_cluster_id` (per run, Phase 15) |
+| Step Functions executions | AWS (AWS/States) | dashboard; failed and timed-out alarms |
+| API Gateway count, 4xx, 5xx, latency, integration latency | AWS (AWS/ApiGateway) | when ingress exists; 5xx alarm |
+| Service requests, latency per route, pools, breakers, jobs, worker outcomes | **implemented code**, on `/metrics` only (Prometheus text, authenticated `read` scope) | **not collected**: CloudWatch does not scrape it, no collector is deployed, and `/metrics` is never routed publicly |
+| LLM usage (tokens, calls) | stored per query in the audit, not a metric | **needs later integration** |
+| S3 Vectors client metrics, storage retry counts | not instrumented | **needs later integration** |
+
+### 14.9 OpenSearch (category 9)
+
+**Excluded (H12-A11).** No implemented and evaluated hot or hybrid tier uses it; S3 Vectors is the
+semantic store.
+
+### 14.10 Cost and safety (category 13)
+
+- Activation flags, all off or zero by default: `neptune_enabled`, `interface_endpoints_enabled`
+  and `ingress_enabled` (`network`), ECS `desired_counts`, EMR (exists only per approved run;
+  `managed_scaling_enabled`), `dashboard_enabled`, `alarms_enabled`, `container_insights`,
+  `budget_enabled`, the human-assumed roles, `model_invoke_enabled`.
+- Deletion protection for persistent environments: `stateful_protection_enabled` in `data` and
+  `neptune` (required by precondition when `cost_guard = persistent`); ECR `force_delete = false`;
+  the base bucket's `force_destroy = false`.
+- Variable files: `environments/course.tfvars.example` (no secrets, no personal data; copy outside
+  the repository).
+- **The `phase` default tag and immutable S3 Vectors indexes (review R-P12-1 n5; HD-18).** Every
+  Phase 12 root sets `phase = "phase-12"` in the provider `default_tags` (for example
+  `data/versions.tf`). A later change of that value (for example to `phase-13`) touches every tagged
+  resource of the root, including the five S3 Vectors indexes, whose settings are immutable.
+  Whether a tag change on an `aws_s3vectors_index` is an in-place update or forces a replacement is
+  [U]. A replacement of an index destroys its vectors; `plan.sh` lists it as
+  `STATEFUL-DESTROY-OR-REPLACE` and exits 5 (section 15.3), so it cannot pass review silently. Until
+  HD-18 is decided, do not change `phase` in `data`: keep it, or move it from `default_tags` to the
+  non-index resources in a reviewed change.
+
+**Cleanup mode for the course environment (human only; never an agent).** `cleanup.sh` (I12-3)
+lists before it deletes. The order:
+
+1. Stop the billable parts first (each a reviewed plan and apply): `runtime` desired counts 0;
+   `network` `interface_endpoints_enabled = false` and `ingress_enabled = false`; `neptune`
+   `neptune_enabled = false`; no `emr-run` cluster in state (section 6.1); `observability` flags off.
+2. Fetch what must be kept (graph runs, Hadoop reports, evidence, the plan records).
+3. Destroy, each with its own reviewed destroy plan: `observability`, `workflow`, `runtime` (ECR
+   images must be deleted first by the human, `force_delete = false`), `neptune`, `identity` (the
+   secret enters its recovery window), `data` (deletes tables and vectors: data deletion),
+   `network`, `foundation`, then `neptune-it`, `storage-it`, and last `base` after emptying the
+   bucket (section 6.2).
+4. Read-only checks: section 6.3 plus `aws ecs list-clusters`, `aws neptune describe-db-clusters`,
+   `aws ec2 describe-vpc-endpoints --filters Name=tag:project,Values=scholarchain`, `aws dynamodb
+   list-tables`, `aws s3vectors list-vector-buckets`, `aws ecr describe-repositories`, then Billing a
+   day later.
+
+### 14.11 Human-only steps (after a recorded approval; never by an agent)
+
+1. Plan in the `PLANNING.md` section 3 order with the private variable file; review against
+   `PLANNING.md` section 5 and section 14.2; record the checksums.
+2. Apply `data`, then plan and apply `neptune` (network part first; the cluster only in an approved
+   window), `runtime` (desired 0), `workflow`, `observability` (if wanted).
+3. Identity's default `table_prefix` and `vector_bucket_name` already name the `data` stores
+   (IR12-3), so no override is set for the course environment; later set
+   `neptune_cluster_resource_id` and re-plan `identity` (section 13.10 step 4).
+4. AG-09 window: upload the Hadoop jar, its configuration and the raw inputs; check the jar manifest
+   (section 14.4); plan `emr-run` with `stage = "hadoop"`; apply (the launch); start the watch
+   (`run-bounded-pipeline.sh`); destroy `emr-run` afterwards.
+
+### 14.12 Cost table (us-east-2)
+
+| Item | Price | Status | Estimate |
+|---|---|---|---|
+| EMR node-hour, m5.xlarge (EC2 + EMR fee + public IPv4 + EBS) | $0.2554 | **verified**: Phase 6 Pricing API, report I1 (section 2); not re-verified in Phase 12 | 2 nodes $0.51/h; 4 nodes (scaling maximum) $1.02/h |
+| Public IPv4 address | $0.005/h | **verified**: Phase 6 Pricing API (section 2) | option A client |
+| Fargate | about $0.0405 per vCPU-hour, $0.0044 per GB-hour | [U] | one task per role at the default sizes: about $0.20/h; 0 at desired 0 |
+| Interface endpoints | about $0.01 per endpoint per AZ-hour, plus per GB | [U] (section 13.4) | 6 in 1 AZ: about $0.06/h |
+| Neptune db.t4g.medium | not read | [U]; bounded by the db.r5.large example of $0.348/h [V10] (section 10.2) | under $0.35/h; free trial eligibility unknown |
+| Neptune storage, I/O, backup | about $0.10/GB-month, $0.20 per million I/O | [V10] (N. Virginia, section 10.2) | negligible |
+| DynamoDB on demand | about $0.625 per million writes, $0.125 per million reads; PITR about $0.20/GB-month | [U] | under $0.01 per test window |
+| S3 Vectors | $0.06/GB-month, $0.20/GB PUT, $2.50 per million queries | [V10] (N. Virginia) | about $0.01/month for 8,000 vectors (section 11.3) |
+| ECR storage | about $0.10/GB-month | [U] | under $0.50/month for 20 images |
+| CloudWatch Logs | about $0.50/GB ingested, $0.03/GB-month | [U] | cents per window |
+| CloudWatch alarms, dashboard | about $0.10 per alarm-month; about $3 per dashboard-month (some free) | [U] | about $0.70-$0.90/month for 7-9 alarms; dashboard $0-$3/month |
+| Step Functions standard | about $0.025 per 1,000 transitions | [U] | about $0.01 per watched run |
+| SQS | per request after a free allowance | [U] | $0 idle |
+| Secrets Manager secret | about $0.40 per secret-month | [U] | $0.40/month |
+| Cloud Map private namespace (Route 53 hosted zone) | about $0.50/month | [U] (section 13.5) | only with ingress |
+| **A forgotten runtime window** (6 tasks + 6 endpoints + Neptune) | | [U] | **about $0.61/h, $14.6/day: past the $25 project budget in under two days** |
+
+No Pricing API was used (work order). Every [U] price is checked by the human on the AWS pricing
+pages before the approval that enables it.
+
+### 14.13 Unresolved items and human decisions (I12-2)
+
+| ID | Item |
+|---|---|
+| HD-9 | **Decided (H12-E4):** scratch expiry is not implemented in `base`, which stays byte-identical to `ec051a6`; if ever needed, a later reviewed change outside the live lifecycle resource. Versioning stays off unless a persistent environment needs it |
+| HD-10 | Neptune client option (section 14.5; recommendation D, fallback A) |
+| HD-11 | Watch-only state machine (built) versus a launching state machine (needs RunJobFlow, PassRole, keep-alive) |
+| HD-12 | Hadoop jar `Main-Class` and the step arguments: confirmation by hadoop-engineer (arguments) and build-engineer (manifest) before the AG-09 window |
+| HD-13 | Approve `applications = ["Hadoop", "Spark"]` for the graph stage (the only Phase 6 plan difference) or ask for a graph-only `["Spark"]` |
+| HD-14 | **Done in IR12-3** (H12-E3, I12-4 sections A-C): identity defaults follow the `data` names; the Step Functions policy is DescribeStep only; also M1 (DescribeRepositories, DescribeVpcEndpoints), M2 (ListBucket; since IR12-5 unconditioned on the run bucket, item O-1 in section 16, H12-E4) and m5 (log ARN form). Awaits re-review and a plan. |
+| HD-15 | Task sizes (section 14.7) and the six-role consolidation |
+| HD-18 | The `phase` default tag on the immutable S3 Vectors indexes (section 14.10): keep `phase` in `data`'s `default_tags` and never change it while the indexes exist, or move it to the non-index resources |
+| E-1 | `aws-sdk:emr:describeStep` integration name, response shape and the `aws:ResourceTag/project` condition on DescribeStep [U] |
+| E-2 | `neptune_query_timeout` in both parameter group types; family `neptune1.4` for the chosen engine [U] |
+| E-3 | Managed scaling limits exclude the primary; deleting the policy of a terminated cluster [U] |
+| E-4 | Fargate CPU and memory combinations; awslogs, secret injection and image pull through the interface endpoints on platform 1.4.0 [U] |
+| E-5 | SWO-1 prerequisites for any desired count above 0: the `aws` backend, the deployed configuration file in the image, `auth.keys-env` |
+
+## 15. Operational scripts (work order I12-3; decision H12-B)
+
+Six scripts and one shared library under `scripts/`. **None of them has been run against AWS or
+Terraform.** The agent ran only `bash -n`, `--help`, `--dry-run` and argument-refusal paths, and
+only for the scripts the guard lets infra-engineer execute. Each script's full contract
+(arguments, steps, exit codes) is in its own `--help`, which prints the header comment.
+
+### 15.1 Who runs what
+
+| Script | Runs it | Touches | Never does |
+|---|---|---|---|
+| `plan.sh` | the human, or the approved read-only planning session | `terraform init` and `plan` of one root; `sts get-caller-identity` | apply (no code path); state commands; writing a plan inside the repository |
+| `deploy.sh` | deploy-engineer or the human, after a recorded approval (guard: deploy-engineer only) | `sbt dockerLocal`, docker tag and push, ECR, ECS update to a Terraform-registered revision (HD-16) | Terraform of any kind; registering task definitions (HD-16); `latest` tags; a deploy from a dirty tree or a non-HEAD SHA; a deploy before SWO-1; an unscanned image without a recorded approval |
+| `rollback.sh` | deploy-engineer or incident-responder (guard), or the human | ECS update-service to an existing revision | Terraform; registering or deregistering revisions; deleting images or data; desired-count changes |
+| `smoke-test.sh` | deploy-engineer or the human after a deploy; anyone with `--target local` | HTTP requests to the ingress (or a local server); read-only ECS describes | any infrastructure change; printing the API key |
+| `run-bounded-pipeline.sh` | experiment-engineer or the human, after a recorded approval with a cost cap | Step Functions start, describe and stop of its own watch; read-only EMR and S3; optional download | launching, resizing or terminating EMR (the human's `emr-run` apply and destroy do that) |
+| `cleanup.sh` | **the human only** (guard blocks every agent; the script refuses agent markers itself) | destroy plans, then applying exactly those saved plans | deleting S3 objects or ECR images; deleting without a listing and its checksum |
+
+### 15.2 Shared conventions (`scripts/lib/common.sh`)
+
+- `set -Eeuo pipefail` and an ERR trap: any unexpected failure prints `STEP <step> FAIL exit=<code>`.
+  Bash 4 or later is required: macOS `/bin/bash` 3.2 is refused with exit 4.
+- Markers: `STEP <name> BEGIN|OK|SKIP|FAIL exit=<code> <reason>` and a final `RESULT <script> OK|FAIL`.
+  Under `--dry-run`, OK lines carry `[dry-run]`.
+- Usage errors (exit 2, repair IR12-1 of T12-1 D2/D3) end like every other failure: `STEP <step>
+  FAIL exit=2 usage error: <reason>` and `RESULT <script> FAIL exit=2 step=<step>` on standard
+  output, the reason and the help text on standard error. A usage error after a step began names
+  that step; one during argument parsing, before the first step, names `main`. Only `--help` and
+  `--list-order` end without a `RESULT` line.
+- Every command is printed before it runs (`RUN:`), or only printed (`DRY-RUN:`). The output of a
+  failing command is printed as evidence.
+- Redaction: account IDs are redacted as in `scripts/emr-*.sh` (a run of exactly 12 digits). Secret
+  literals registered by a script are redacted too (the smoke-test API key).
+- Exit codes: 0 success; 1 a command or verification failed; 2 usage error; 3 refused by policy;
+  4 prerequisite not met; 5 review flag (plan.sh); 6 a time bound was reached.
+- **Approval references (review R-P12-1 n4).** `--approval-ref` (deploy.sh, run-bounded-pipeline.sh)
+  and `--allow-unscanned-image` (deploy.sh) must name an **existing** recorded approval file:
+  a repository-relative path starting with `docs/agent-runs/`, with no `..`, `.` or `//` segment and
+  no absolute path; `[ -f <repository>/<ref> ]` must be true, and the file's real folder (symlinks
+  resolved) must still be inside `docs/agent-runs/`. The file is not read or printed. Any other
+  value is a usage error (exit 2). The human records the approval under `docs/agent-runs/` before
+  the run.
+- **Approval symlinks (IR12-4, T12-2 F1).** The file itself is resolved, not only its folder: its real path must be inside the real `docs/agent-runs/`, and no symlink is accepted at all (`docs/`, `docs/agent-runs/`, any component under it, or the file), each a usage error (exit 2).
+- **What the approval check proves (review R-P12-2 n-D).** `sc_check_approval` proves only that the
+  referenced file exists inside `docs/agent-runs/` (no symlinks). It does not read the file, so it
+  validates neither its content nor its authorship: any file there passes, and the orchestrator may
+  also write `docs/agent-runs/**`. The human confirms that the referenced record is the approval
+  for that run.
+- Test overrides: `SCHOLARCHAIN_TF_DIR` (plan.sh, cleanup.sh) points at another Terraform tree, and
+  mock commands go first on `PATH`. The tests are T12-1 (test-engineer).
+
+### 15.3 Script notes and open items
+
+- **plan.sh.** It prints the full plan and saves it as `<root>-<UTC>.plan.log`, with the show text
+  in `.plan.txt`. It also prints `PLAN-COUNTS` and `PLAN-SHA256`. A destroy or replace of a stateful
+  type (S3 bucket, DynamoDB table, Neptune cluster or instance, S3 Vectors bucket or index, ECR
+  repository, secret, and since IR12-1 (T12-1 D1, decision O12-5) SQS queue and CloudWatch log
+  group, which hold in-flight messages and evidence logs) prints `STATEFUL-DESTROY-OR-REPLACE` and exits 5. It refuses an environment
+  that names an apply (`TF_CLI_ARGS*`, variable names containing APPLY or AUTO_APPROVE, TF_* values
+  naming apply, destroy or auto-approve). It refuses a root whose dependencies have no local state
+  (exit 4), following PLANNING.md. The JSON form of the plan is never written, because it can hold
+  sensitive values. The checksum procedure is PLANNING.md section 4.
+- **plan.sh, root `base` (review R-P12-1 m1).** The live `base` root is reused, so for `--root base`
+  **any** change of **any** resource type (create, update in place, destroy, replace, move, import,
+  a data read during apply, or a change to outputs) prints one
+  `BASE-CHANGE address=<address> action="<action>"` line per address and exits 5. A plan with
+  non-zero counts but no parsed address prints `BASE-CHANGE counts ...` and also exits 5. Only
+  "No changes." passes (PLANNING.md section 3 step 1 stop condition). Every other root keeps the
+  stateful-type rule above.
+- **plan.sh, outputs-only plans (IR12-4, T12-2 F2; text form [U]).** A plan text with `Changes to Outputs:` but no `Plan:` or `No changes.` line counts as add=0 change=0 destroy=0 and prints `OUTPUTS-CHANGE`: exit 0 for other roots, `BASE-CHANGE address=outputs` and exit 5 for `base`; a text with none of the three markers still fails closed (exit 1).
+- **Leftover state of a destroyed root (review R-P12-1 n2; plan.sh and cleanup.sh).** Both scripts
+  treat a root as applied when its `terraform.tfstate` is non-empty; they never read state
+  contents. A root the human destroyed can keep a non-empty state with no resources and no outputs,
+  so it still counts as "applied": a dependent plan then fails at its remote-state read or at a
+  variable without a default, and cleanup.sh plans its destroy again (emr-run fails at its
+  required run variables). Both fail closed. The human then passes the missing values with
+  `--var-file` (plan.sh) or `--root-var-file ROOT=FILE` (cleanup.sh), or skips that root. No
+  state-reading logic was added.
+- **deploy.sh, SWO-1.** It refuses (exit 4) while `modules/services/src/main` contains "backend aws
+  is not wired". Today it does (`ServiceApp.scala`), so every deploy fails with the named
+  prerequisite. After the build it also requires `/app/config/application.conf` in the image, with
+  `backend = "aws"` and `keys-env = "SCHOLARCHAIN_API_KEY_HASHES"`. Packaging is build-engineer's,
+  and `docker/services/Dockerfile` does not copy that file today.
+- **deploy.sh, HD-16 (decided, H12-E3 item 4; H12-E5).** Task-definition registration is
+  **exclusively Terraform-managed**. The `identity` deployment role gets **no**
+  `ecs:RegisterTaskDefinition`, `iam:PassRole`, `ecs:TagResource` or `ecs:ListTagsForResource`. It
+  does get `ecr:DescribeRepositories` and `ec2:DescribeVpcEndpoints` (IR12-3, review R-P12-1 M1),
+  so the `aws-context` and `prerequisite-endpoints` steps work under it. Consequences:
+  - deploy.sh never registers a task definition (review R-P12-2 m-A, H12-E5). In the
+    `task-definitions` step, each role's current revision must already run `<repository>:<sha>`,
+    registered by the human's reviewed `runtime` plan and apply with `image_tag` = the Git SHA.
+    Otherwise the step refuses with exit 4 (`PREREQUISITE: ...`), naming that apply, after the push
+    and before any service is updated.
+  - **Phase 13 implications.** An automated deploy sequence is: (1) build and push the image by
+    Git SHA; (2) a human-reviewed `runtime` plan and apply with that `image_tag` (Terraform stays
+    the single registrar of task definitions, so there is no drift between Terraform and ECS);
+    (3) deploy.sh to set the desired counts and verify (it finds the tag already pushed and the
+    revision already registered). Any CI automation of step 2 needs a separate human decision.
+  - Desired counts changed by deploy.sh or rollback.sh still show up in the next `runtime` plan
+    (HD-5).
+- **deploy.sh, unscanned images (review R-P12-1 n3).** A scan status of `FAILED` or `UNSUPPORTED_IMAGE` (the image was not scanned) is refused with exit 3
+  unless `--allow-unscanned-image <recorded approval>` is given; the approval is checked like
+  `--approval-ref`, printed as `SCAN-UNSCANNED <sha> status=<status> approval=<ref>` and written
+  into the deployment record.
+- **smoke-test.sh.** The HTTP API deliberately routes no `/healthz`, `/readyz` or `/metrics`
+  (section 13.5, H12-A15). For `--target aws` the script therefore asserts **404** for them, and
+  takes liveness and readiness from the authenticated query and the ECS running counts. For
+  `--target local` it asserts 200 `ok`, 200 `ready` and 401. The key needs the scopes query and
+  read. Its first command switches shell tracing off for the whole run, so an inherited
+  `SHELLOPTS=xtrace` or `bash -x` cannot print the key (IR12-1, T12-1 D4); if tracing is on again
+  when the key is about to be read, it refuses with exit 2.
+- **run-bounded-pipeline.sh.** It runs one stage per invocation: `hadoop` (AG-09), then the
+  human-run local entity resolution and the `emr-run` graph apply, then `graph`. The cost bound uses
+  the verified Phase 6 m5.xlarge rate and refuses any other instance type.
+  **Cluster bound (review R-P12-1 m3).** The worst case is computed from the cluster's own bound,
+  not from the watch: provisioning allowance 15 min [U] + the stage's step bound (emr-run defaults:
+  hadoop 3,610 s, graph 2,820 s) + the cluster's idle auto-termination timeout (read from the
+  cluster, 900 s by default) + `--termination-timeout-minutes` as the shutdown allowance, at
+  (primary + max(core, managed scaling maximum)) nodes. When the run's variable file changed the
+  step bounds, the human passes `--cluster-bound-minutes 10..240`, which replaces the provisioning
+  allowance and the step bound together and is printed as "explicit". The script prints
+  `CLUSTER-BOUND minutes=...` and `COST-BOUND ... worst-case=$... cap=$...`, and refuses with exit 3
+  when the worst case exceeds `--cost-cap-usd` or when `--max-duration-minutes` is below the
+  cluster bound (the watch would end while the cluster can still bill). Under `--dry-run` both
+  refusals are printed as `WOULD-REFUSE` only. Example (dry run, hadoop, 2 nodes, defaults):
+  cluster bound 91 min, worst case $0.94 for 111 min; `--max-duration-minutes` must be at least 91.
+- **cleanup.sh.** It lists first and stops, printing a `CLEANUP-PLAN-SHA256` of the manifest of
+  saved destroy plans. A second run with `--confirm-plan-checksum` applies exactly those plans,
+  within 60 minutes, from a terminal. It refuses `base` while its bucket holds objects and
+  `runtime` while ECR holds images, because emptying them is data deletion outside any plan.
+  The manifest age check (review R-P12-1 n1) tries GNU `stat -c %Y` first and BSD `stat -f %m`
+  second; each result must be an integer, otherwise the script refuses with exit 3 (fail closed on
+  any other `stat`).
+- **Executable bit.** The Write tool creates files with mode 0644. The human runs `chmod +x
+  scripts/plan.sh scripts/deploy.sh scripts/rollback.sh scripts/smoke-test.sh
+  scripts/run-bounded-pipeline.sh scripts/cleanup.sh` (Git records the mode). Until then, invoke
+  them as `bash scripts/<name>.sh`.
+- **Unverified.** `bash -n` of `deploy.sh`, `rollback.sh` and `cleanup.sh` was blocked by the guard
+  for infra-engineer (it blocks every agent from running those paths). They were reviewed by
+  reading only.
+
+## 16. Human decisions HD-1 to HD-18 (consolidated)
+
+One table for every infrastructure decision recorded in sections 13.11, 14.13 and 15.3. "Needs
+approval" means the human must decide before the item is relied on; "documented default" means
+the code already holds a safe default that the human may simply accept. Costs are `[U]` unless
+they cite the verified Phase 6 Pricing API rates (section 2). Nothing here has been planned or
+applied.
+
+| ID | Question | Recommendation | Cost implication | Unresolved verification | Approval |
+|---|---|---|---|---|---|
+| HD-1 | Confirm the ingress design (HTTP API, VPC link, Cloud Map; H12-A5)? | Keep `ingress_enabled = false` until C3, C5, C6, C7 are verified; then confirm | Hosted zone about $0.50/month plus per-request charges [U] (section 13.5) | C3 (`%2F`), C5 (Cloud Map SRV), C6 (`Authorization` forwarded), C7 (logging role), pricing [U] | Decided (H12-E5): ingress stays disabled until compatibility is verified |
+| HD-2 | S3 Vectors endpoint (C1), model ARNs and budget (C2), Voyage fallback without egress (C10)? | C1: confirm at plan time (the lookup fails if absent); C2: approve exact ARNs and a budget before `model_invoke_enabled`; C10: accept Bedrock-only | Endpoint about $0.01/AZ-hour [U]; model use per token [U]; a NAT gateway (rejected) hourly [U] | C1 and C2 [U] | Decided (H12-E5): Bedrock-only for the course; verify endpoint availability and exact model ARNs before enabling model invocation; no paid model invocation authorized |
+| HD-3 | Add the five missing required tags to the live `base` root? | No: leave `base` untouched | none (tags are free); about 20 in-place updates in the drift plan | none | Decided (H12-E5): `base` untouched |
+| HD-4 | Enable the budget (`budget_enabled`) and activate cost-allocation tags? | Enable after checking existing account budgets | AWS Budgets: first budgets free [U] | existing account budgets (human check) | Decided (H12-E5): the $25 total project budget includes AWS and external APIs; check the existing $20 AWS budget before creating another; no budget creation authorized |
+| HD-5 | The deployment role can change ECS desired counts (no IAM condition key). Accept? | Accept, with the scripts' 0..2 bound and recorded approvals as the guard | each task about $0.025/h (0.5 vCPU, 1 GiB) to $0.05/h (1 vCPU, 2 GiB) at the section 14.12 Fargate rates [U] | none | Decided (H12-E5): residual accepted with the script bounds and explicit human approvals; the script bound is not an IAM-enforced limit |
+| HD-6 | A `.gitignore` rule for private `*.tfvars` (keep `*.tfvars.example`)? | Yes; build-engineer owns `.gitignore` (today only `run.auto.tfvars` is ignored) | none | none | Decided (H12-E5): the private tfvars `.gitignore` rule goes through build-engineer; example files preserved |
+| HD-7 | P7: plan permissions and remote-state migration (`REMOTE-STATE.md`)? | Keep local backends for the course (H12-A2); decide plan permissions with the read-only planning session | S3 state bucket and lock: cents per month [U] | REMOTE-STATE.md [U] items | Decided (H12-E5): local backends, no state migration |
+| HD-8 | Interface endpoints in 1 AZ or 2 AZs? | 1 AZ (default) for the course | 6 endpoints: about $0.06/h in 1 AZ, $0.12/h in 2 AZs [U] (section 13.4) | PrivateLink price [U] | Decided (H12-E5): one-AZ interface endpoints |
+| HD-9 | `base` scratch expiry and versioning? | **Decided (H12-E4):** scratch expiry not implemented in `base` (unchanged from `ec051a6`); a later reviewed change outside the live lifecycle resource, if ever needed. Versioning off for the course | none | none | Decided (H12-E4; unchanged by H12-E5); any future scratch expiry is an automatic deletion and needs approval |
+| HD-10 | Neptune client for `StorageLoadMain` and `NeptuneIT`? | D (one-off Fargate task), fallback A (EC2 with public IPv4) for the first window | D: Fargate minutes [U]; A: instance [U] + public IPv4 $0.005/h (verified, Phase 6) | loader image (build-engineer) | Decided (H12-E5): option D (one-off Fargate loader task); any EC2 fallback needs separate approval |
+| HD-11 | Watch-only state machine (built) or a launching one? | Watch-only (built; Step Functions role is DescribeStep only) | Step Functions about $0.01 per watched run [U] | `aws-sdk:emr:describeStep` name and condition key [U] (E-1) | Decided (H12-E5): watch-only Step Functions |
+| HD-12 | Hadoop jar `Main-Class` and step arguments? | Confirmation by hadoop-engineer and build-engineer before AG-09 | none (a wrong value exits 2 before reading; the cluster then terminates) | jar manifest of the uploaded jar | Decided (H12-E5): hadoop-engineer and build-engineer verify the jar entry point and arguments before execution |
+| HD-13 | `applications = ["Hadoop", "Spark"]` for the graph stage? | Approve (Hadoop is installed with Spark on YARN anyway [U]) | none expected [U] | EMR application dependency [U] | Decided (H12-E5): Hadoop plus Spark for the graph stage; unverified compatibility facts stay labelled |
+| HD-14 | Identity follow-up: data-store defaults and Step Functions least privilege | **Done in IR12-3** (H12-E3), with M1, M2 (see O-1) and m5 | none (IAM is free) | rendered policies unverified until a plan; log ARN form [U] (m5) | Decided (H12-E3; unchanged by H12-E5); final review done; plan and live verification pending |
+| HD-15 | Task sizes (section 14.7) and the six-role consolidation? | Accept as a starting point for Phase 15 | about $0.20/h for one task per role [U] (section 14.12) | Fargate size combinations [U] (E-4) | Decided (H12-E5): initial task sizes and the six-role configuration accepted |
+| HD-16 | Task-definition registration by deploy.sh (RegisterTaskDefinition, PassRole, TagResource, ListTagsForResource)? | **Decided (H12-E3 item 4):** registration stays Terraform-managed; none of the four is granted; deploy.sh never registers a revision and refuses (exit 4) unless every service already runs the `runtime`-registered revision with the Git SHA image (section 15.3) | none | none | Decided (H12-E3; H12-E5): task-definition registration exclusively Terraform-managed |
+| HD-17 | VPC-wide private DNS of the interface endpoints: document the operating rule, or admit the EMR groups? | Keep the documented rule (endpoints only in runtime windows, never during an EMR run); no new rules | none (endpoints already billed per hour when on) | whether default EMR calls logs, ecr or secretsmanager [U]; VPC-wide DNS behaviour [U] | Decided (H12-E5): separate EMR and runtime operating windows; admitting EMR groups would need separate approval |
+| HD-18 | The `phase` default tag on immutable S3 Vectors indexes | Keep `phase` in `data`'s `default_tags` and do not change it while the indexes exist; `plan.sh` flags any replacement (exit 5) | a replacement would delete and re-embed vectors (Bedrock embedding cost [U]) | whether an index tag change is in place [U] | Decided (H12-E5): existing vector index tags retained; moving the tag would need approval |
+
+Dependency-limited roots: documented expected counts are provisional evidence only, not plans;
+every root needs a real reviewed plan before its eventual apply (H12-E5).
+
+**Open item from IR12-3 (not an HD number):**
+
+| ID | Item | Recommendation | Approval |
+|---|---|---|---|
+| O-1 | **Resolved (H12-E4, option A; IR12-5).** The IR12-3 M2 repair was a prefix-conditioned `s3:ListBucket`, which is not expected to make S3 return 404 for a missing object, because object requests carry no `s3:prefix` key (section 9.1, review R-P7 m3; STORAGE.md section 14 item 28). Now one unconditioned `s3:ListBucket` on the base run bucket ARN only, for query-api, query-worker, jobs-api and evidence-api (graph-api and explain-api none), as the loader roles hold (section 13.9). Trade-off: these four roles can list every object key name in the run bucket, not read other objects' contents. | Live AWS verification of the 404 behaviour remains required (SWO-4) | Decided (H12-E4; unchanged by H12-E5); final review done; plan and live verification pending |

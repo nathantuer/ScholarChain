@@ -1,6 +1,11 @@
 output "cluster_id" {
-  description = "EMR cluster ID (input of scripts/emr-run-status.sh)."
+  description = "EMR cluster ID (input of scripts/emr-run-status.sh and of the bounded-pipeline state machine)."
   value       = aws_emr_cluster.graph_run.id
+}
+
+output "stage" {
+  description = "Pipeline stage of this cluster (graph or hadoop)."
+  value       = var.stage
 }
 
 output "bucket_name" {
@@ -9,8 +14,8 @@ output "bucket_name" {
 }
 
 output "graph_root" {
-  description = "GraphRun --graph-root of this run."
-  value       = local.graph_root
+  description = "GraphRun --graph-root of this run (null for stage hadoop)."
+  value       = local.is_graph ? local.graph_root : null
 }
 
 output "log_uri" {
@@ -19,6 +24,16 @@ output "log_uri" {
 }
 
 output "spark_submit_args" {
-  description = "The exact step command (for review against the approval request)."
-  value       = local.step_args
+  description = "The exact graph-stage step command (null for stage hadoop)."
+  value       = local.is_graph ? local.graph_step_args : null
+}
+
+output "step_args" {
+  description = "Every step of this cluster in order (name and exact command), for review against the approval request."
+  value       = local.steps
+}
+
+output "managed_scaling" {
+  description = "Managed scaling limits in core instances (null while managed_scaling_enabled = false)."
+  value       = var.managed_scaling_enabled ? { minimum = var.core_instance_count, maximum = var.managed_scaling_max_units } : null
 }

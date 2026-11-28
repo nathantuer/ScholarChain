@@ -1,0 +1,92 @@
+# ScholarChain course environment: example variable values for the Phase 12 roots.
+#
+# NO SECRETS AND NO PERSONAL DATA in this file or in any copy kept in the repository.
+# - Copy it to a private path OUTSIDE the repository, for example
+#   ~/.scholarchain/course.tfvars, and pass it with
+#   `terraform plan -var-file=$HOME/.scholarchain/course.tfvars ...` (README section 12.4).
+#   The repository .gitignore does not ignore *.tfvars (only run.auto.tfvars of emr-run), so a
+#   copy inside the repository could be committed by mistake.
+# - Never put a secret value in any variable file: the API key hashes are set by the human
+#   directly in Secrets Manager (README section 13.10); Terraform only references the secret ARN.
+# - Every billable flag below is shown at its safe default (off or zero).
+#
+# One file serves every root. Terraform warns "Value for undeclared variable" for a value that a
+# root does not declare; to keep plans free of warnings, only the variables declared by EVERY
+# Phase 12 root are active here. Root-specific values are commented; uncomment them in a private
+# per-root copy (for example ~/.scholarchain/course-identity.tfvars).
+
+# --- Every Phase 12 root (foundation, network, identity, data, neptune, runtime, workflow,
+# --- observability); not base or emr-run, which declare neither variable -------------------------
+
+environment = "course"
+cost_guard  = "destroy-after-course"
+
+# --- foundation ---------------------------------------------------------------------------------
+# budget_enabled               = false          # H12-A16: true only after the existing account budgets were checked
+# budget_limit_usd             = 25
+# budget_time_unit             = "ANNUALLY"
+# budget_period_start          = "<YYYY-MM-01_00:00, first month of project spend>"
+# budget_filter_by_project_tag = false          # true only after the `project` cost-allocation tag is activated
+# budget_notification_emails   = ["<address, private copy only>"]
+
+# --- network ------------------------------------------------------------------------------------
+# availability_zones          = ["us-east-2a", "us-east-2b"]
+# app_subnet_cidrs            = ["10.42.32.0/24", "10.42.33.0/24"]
+# data_subnet_cidrs           = ["10.42.48.0/24", "10.42.49.0/24"]
+# interface_endpoints_enabled = false           # billable per endpoint per AZ-hour; true only for an approved runtime window
+# interface_endpoint_az_count = 1
+# ingress_enabled             = false           # HTTP API, VPC link, Cloud Map namespace
+# api_throttling_rate_limit   = 10
+# api_throttling_burst_limit  = 20
+
+# --- identity -----------------------------------------------------------------------------------
+# trusted_principal_arns      = ["arn:aws:iam::<account>:role/<your role>"]   # required; no default
+# table_prefix                = null            # not needed for course: null follows modules/naming (scholarchain-course, the `data` tables); set e.g. "scholarchain-it" only to scope to storage-it
+# vector_bucket_name          = null            # not needed for course: null follows modules/naming (scholarchain-course-vectors); set e.g. "scholarchain-it-vectors" only for storage-it
+# neptune_cluster_resource_id = null            # set from the `neptune` root output cluster_resource_id after its apply
+# model_invoke_enabled        = false           # true only with a human-approved model budget
+# generation_model_arns       = []              # approved model / inference-profile ARNs ([U], README section 13.9)
+
+# --- data (I12-2) -------------------------------------------------------------------------------------
+# stateful_protection_enabled = false           # PITR + deletion protection; must be true for cost_guard = "persistent"
+# loader_role_enabled         = false           # StorageLoadMain role for these stores
+# embedding_ingest_enabled    = false           # ingestion-window role only
+# trusted_principal_arns      = ["arn:aws:iam::<account>:role/<your role>"]   # required when a role is enabled
+
+# --- neptune (I12-2) ----------------------------------------------------------------------------------
+# neptune_enabled             = false           # BILLABLE per hour; only for an approved window
+# stop_by_utc                 = "<YYYY-MM-DDTHH:MM:SSZ, approved stop time>"
+# engine_version              = "<exact version from describe-orderable-db-instance-options>"
+# parameter_group_family      = "neptune1.4"    # [U] must match the engine version
+# instance_class              = "db.t4g.medium"
+# query_timeout_ms            = 15000
+# stateful_protection_enabled = false
+# backup_retention_days       = 1
+
+# --- runtime (I12-2) ----------------------------------------------------------------------------------
+# image_tag                   = "<40-hex Git SHA of the pushed services image>"   # required
+# desired_counts              = { "query-api" = 0, "query-worker" = 0, "jobs-api" = 0, "evidence-api" = 0, "graph-api" = 0, "explain-api" = 0 }
+# services_backend_ready      = false           # true only after SWO-1 (aws backend + deployed config in the image)
+# container_insights          = "disabled"
+
+# --- workflow (I12-2) ---------------------------------------------------------------------------------
+# max_execution_seconds       = 7200
+# poll_seconds                = 60
+
+# --- observability (I12-2) ----------------------------------------------------------------------------
+# dashboard_enabled           = false
+# alarms_enabled              = false
+# neptune_monitoring_enabled  = false
+# alarm_action_arns           = []              # an SNS topic ARN the human created; no address in any file
+
+# --- emr-run (per run; keep in the run's private run.auto.tfvars, README section 3.4) -----------------
+# stage                       = "hadoop"        # AG-09; "graph" (default) for GraphRun
+# hadoop_run_id               = "run1:<uuid>"
+# started_at                  = "<ISO-8601 UTC>"
+# jar_key                     = "jars/scholarchain-hadoop-<sha>.jar"
+# jar_sha256                  = "<64 hex>"
+# config_key                  = "config/<hadoop config with output-root = s3a://<bucket>/output/hadoop>"
+# hadoop_code_version         = "<40-hex Git SHA>"
+# hadoop_inputs               = [{ source = "dblp", snapshot = "<label>", key = "input/raw/dblp/<label>/<file>" }]
+# managed_scaling_enabled     = false           # true for Phase 15 elasticity runs (max 3 core nodes)
+# managed_scaling_max_units   = 3

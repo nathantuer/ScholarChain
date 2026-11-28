@@ -4,41 +4,171 @@ variable "base_state_path" {
   default     = "../base/terraform.tfstate"
 }
 
+# --- Stage (I12-2) -------------------------------------------------------------------------------
+
+variable "stage" {
+  description = <<-EOT
+    Pipeline stage this cluster runs: "graph" (default; Phase 6 GraphRun through spark-submit) or
+    "hadoop" (AG-09; the Hadoop MapReduce pipeline through hadoop jar). One stage per cluster:
+    entity resolution runs locally between them (README section 14.6).
+  EOT
+  type        = string
+  default     = "graph"
+  nullable    = false
+
+  validation {
+    condition     = contains(["graph", "hadoop"], var.stage)
+    error_message = "stage must be graph or hadoop."
+  }
+}
+
 # --- Run identity and provenance -----------------------------------------------------------------
 
 variable "graph_run_id" {
-  description = "GraphRun --graph-run: the run1:<uuid> ID of this graph run."
+  description = "GraphRun --graph-run: the run1:<uuid> ID of this graph run. Required for stage graph; must be null for stage hadoop."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^run1:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.graph_run_id))
+    condition     = var.graph_run_id == null || can(regex("^run1:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.graph_run_id))
     error_message = "graph_run_id must be run1:<lowercase UUID v4>."
   }
 
-  # The three run IDs name three different runs (review R-I2 F8; GraphRun rejects equal IDs).
+  # The run IDs that are set name different runs (review R-I2 F8; GraphRun rejects equal IDs).
   validation {
-    condition     = var.graph_run_id != var.hadoop_run_id && var.graph_run_id != var.er_run_id && var.hadoop_run_id != var.er_run_id
-    error_message = "graph_run_id, hadoop_run_id and er_run_id must be three different IDs."
+    condition = (
+      length([for v in [var.graph_run_id, var.hadoop_run_id, var.er_run_id] : v if v != null])
+      == length(distinct([for v in [var.graph_run_id, var.hadoop_run_id, var.er_run_id] : v if v != null]))
+    )
+    error_message = "graph_run_id, hadoop_run_id and er_run_id must be different IDs."
   }
 }
 
 variable "hadoop_run_id" {
-  description = "GraphRun --hadoop-run: the run1:<uuid> ID of the Hadoop run whose curated tree was uploaded."
+  description = "Stage graph: GraphRun --hadoop-run, the run1:<uuid> ID of the Hadoop run whose curated tree is read. Stage hadoop: HadoopDriver --run-id, the ID of the run this cluster produces. Required for both stages."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^run1:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.hadoop_run_id))
+    condition     = var.hadoop_run_id == null || can(regex("^run1:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.hadoop_run_id))
     error_message = "hadoop_run_id must be run1:<lowercase UUID v4>."
   }
 }
 
 variable "er_run_id" {
-  description = "GraphRun --er-run: the run1:<uuid> ID of the entity-resolution run that was uploaded."
+  description = "GraphRun --er-run: the run1:<uuid> ID of the entity-resolution run that was uploaded. Required for stage graph; must be null for stage hadoop."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^run1:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.er_run_id))
+    condition     = var.er_run_id == null || can(regex("^run1:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.er_run_id))
     error_message = "er_run_id must be run1:<lowercase UUID v4>."
+  }
+}
+
+# --- Stage hadoop inputs (AG-09) -------------------------------------------------------------------
+
+variable "hadoop_inputs" {
+  description = <<-EOT
+    Stage hadoop: the HadoopDriver --input values, one object per input: `source` (dblp, openalex,
+    crossref or orcid), `snapshot` (the snapshot label of the input's .provenance.json sidecar,
+    HADOOP.md "Phase 5 evaluation run") and `key` (object key or key prefix of the uploaded file
+    or directory under input/, for example input/raw/dblp/<snapshot>/dblp.xml). Each becomes
+    --input <source>:<snapshot>:s3a://<bucket>/<key>. Empty for stage graph.
+  EOT
+  type = list(object({
+    source   = string
+    snapshot = string
+    key      = string
+  }))
+  default  = []
+  nullable = false
+
+  validation {
+    condition     = length(var.hadoop_inputs) <= 16
+    error_message = "hadoop_inputs holds at most 16 inputs."
+  }
+
+  validation {
+    condition     = alltrue([for i in var.hadoop_inputs : contains(["dblp", "openalex", "crossref", "orcid"], i.source)])
+    error_message = "hadoop_inputs source must be dblp, openalex, crossref or orcid (SourceType manifest keys)."
+  }
+
+  # HadoopDriver splits --input at the first two ':' characters, so the snapshot holds none.
+  validation {
+    condition     = alltrue([for i in var.hadoop_inputs : can(regex("^[A-Za-z0-9._-]{1,128}$", i.snapshot))])
+    error_message = "hadoop_inputs snapshot must be 1-128 letters, digits, '.', '_' or '-'."
+  }
+
+  # The key becomes part of a URI (HADOOP.md "Paths": no glob characters, no spaces). Under input/
+  # only: the instance role reads input/* (base iam.tf).
+  validation {
+    condition = alltrue([
+      for i in var.hadoop_inputs : (
+        can(regex("^input/[A-Za-z0-9._/=-]*[A-Za-z0-9._=-]$", i.key))
+        && !strcontains(i.key, "..")
+        && !strcontains(i.key, "//")
+      )
+    ])
+    error_message = "hadoop_inputs key must start with input/, use only letters, digits and . _ / = -, and contain no '..' or '//'."
+  }
+}
+
+variable "hadoop_code_version" {
+  description = "Stage hadoop: HadoopDriver --code-version, the 40-hex Git commit SHA the Hadoop jar was built from (provenance in the run manifest). Required for stage hadoop; null for stage graph."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.hadoop_code_version == null || can(regex("^[0-9a-f]{40}$", var.hadoop_code_version))
+    error_message = "hadoop_code_version must be null or a 40-character lowercase hex Git SHA."
+  }
+}
+
+variable "fetch_timeout_seconds" {
+  description = "Stage hadoop: bound of each copy step (jar and configuration from the run bucket to the primary node)."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.fetch_timeout_seconds >= 30 && var.fetch_timeout_seconds <= 600 && floor(var.fetch_timeout_seconds) == var.fetch_timeout_seconds
+    error_message = "fetch_timeout_seconds must be a whole number between 30 and 600."
+  }
+}
+
+# --- Capacity (I12-2, H12-A13) ----------------------------------------------------------------------
+
+variable "core_instance_count" {
+  description = "Starting number of m5.xlarge core nodes (Phase 6: 1). With managed scaling it is also the scaling minimum."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([1, 2], var.core_instance_count)
+    error_message = "core_instance_count must be 1 or 2."
+  }
+}
+
+variable "managed_scaling_enabled" {
+  description = <<-EOT
+    Attach an EMR managed scaling policy (core group from core_instance_count up to
+    managed_scaling_max_units, on-demand only). Default false, so the Phase 6 graph run plan is
+    unchanged. Set true for the Phase 15 elasticity runs (scale-out and scale-in observable);
+    the cost bound at the maximum is in README section 14.4.
+  EOT
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "managed_scaling_max_units" {
+  description = "Managed scaling maximum, in core instances (primary not counted [U]). Must be above core_instance_count. Upper bound 3 (README section 14.4 cost bound)."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = contains([2, 3], var.managed_scaling_max_units)
+    error_message = "managed_scaling_max_units must be 2 or 3."
   }
 }
 
@@ -55,7 +185,7 @@ variable "started_at" {
 # --- Objects uploaded by scripts/emr-upload-inputs.sh ----------------------------------------------
 
 variable "jar_key" {
-  description = "Object key of the GraphRun assembly jar, under jars/."
+  description = "Object key of the stage's assembly jar, under jars/ (stage graph: the GraphRun jar; stage hadoop: the scholarchain-hadoop assembly)."
   type        = string
 
   validation {
@@ -65,7 +195,7 @@ variable "jar_key" {
 }
 
 variable "jar_sha256" {
-  description = "Expected SHA-256 of the jar (printed by scripts/emr-preflight.sh). Recorded as a cluster tag for provenance."
+  description = "Expected SHA-256 of the jar (printed by scripts/emr-preflight.sh). Recorded as a cluster tag for provenance; stage hadoop also checks it on the primary node before the run."
   type        = string
 
   validation {
@@ -75,7 +205,7 @@ variable "jar_sha256" {
 }
 
 variable "config_key" {
-  description = "Object key of the GraphRun configuration (HOCON or JSON), under config/."
+  description = "Object key of the stage's configuration, under config/ (stage graph: GraphRun HOCON or JSON; stage hadoop: the CONTRACTS.md section 8.1 file with scholarchain.hadoop.output-root = s3a://<bucket>/output/...)."
   type        = string
 
   validation {
@@ -97,14 +227,16 @@ variable "hadoop_input_prefix" {
   # Review R-I2 F8: no leading or trailing '/', no '//' and no '..' (GraphRun root validation).
   # Review R-I2R NIT: no '.' segment either ('/./', a leading './', a trailing '/.'); wrapping the
   # value in '/' makes one strcontains test cover all three forms. Same rule on every prefix below.
+  # I12-2: output/ is also accepted, so a graph run can read the Hadoop root an EMR hadoop-stage run
+  # wrote (for example output/hadoop); the instance role reads output/* (base iam.tf).
   validation {
     condition = (
-      can(regex("^input/[A-Za-z0-9._/-]*[A-Za-z0-9_-]$", var.hadoop_input_prefix))
+      can(regex("^(input|output)/[A-Za-z0-9._/-]*[A-Za-z0-9_-]$", var.hadoop_input_prefix))
       && !strcontains(var.hadoop_input_prefix, "..")
       && !strcontains(var.hadoop_input_prefix, "//")
       && !strcontains("/${var.hadoop_input_prefix}/", "/./")
     )
-    error_message = "hadoop_input_prefix must start with input/, must not end with '/', and must not contain '//', '..' or a '.' segment."
+    error_message = "hadoop_input_prefix must start with input/ or output/, must not end with '/', and must not contain '//', '..' or a '.' segment."
   }
 }
 
