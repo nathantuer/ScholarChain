@@ -1,5 +1,11 @@
 # Phase 12 handback at the human AWS planning authorization gate
 
+> **Superseding status (2026-11-28):** six AWS-backed plans were made, reviewed (R-P12-4 APPROVE)
+> and signed by the human (section 12; H12-G1). Phase 12 was accepted with the documented
+> limitations and committed by the human as `4826cd2` (H12-G2; `human-gate.md`, `commit.txt`). The
+> statements below that no plan exists describe the state on 2026-11-27. The six dependency-limited
+> roots still have no plan, and the full professor acceptance gate is not claimed as satisfied.
+
 Phase 12: create the AWS infrastructure in Terraform (README.md:1748-1871). Start commit `ec051a6`.
 Prepared by the orchestrator on 2026-11-27. **Phase 12 has not passed its acceptance gate.** The gate needs
 real, non-destructive AWS-backed plans, reviewed and signed by the human. None exists. Everything below

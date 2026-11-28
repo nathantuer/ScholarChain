@@ -1,0 +1,14 @@
+Phase 12 commit: 4826cd2e19c7ac23ac94f26ede7d1ebd3197625d
+Subject: Phase 12: Terraform infrastructure, operational scripts, tests and reviewed plans
+Author: Nathan Tueres (the human, sole Git author; CLAUDE.md rule 10). Commit date: 2026-11-28 01:06:10 -0600.
+Parent: ec051a6b659ea376dd4a7d9f6f16a32f572dbf36 (Phase 11: record human gate and commit evidence).
+Pushed by the human to origin/main. HEAD, main, origin/main and origin/HEAD equal
+4826cd2e19c7ac23ac94f26ede7d1ebd3197625d (orchestrator read-only check, git rev-parse, 2026-11-28).
+No Co-Authored-By or other AI attribution trailer in the commit message (checked: 0 matches).
+Contents (git show --stat): 137 files changed, 16347 insertions(+), 66 deletions(-); 129 added, 8 modified;
+84 implementation, test and infrastructure documentation files plus 53 files under docs/agent-runs/phase-12/.
+Final local validation recorded at the gate: sbt -batch check EXIT=0 (verification/full-check-4.md), 4,328 Scala
+tests passed, 0 failed, 8 ignored; 387 dataset Python tests passed; inputs-sha256
+755d7f701c22dbb23498529620455b9615619cb3860f2e826ab1b5c78cc74408. Independent reviews R-P12-2, R-P12-3 and
+R-P12-4 (actual plans) APPROVE. Six AWS-backed plans signed by checksum (H12-G1); nothing applied.
+This file and the post-commit gate updates are not part of that commit.
