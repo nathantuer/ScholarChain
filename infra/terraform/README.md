@@ -2252,8 +2252,58 @@ rollback) that README Phase 13 asks for; section 15.5 is the approved deployment
   `scholarchain-services:<git sha>`. After the push it records `IMAGE-DIGEST <sha> sha256:...`
   (`ecr describe-images`), and `verify` requires every running task's `imageDigest` to equal it.
   The record (console and `--record-file`) holds Region, Git SHA, runtime plan checksum, approval,
-  caller (account redacted), image and digest, scan status, and per role the verified
-  task-definition ARN with its revision, desired and running counts.
+  `approval-sha256` and `approval-state` (IN14-1, below), caller (account redacted), image and
+  digest, scan status, and per role the verified task-definition ARN with its revision, desired
+  and running counts. The binding check is `sc_approval_binding` in `scripts/lib/common.sh`.
+- **deploy.sh, the untracked approval file (IN14-1, design P-A in
+  `docs/agent-runs/phase-14/integrity-proposals.md`).** The approval names the Git SHA, and the
+  runtime plan depends on `image_tag = <git sha>`, so the approval cannot be inside the commit it
+  approves. The tree checks (step `source-tree`, and again after `sbt dockerLocal` in step
+  `build`) therefore accept **exactly one** status entry: the approval file itself, untracked, at
+  the `--approval-ref` path that `sc_check_approval` validated. The rule is `sc_tree_check` in
+  `scripts/lib/common.sh`: `git status --porcelain=v1 -z --untracked-files=all` must print nothing
+  or exactly `?? <approval-ref>`, compared byte for byte. `-z` gives raw paths (no quoting or
+  escaping); `--untracked-files=all` is **required**, so that git names the file and never only
+  its folder (a folder entry such as `?? docs/agent-runs/phase-14/` does not equal the path and is
+  refused, so the check fails closed). Refused with exit 3: any modified, staged, deleted or
+  unmerged tracked file (the approval file too, when it is tracked and modified), rename and copy
+  entries, a second untracked entry, a folder entry, and any path other than `--approval-ref`.
+  With an empty status the approval must be tracked and unchanged (`tracked-clean`); an approval
+  that is neither listed nor tracked (for example ignored) is refused, because its state cannot be
+  proven. A failing `git status` stops the step (exit 1 at `source-tree`, exit 3 after the build).
+  Refused entries are printed as `PORCELAIN <shell-quoted entry>`. The `source-tree` OK line prints
+  `approval-state=untracked|tracked-clean` and `approval-sha256=<sha256 of the file>`; the record
+  repeats both. After the build the state and the SHA-256 must be unchanged (exit 3). Unchanged
+  safeguards: `--git-sha` = HEAD; the approval contains the full Git SHA and the PLAN-SHA256, which
+  must equal `--runtime-plan-sha256`; the path, symlink and real-path rules of
+  `sc_check_approval`; the readiness labels; the step order. The human commits the approval file
+  afterwards with the phase evidence; `shasum -a 256 <approval file>` on the committed file must
+  equal `approval-sha256` in the deployment record.
+- **deploy.sh, whole-string argument checks (review R-P14-1 M1, m2, n1; work order IN14-2).**
+  `--git-sha`, `--runtime-plan-sha256`, `--approval-ref`, `--allow-unscanned-image` and
+  `--environment` are checked as whole strings in bash (`sc_is_lower_hex`,
+  `sc_is_approval_ref_shape` and `sc_check_environment` in `scripts/lib/common.sh`), never only
+  line by line with `grep`. A value with a newline is refused, so it cannot split the
+  fixed-string binding search into several patterns, and it cannot add lines to the STEP output
+  or the record. `sc_approval_binding` itself refuses (exit 3) a plan checksum that is not exactly
+  64 lowercase hex characters, or a Git SHA that is not exactly 40, before it searches the file.
+  In step `build`, the binding runs again before the tree recheck, which also requires an
+  unchanged approval SHA-256 (m2). Refusal messages count a rename or copy entry once (n1).
+- **Residual risk: index flags can hide a change to a tracked approval (review R-P14-1 m3).** When
+  the approval file is tracked, `git status` does not report a modification if the index entry has
+  the skip-worktree flag (`git update-index --skip-worktree`) or the assume-unchanged flag
+  (`git update-index --assume-unchanged`). `sc_tree_check` then sees an empty status and reports
+  `tracked-clean` for a file whose content differs from the commit. The binding check still reads
+  the file on disk, so it must contain the plan checksum and the Git SHA. The recorded
+  `approval-sha256` is the hash of the file on disk, which can differ from the committed blob.
+  Before a deployment, the operator runs `git ls-files -v -- <approval-ref>` (and, for the whole
+  tree, `git ls-files -v | grep -E '^(S|[a-z]) '`). An `S` tag means skip-worktree, and a
+  lowercase tag (for example `h`) means assume-unchanged. Either one must be cleared
+  (`git update-index --no-skip-worktree` or `--no-assume-unchanged`) and the tree checked again
+  before deploying. deploy.sh does not check these flags.
+- **rollback.sh has no clean-tree check (IN14-1 item 4).** It checks `--approval-ref` with
+  `sc_check_approval` only and never runs `git status`, so an untracked approval file never blocks
+  it; there is nothing to change there.
 - **deploy.sh, HD-16 (decided, H12-E3 item 4; H12-E5).** Task-definition registration is
   **exclusively Terraform-managed**. The `identity` deployment role gets **no**
   `ecs:RegisterTaskDefinition`, `iam:PassRole`, `ecs:TagResource` or `ecs:ListTagsForResource`. It
@@ -2402,14 +2452,17 @@ caller's own session (the human's, or the approved read-only planning profile fo
    `services_backend_ready = true` only when the graph run is loaded and ACTIVE in that
    environment (`scripts/plan.sh --root runtime --plans-dir <private> --var-file <private>`),
    reviews the plan and the plan record (IAM and stateful summaries), records the PLAN-SHA256 and
-   the commit SHA in an approval file under `docs/agent-runs/`, recomputes the checksum and runs
+   the commit SHA in an approval file under `docs/agent-runs/` (left **untracked**: it cannot be
+   in the commit it names, IN14-1, section 15.3), recomputes the checksum and runs
    the reviewed apply of exactly that saved plan from their own terminal (human-only, D2; no
    script applies it). Registering a revision does not need the image to exist yet; with
    desired counts 0 no task tries to pull it. (Counts above 0 in this apply would start tasks
    before the push, which fail to pull and trip the circuit breaker.)
 4. deploy-engineer runs `scripts/deploy.sh --environment course --git-sha <sha> --desired-counts
    ... --approval-ref <that approval file> --runtime-plan-sha256 <PLAN-SHA256> --record-file
-   <file under releases/>` (`/deploy`): before building anything it finds every role on the
+   <file under releases/>` (`/deploy`). The tree must be clean apart from that one untracked
+   approval file (section 15.3, IN14-1); the record holds its `approval-sha256` and
+   `approval-state`. Before building anything it finds every role on the
    Terraform-registered revision and checks the readiness labels for each role it scales up
    (step `task-definitions`, read-only); then it builds, checks the image configuration, pushes the
    immutable tag (or finds it), records the digest, sets the desired counts and verifies revision,
@@ -2419,7 +2472,9 @@ caller's own session (the human's, or the approved read-only planning profile fo
 6. `scripts/smoke-test.sh --target aws ...`; on failure `scripts/rollback.sh` (recorded approval)
    to the previous Git SHA, whose revision `skip_destroy` kept ACTIVE.
 7. `scripts/archive-evidence.sh` collects the plan checksum and redacted record, the package
-   manifest, the deployment record and the smoke output for `docs/agent-runs/`.
+   manifest, the deployment record and the smoke output for `docs/agent-runs/`. The human then
+   commits the approval file with the phase evidence and confirms that its `shasum -a 256` equals
+   `approval-sha256` in the deployment record (the same pattern as `commit.txt`).
 - **Unverified.** `bash -n` of `deploy.sh`, `rollback.sh` and `cleanup.sh` was blocked by the guard
   for infra-engineer (it blocks every agent from running those paths). They were reviewed by
   reading only.

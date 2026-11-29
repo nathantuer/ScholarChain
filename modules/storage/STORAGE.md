@@ -106,9 +106,10 @@ and no Ohio or other Region selector.
   (B13-1). Its libraries are `Optional` scope
   (ruling O9, §8), so `rag`, `services` and their assemblies never get them.
 - `scholarchain.storage.cli`: `StorageLoadMain`: `verify`, `load-dynamodb`, `load-neptune`,
-  `load-vectors`, `status`, `abandon-load` (§4.5) subcommands. Every subcommand that writes to AWS
-  requires `--profile` and `--confirm-run <runId>` and refuses without them. No subcommand creates
-  or deletes a store, an index or a registry occupant.
+  `load-vectors`, `status`, `abandon-load` (§4.5) and `activate` (§4.5, "Activation", St14-2)
+  subcommands. Every subcommand that writes to AWS requires `--profile` and
+  `--confirm-run <runId>` and refuses without them. No subcommand creates or deletes a store, an
+  index or a registry occupant.
 - `scholarchain.storage.runtime` (Phase 9, S9-1, §17): `ExactRankings`, `GraphAnalyticsReads`,
   `GraphTableReader`; read-only runtime reads over the ports, with no Parquet type (the Parquet row
   readers are `parquet.ParquetGraphTables`).
@@ -1123,6 +1124,93 @@ Access patterns:
 
 TTL: none.
 
+**Activation (`StorageLoadMain activate`, St14-2; `runtime.GraphRunActivation`).** This is the only
+command that writes `ACTIVE`. A human runs it. It writes to AWS, and it needs a recorded human
+approval before it is run against real stores.
+
+```text
+activate --config <file> --profile <p> --graph-run <graphRunId> --confirm-run <graphRunId>
+         [--neptune-cluster-id <id>] [--replace-active <graphRunId now ACTIVE>]
+```
+
+These refusals happen before any client is built (exit 2):
+
+- a missing `--profile` or `--confirm-run` ("writes to AWS and requires …");
+- a missing `--config` or `--graph-run`;
+- a `--graph-run` or `--replace-active` that is not a `run1:` ID;
+- `CONFIRM_RUN_MISMATCH`: `--confirm-run` must equal `--graph-run` exactly;
+- a `--replace-active` that names the run being activated;
+- an invalid configuration.
+
+After that, the command fails closed. Every check is a read and runs before the first write, so a
+refusal writes nothing (exit 2, `REFUSED: <code>: <detail>`). The store set is the one the runtime
+reads together (§17.11):
+
+- `DYNAMODB#<prefix>`, the metric cache. Its `ACTIVE` is what `LiveGraphRun.open` reads.
+- `DYNAMODB#<prefix>-entity-link-cache`, which holds the `S3` manifest registration. Its `ACTIVE`
+  is neither read nor written.
+- `NEPTUNE#<id>`, when `--neptune-cluster-id` is given. This is the `consistentWith` store of
+  `LiveGraphRun.open`.
+
+| Code | When |
+|---|---|
+| `UNKNOWN_RUN` | No store of the set knows the run (no `RUN#` entry, no Neptune occupant). |
+| `RUN_ABANDONED` | The Neptune occupant is this run, `FAILED` by `abandon-load` (its last history entry). |
+| `STORE_INCONSISTENT` | The Neptune graph holds another run (`GRAPH_HOLDS_OTHER_RUN`), or a registration, manifest or file does not check out. The detail starts with the underlying code: `CONTENT_HASH_MISMATCH`, `NOT_REGISTERED`, `POLICY_VERSION_MISMATCH` (any registration or manifest of the set compared with the `S3` manifest's policy version), `TARGET_MISMATCH`, `MANIFEST_SHA_MISMATCH`, `GRAPH_RUN_MISMATCH`, `MANIFEST_VERIFICATION_FAILED` (run marker, sizes and hashes of every file of every manifest of the set), `NO_WINDOWS`, `TABLES_NOT_REGISTERED`, or a `ManifestReader` code. |
+| `PARTIALLY_LOADED` | Some stores of the set are `LOADED` for the run and others are not (absent, `VERIFIED`, `LOADING`, `FAILED`). The detail names each store's state. |
+| `NOT_LOADED` | No store of the set is `LOADED`. `ArtifactRegistry.activate` itself also returns it if a state changed after the checks. |
+| `UNSUPPORTED_STORE` | An `S3_VECTORS` store is in the set (library callers only; the CLI never adds one). |
+| `OTHER_RUN_ACTIVE` | A store to be written already names another run, and `--replace-active` does not name exactly that run. |
+| `REPLACE_ACTIVE_MISMATCH` | `--replace-active` names a run that no written store's `ACTIVE` names (a stale switch intent). |
+| `ACTIVATION_RACE` | The conditional write of `ArtifactRegistry.activate` lost a race. The detail names the stores already written. |
+
+The tables check is `LiveGraphRun.verifyRun`. It is the same code that `LiveGraphRun.open` runs
+after it reads `ACTIVE`, so an activated run passes the runtime's startup checks as of activation
+time. The manifests of the other stores (`DYNAMODB`, `NEPTUNE`) are also read with
+`ManifestReader` for their own target and verified with `S3ManifestVerifier`.
+
+**Another active run.** The registry's own contract permits a switch (`attribute_not_exists(sk) OR
+version = :v`). Nothing in this section forbids it, so the CLI permits it too, but never silently.
+A store whose `ACTIVE` names another run is switched only when `--replace-active` names that run
+exactly, and the output says `(replaced <old run>)`.
+
+**Writes.** The writes are calls to `ArtifactRegistry.activate`, unchanged, each with its own
+precondition and conditional write. The `consistentWith` store (Neptune) is written first and
+`DYNAMODB#<prefix>` last, because the runtime keys off the latter.
+
+**Repeat calls.** A repeat call runs every check above again. When every store to be written
+already names the run and `--replace-active` is not given, it writes nothing and prints
+`(unchanged)` for each store (exit 0). A repeat call that still passes `--replace-active <old run>`
+is refused with `REPLACE_ACTIVE_MISMATCH` (exit 2, nothing written), because after the switch no
+written store's `ACTIVE` names the old run any more (`GraphRunActivationSuite`, "another ACTIVE run:
+refused unless --replace-active names it; then switched"); drop the flag to repeat the call. If an
+earlier call wrote only Neptune before it failed, a rerun completes the activation: stores that already name the run print `(unchanged)`, and a
+store that still names the old run needs the same `--replace-active <old run>` as before.
+
+**Neptune (`--neptune-cluster-id`).** Pass `--neptune-cluster-id` whenever the services read
+Neptune. Without it, `NEPTUNE#<id>` is not in the store set: its occupant is not checked (so
+`GRAPH_HOLDS_OTHER_RUN` and `RUN_ABANDONED` cannot be detected) and its `ACTIVE` is not written.
+The runtime does not make up for this: the services open the graph run with
+`AwsRuntimeStores.openGraphRun(checkRunId, now)` (`modules/services/.../compose/AwsBacking.scala`),
+which passes no `consistentWith`, so `LiveGraphRun.open` checks only `DYNAMODB#<prefix>` and never
+compares Neptune's `ACTIVE` with it. With the flag, the activation itself is the only check that
+the Neptune graph holds the activated run.
+
+**Output.** On success the command prints one `ACTIVE <store>: <run>
+(activated|replaced <old>|unchanged)` line per store. It then prints `verified: manifest <uri>
+sha256 <hex> policy <version> windows <labels>` and the verifier counters, which are the
+provenance of the check. A store error that is not a validation or missing-resource error
+(throttling, server, authorization) is `FAILED: <code>` (exit 1).
+
+**Residual race.** Two separate reads decide the switch: the `ACTIVE` read behind
+`OTHER_RUN_ACTIVE`, and the version that `ArtifactRegistry.activate` conditions its write on. If
+another activation happened between them, the command would switch away from that run without it
+being named. Activation is a single human operator's step, so this is not guarded further.
+
+**Testing.** Tested only on the fakes (`GraphRunActivationSuite`, `StorageLoadMainSuite`) and on
+the local Phase 6 e301 artifacts with in-memory tables (`LocalPhase6ParquetSuite`, §15.2). Never
+tested against AWS.
+
 ### 4.6 ResearcherMetricCache (justified)
 
 Justified by §3.5 (bounded per-window metric lookup without a graph traversal or a running
@@ -2106,13 +2194,44 @@ No AWS call, no paid API, no embedding by a real model, no index populated (H8-5
   failed load; `LEDGER_NOT_FINISHED` after a successful load is a `WARNING`, because a `SUCCEEDED`
   report carries no `ERROR` and the data and occupant are already `LOADED`. The report itself is
   the outcome of record.
-- **Nothing sets `ACTIVE` in Phase 7 (review R-P7 m6).** `ArtifactRegistry.activate` implements
-  the §4.5 transition and is tested on the fakes, but `StorageLoadMain` has no subcommand for it,
-  so no Phase 7 command writes an `ACTIVE` item, although the runtime reads `ACTIVE` (§4.5) to
-  find the run to serve. Until one exists, `status` prints `ACTIVE: none` for every store. An
-  `activate` subcommand writes to AWS, so it needs a later work order for storage-engineer (with
-  `--profile` and `--confirm-run`, like the other writing subcommands) and the human's approval
-  before it is run; repair-01 deliberately did not add one.
+- **Only `StorageLoadMain activate` sets `ACTIVE` (St14-2; resolves R-P7 m6).** Phase 7 had no
+  command that wrote `ACTIVE`. St14-2 added the `activate` subcommand (§4.5, "Activation"). It
+  requires `--profile`, `--config`, `--graph-run`, and a `--confirm-run` equal to `--graph-run`.
+  It refuses unless the run is `LOADED` and verified on every store the runtime reads together,
+  and it writes only through `ArtifactRegistry.activate`. Until a human runs it (with a recorded
+  approval), `status` prints `ACTIVE: none` and `LiveGraphRun.open` returns `NO_ACTIVE_RUN`.
+- **Real Spark-written Parquet decodes with `ParquetRows` (St14-2, local only).**
+  `LocalPhase6ParquetSuite` is gated: it runs only when both `SCHOLARCHAIN_ST14_GRAPH_ROOT` and
+  `SCHOLARCHAIN_ST14_OUT` are set, and otherwise both of its tests are skipped with a stated
+  reason. It reads a local copy of the e301 graph root in place, through a read-only
+  `ObjectStore`. The run checked was graph run `run1:5a1e3c00-0000-4000-8000-00000000e301` (policy
+  `spark-graph-v1`). Every Parquet family that the storage module reads decoded with zero row
+  failures, and each row count equalled the manifest's (files / rows):
+
+  | Manifest | Family | Files | Rows |
+  |---|---|---|---|
+  | S3 | researcher-collaboration | 40 | 5,483 |
+  | S3 | components | 40 | 5,483 |
+  | S3 | communities | 40 | 5,483 |
+  | S3 | kcore | 40 | 5,483 |
+  | S3 | bridges | 40 | 16,449 |
+  | S3 | cross-community-edges | 28 | 76 |
+  | S3 | path-evidence | 34 | 75 |
+  | S3 | researcher nodes | 8 | 2,105 |
+  | S3 | author-mention nodes | 8 | 6,178 |
+  | S3 | resolves-to edges | 8 | 6,178 |
+  | DYNAMODB | researcher-collaboration | 40 | 5,483 |
+
+  - `S3ManifestVerifier` accepted all three manifests: S3 (628 files, 57,677,003 bytes), DYNAMODB
+    (40 files, 2,458,317 bytes) and NEPTUNE (80 files, 9,611,885 bytes).
+  - `MetricCacheLoader` succeeded on in-memory tables: 5,483 items created, 0 rejected.
+  - `EntityLinkLoader` succeeded: 9,445 links (675 ORCID, 2,592 name, 6,178 mention), 111
+    ambiguous keys, 0 rejected. There was therefore no `BLANK_ORCID` and no
+    `IDENTITY_STATUS_MISMATCH`.
+  - `GraphRunActivation` then activated the run on the in-memory registry, and `LiveGraphRun.open`
+    succeeded.
+
+  This was not a test of AWS: S3, DynamoDB and the registry were all local or in memory.
 - **The `load-dynamodb` download directory is deleted after use (review R-P7 n4).**
   `StorageLoadMain.withTempDirectory` removes the temporary directory of the Parquet downloads and
   everything in it when the load ends, also when it throws; a file that cannot be deleted is named
@@ -2894,8 +3013,8 @@ contracts; each change is marked "S9-2" below.
 `ExactRankings(tables, graph: Option[GraphQuery], metricCache, metricTableName, candidateCap)`;
 `rank(RankingRequest(metric, windowLabel, filter: Option[EligibilityFilter], limit))`. The graph
 run is the reader's (`tables.graphRunId`); the runtime takes it from the registry's `ACTIVE` item
-(`ActiveGraphRun.of(registry, store)`, `NO_ACTIVE_RUN` when absent; §15.2: nothing sets `ACTIVE`
-yet).
+(`ActiveGraphRun.of(registry, store)`, `NO_ACTIVE_RUN` when absent; only `StorageLoadMain
+activate` sets `ACTIVE`, §4.5 "Activation").
 
 - **Unfiltered:** the candidates are every `ResearcherMetricsV2` row of the window, read from the
   run's `metrics/type=researcher-collaboration/window=<w>/` files listed in the `S3` load manifest.
@@ -3149,8 +3268,11 @@ researcher-metrics files, fakes for S3 and DynamoDB, every refusal above except
 
 Open points:
 
-- No command sets `ACTIVE` yet (§15.2). Until a human-approved activation, every live
-  `open` returns `NO_ACTIVE_RUN`.
+- Only `StorageLoadMain activate` sets `ACTIVE` (§4.5, "Activation", St14-2). Until a
+  human-approved activation, every live `open` returns `NO_ACTIVE_RUN`.
+- Steps 2 to 6 above are `LiveGraphRun.verifyRun(registry, objects, retrier, graphRoot, stores,
+  run, checkRunId)`. `open` calls it after it reads `ACTIVE`, and `activate` calls it before it
+  writes `ACTIVE`. The behaviour of `open` is unchanged.
 - Startup verification reads every manifest file once. The cost and time for the real run's file
   count are not measured `[U]`.
 

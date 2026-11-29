@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # scripts/lib/common.sh: helpers shared by the Phase 12 operational scripts (ScholarChain,
 # work order I12-3). Sourced by plan.sh, deploy.sh, rollback.sh, smoke-test.sh,
-# run-bounded-pipeline.sh and cleanup.sh; never run on its own. It runs no command at load time
+# run-bounded-pipeline.sh and cleanup.sh; never run on its own. deploy.sh's approval binding and
+# source-tree rule (sc_approval_binding, sc_tree_check, work order IN14-1) live here so that tests
+# can exercise them in throwaway git repositories without executing deploy.sh. It runs no command at load time
 # except `mktemp -d` and creates nothing outside that temporary folder, which is removed on exit.
 #
 # Conventions (the same as the Phase 6 scripts/emr-*.sh):
@@ -271,7 +273,33 @@ sc_sha256() {
 sc_is_int() {
   case "${1:-}" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac
 }
+# Whole-string shape checks (review R-P14-1 M1). Bash-native: the value is never piped to a
+# line-oriented tool such as grep, which tests each line separately and so accepts
+# "<valid line>\n<anything>". The allowed characters are listed explicitly instead of as ranges,
+# so that the locale cannot add characters. A newline, or any other character outside the list,
+# fails.
+# sc_is_lower_hex <value> <length>: 0 when the whole value is exactly <length> characters of
+# 0123456789abcdef.
+sc_is_lower_hex() {
+  case "$1" in '' | *[!0123456789abcdef]*) return 1 ;; esac
+  [ "${#1}" -eq "$2" ]
+}
+# sc_is_approval_ref_shape <value>: 0 when the whole value matches SC_APPROVAL_RE: 3-128
+# characters, the first a letter or digit, the rest letters, digits and . _ : / # -.
+sc_is_approval_ref_shape() {
+  local v="$1"
+  [ "${#v}" -ge 3 ] && [ "${#v}" -le 128 ] || return 1
+  case "$v" in
+    [!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789]*) return 1 ;;
+    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:/#-]*) return 1 ;;
+  esac
+  # The same rule as a whole-string bash regex (no REG_NEWLINE: ^ and $ anchor the whole value).
+  [[ $v =~ $SC_APPROVAL_RE ]]
+}
 sc_check_environment() {
+  # R-P14-1 M1: the environment name is printed in STEP lines and the deployment record, so it is
+  # also checked as a whole string (letters and digits only, no newline).
+  case "$1" in *[!abcdefghijklmnopqrstuvwxyz0123456789]*) sc_usage_error "--environment must match $SC_ENV_RE" ;; esac
   printf '%s' "$1" | grep -Eq "$SC_ENV_RE" || sc_usage_error "--environment must match $SC_ENV_RE"
 }
 # sc_realpath_file <path>: prints the physical path of an existing file, following a symlink chain
@@ -302,7 +330,8 @@ sc_realpath_file() {
 # inside. The file is not read or printed. Every refusal is a usage error (exit 2, with markers).
 sc_check_approval() {
   local ref="$1" opt="${2:---approval-ref}" runs real_runs real_file rest comp p
-  printf '%s' "$ref" | grep -Eq "$SC_APPROVAL_RE" \
+  # R-P14-1 M1: whole-string check, before the reference is used or printed anywhere.
+  sc_is_approval_ref_shape "$ref" \
     || sc_usage_error "$opt must be the recorded approval (3-128 characters of A-Z a-z 0-9 . _ : / # -), for example docs/agent-runs/phase-14/approval-deploy-1.md"
   case "$ref" in
     docs/agent-runs/?*) ;;
@@ -332,6 +361,101 @@ sc_check_approval() {
     fi
     case "$rest" in */*) rest="${rest#*/}" ;; *) rest="" ;; esac
   done
+}
+# sc_approval_binding <ref> <plan sha256> <git sha>: the approval file <repository>/<ref> (already
+# accepted by sc_check_approval) must contain the runtime PLAN-SHA256 and the full Git SHA verbatim
+# (work order I13-2: an approval bound to the plan and the commit). The file is searched with fixed
+# strings and never printed. Returns 0 when bound; otherwise 3 with the reason in SC_BINDING_REASON.
+# R-P14-1 M1: before any grep, the plan checksum must be exactly 64 and the Git SHA exactly 40
+# lowercase hex characters (whole string, sc_is_lower_hex). grep -F treats a value with a newline
+# as several patterns and matches when any one is found; a value that passed the shape check has
+# no newline, so it is always one pattern. The refusal reason does not repeat a refused value.
+SC_BINDING_REASON=""
+sc_approval_binding() {
+  local ref="$1" plan="$2" sha="$3" f
+  f="$SC_REPO_ROOT/$ref"
+  SC_BINDING_REASON=""
+  if ! sc_is_lower_hex "$plan" 64; then
+    SC_BINDING_REASON="the runtime plan checksum is not exactly 64 lowercase hex characters (0-9 a-f, no newline); nothing in the approval $ref was searched"
+  elif ! sc_is_lower_hex "$sha" 40; then
+    SC_BINDING_REASON="the Git SHA is not exactly 40 lowercase hex characters (0-9 a-f, no newline); nothing in the approval $ref was searched"
+  fi
+  [ -z "$SC_BINDING_REASON" ] || return 3
+  if [ -z "$plan" ] || ! grep -qF -- "$plan" "$f"; then
+    SC_BINDING_REASON="the approval $ref does not contain the runtime plan checksum $plan; the human records the approved PLAN-SHA256 in it"
+    return 3
+  fi
+  if [ -z "$sha" ] || ! grep -qF -- "$sha" "$f"; then
+    SC_BINDING_REASON="the approval $ref does not name the Git SHA $sha; the human records the approved commit in it"
+    return 3
+  fi
+  return 0
+}
+# sc_tree_check <repository root> <approval ref>: the source-tree rule of deploy.sh (work order
+# IN14-1, design docs/agent-runs/phase-14/integrity-proposals.md P-A). The approval file names the
+# Git SHA of the commit it approves, so it cannot be inside that commit; it stays untracked until
+# the human commits it with the phase evidence. The rule:
+#   git -C <root> status --porcelain=v1 -z --untracked-files=all
+# must print either nothing, or exactly ONE entry, `?? <approval ref>` byte for byte (the approval
+# file itself, untracked, at the path sc_check_approval validated). -z gives raw NUL-terminated
+# paths (never quoted or escaped); --untracked-files=all makes git list the file, never only its
+# folder, whatever status.showUntrackedFiles says. Everything else is refused (return 3): any
+# tracked change (modified, staged, deleted, type change, unmerged; the approval file too when it
+# is tracked), rename and copy entries, a second untracked entry, a folder entry (`?? docs/.../`),
+# and any path that differs from <approval ref>. With an empty status the approval file must be
+# tracked and unchanged (`tracked-clean`); an approval that is neither listed nor tracked (for
+# example ignored) is refused, because its state cannot be proven. A git failure returns 1.
+# Sets SC_TREE_STATE (untracked | tracked-clean, empty when refused), SC_TREE_REASON and
+# SC_TREE_ENTRIES (the raw NUL-separated fields, for evidence; print them with %q, never raw).
+# SC_TREE_COUNT is the number of status entries, for messages: a rename or copy entry has two
+# fields (the entry and its origin) but counts once (review R-P14-1 n1). Prints nothing.
+SC_TREE_STATE="" SC_TREE_REASON="" SC_TREE_COUNT=0
+SC_TREE_ENTRIES=()
+sc_tree_check() {
+  local root="$1" ref="$2" out e n origin=0
+  SC_TREE_STATE="" SC_TREE_REASON="" SC_TREE_COUNT=0
+  SC_TREE_ENTRIES=()
+  out=$(mktemp "${SC_TMP:-${TMPDIR:-/tmp}}/tree-check.XXXXXX") || { SC_TREE_REASON="mktemp failed"; return 1; }
+  if ! git -C "$root" status --porcelain=v1 -z --untracked-files=all > "$out" 2> /dev/null; then
+    rm -f -- "$out"
+    SC_TREE_REASON="git status failed in $root"
+    return 1
+  fi
+  while IFS= read -r -d '' e || [ -n "$e" ]; do SC_TREE_ENTRIES+=("$e"); done < "$out"
+  rm -f -- "$out"
+  n="${#SC_TREE_ENTRIES[@]}"
+  for e in ${SC_TREE_ENTRIES[@]+"${SC_TREE_ENTRIES[@]}"}; do
+    if [ "$origin" -eq 1 ]; then origin=0; continue; fi
+    SC_TREE_COUNT=$((SC_TREE_COUNT + 1))
+    case "${e:0:2}" in *R* | *C*) origin=1 ;; esac
+  done
+  if [ "$n" -eq 0 ]; then
+    if git --literal-pathspecs -C "$root" ls-files --error-unmatch -- "$ref" > /dev/null 2>&1; then
+      SC_TREE_STATE="tracked-clean"
+      return 0
+    fi
+    SC_TREE_REASON="the approval $ref is neither untracked nor tracked (ignored?); its state cannot be proven"
+    return 3
+  fi
+  if [ "$n" -gt 1 ]; then
+    # A rename or copy entry has a second NUL field (its origin), so it also lands here or below.
+    SC_TREE_REASON="the source tree has $SC_TREE_COUNT status entries ($n fields); only the untracked approval file $ref is accepted"
+    return 3
+  fi
+  e="${SC_TREE_ENTRIES[0]}"
+  case "$e" in
+    "?? "*) ;;
+    *)
+      SC_TREE_REASON="the source tree has a tracked change; only the untracked approval file $ref is accepted"
+      return 3
+      ;;
+  esac
+  if [ "${e#\?\? }" != "$ref" ]; then
+    SC_TREE_REASON="the only untracked entry is not the approval file $ref (a different file or its folder); deploy only a committed revision"
+    return 3
+  fi
+  SC_TREE_STATE="untracked"
+  return 0
 }
 sc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 sc_stamp() { date -u +%Y%m%dT%H%M%SZ; }

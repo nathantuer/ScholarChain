@@ -75,6 +75,8 @@ object AwsCliWiring extends CliWiring {
  * load-vectors  --config <file> --profile <p> --manifest <uri> --confirm-run <graphRunId> --dimension <n>
  * abandon-load  --config <file> --profile <p> --store neptune|s3-vectors --load-run <id>
  *               --confirm-run <graphRunId> (--neptune-cluster-id <id> | --index <name>)
+ * activate      --config <file> --profile <p> --graph-run <graphRunId> --confirm-run <graphRunId>
+ *               [--neptune-cluster-id <id>] [--replace-active <graphRunId now ACTIVE>]
  * embedding-status          --config <file> --profile <p> --ingest-run <id> --graph-run <id>
  * verify-embedding-manifest --config <file> --profile <p> --manifest <uri>
  * }}}
@@ -82,13 +84,16 @@ object AwsCliWiring extends CliWiring {
  * The two `embedding-*` subcommands (S8-1, section 16.10) are read-only. Planning and ingestion are
  * library entry points ([[EmbeddingCommands]]) called by rag's CLI.
  *
- * Every subcommand that writes to AWS (`load-*`, `abandon-load`) requires `--profile` and
- * `--confirm-run <graphRunId>` and refuses without them (exit 2) before any client is built; a load
- * also refuses when the manifest's graph run differs from `--confirm-run`. `verify` and `status`
- * are read-only and require `--profile`. No subcommand creates or deletes a store, an index or a
- * registry occupant. `load-vectors` refuses in Phase 7: no `EmbeddingSource` exists until Phase 8
- * (P7-0). `--profile` replaces the configured profile. Exit codes: 0 success, 1 the load or check
- * failed (a report says why), 2 refused or invalid arguments.
+ * Every subcommand that writes to AWS (`load-*`, `abandon-load`, `activate`) requires `--profile`
+ * and `--confirm-run <graphRunId>` and refuses without them (exit 2) before any client is built; a
+ * load also refuses when the manifest's graph run differs from `--confirm-run`, and `activate` when
+ * `--graph-run` differs from it. `activate` ([[GraphRunActivation]], STORAGE.md section 4.5) sets
+ * `ACTIVE` only for a run that is `LOADED` and verified on every store the runtime reads together,
+ * and never switches away from another `ACTIVE` run unless `--replace-active` names that run.
+ * `verify` and `status` are read-only and require `--profile`. No subcommand creates or deletes a
+ * store, an index or a registry occupant. `load-vectors` refuses in Phase 7: no `EmbeddingSource`
+ * exists until Phase 8 (P7-0). `--profile` replaces the configured profile. Exit codes: 0 success,
+ * 1 the load or check failed (a report says why), 2 refused or invalid arguments.
  */
 object StorageLoadMain {
 
@@ -101,13 +106,27 @@ object StorageLoadMain {
       "load-neptune",
       "load-vectors",
       "abandon-load",
+      "activate",
       "embedding-status",
       "verify-embedding-manifest"
     )
 
   /** Subcommands that write to AWS: `--profile` and `--confirm-run` are required. */
   val Writing: Set[String] =
-    Set("load-dynamodb", "load-entity-links", "load-neptune", "load-vectors", "abandon-load")
+    Set(
+      "load-dynamodb",
+      "load-entity-links",
+      "load-neptune",
+      "load-vectors",
+      "abandon-load",
+      "activate"
+    )
+
+  /** The usage line printed for an unknown subcommand. */
+  val Usage: String =
+    s"usage: StorageLoadMain <${Subcommands.mkString("|")}> [--option value]… " +
+      "(activate: --config <file> --profile <p> --graph-run <id> --confirm-run <id> " +
+      "[--neptune-cluster-id <id>] [--replace-active <id>])"
 
   final case class Io(
       env: Map[String, String],
@@ -192,7 +211,7 @@ object StorageLoadMain {
           case Right(o) => dispatch(cmd, o, io)
         }
       case _ =>
-        refuse(io, s"usage: StorageLoadMain <${Subcommands.mkString("|")}> [--option value]…")
+        refuse(io, Usage)
     }
 
   private def dispatch(cmd: String, o: Map[String, String], io: Io): Int = {
@@ -214,6 +233,7 @@ object StorageLoadMain {
         case "load-vectors" => Vector("config", "manifest", "dimension")
         case "status" => Vector("config", "store")
         case "abandon-load" => Vector("config", "store", "load-run")
+        case "activate" => Vector("config", "graph-run")
         case "embedding-status" => Vector("config", "ingest-run", "graph-run")
         case "verify-embedding-manifest" => Vector("config", "manifest")
         case _ => Vector()
@@ -241,6 +261,18 @@ object StorageLoadMain {
       case "embedding-status"
           if !RunIds.isValid(o("ingest-run")) || !RunIds.isValid(o("graph-run")) =>
         refuse(io, "--ingest-run and --graph-run must be run1: IDs")
+      case "activate" if !RunIds.isValid(o("graph-run")) =>
+        refuse(io, s"--graph-run '${o("graph-run")}' is not a run1: graph run ID")
+      case "activate" if o("graph-run") != o("confirm-run") =>
+        refuse(
+          io,
+          s"CONFIRM_RUN_MISMATCH: --graph-run is ${o("graph-run")}, not --confirm-run " +
+            o("confirm-run")
+        )
+      case "activate" if o.get("replace-active").exists(r => !RunIds.isValid(r)) =>
+        refuse(io, s"--replace-active '${o("replace-active")}' is not a run1: graph run ID")
+      case "activate" if o.get("replace-active").contains(o("graph-run")) =>
+        refuse(io, "--replace-active names the run being activated")
       case "abandon-load" if !RunIds.isValid(o("load-run")) =>
         refuse(io, s"--load-run '${o("load-run")}' is not a run1: load run ID")
       case "abandon-load" | "status"
@@ -387,6 +419,37 @@ object StorageLoadMain {
         else StoreInstance(LoadTarget.S3Vectors, s.vectorBucket) -> OccupantSlot.Index(o("index"))
       registry(svc, io).abandonLoad(store, slot, o("load-run"), o("confirm-run")) match {
         case Right(t) => io.out(s"${slot.sk}: ${t.value.state.wire} (data untouched)"); 0
+        case Left(Left(e)) => io.err(s"FAILED: ${e.code} ${e.message}"); 1
+        case Left(Right(r)) => refuse(io, s"${r.code}: ${r.detail}")
+      }
+    case "activate" =>
+      val neptune =
+        o.get("neptune-cluster-id").toVector.map(StoreInstance(LoadTarget.Neptune, _))
+      scholarchain.storage.runtime.GraphRunActivation.activate(
+        registry(svc, io),
+        svc.objects,
+        svc.retrier,
+        s.graphRoot,
+        scholarchain.storage.runtime.LiveGraphRunStores.of(s),
+        o("graph-run"),
+        io.runIds.nextRunId(),
+        neptune,
+        o.get("replace-active")
+      ) match {
+        case Right(a) =>
+          a.written.foreach((st, before) =>
+            io.out(
+              s"ACTIVE ${st.pk}: ${a.graphRunId} " +
+                before.fold("(activated)")(b => s"(replaced $b)")
+            )
+          )
+          a.unchanged.foreach(st => io.out(s"ACTIVE ${st.pk}: ${a.graphRunId} (unchanged)"))
+          io.out(
+            s"verified: manifest ${a.manifestUri} sha256 ${a.manifestSha256} " +
+              s"policy ${a.policyVersion} windows ${a.windowLabels.mkString(",")}"
+          )
+          io.out(Json.canonicalLine(a.counters))
+          0
         case Left(Left(e)) => io.err(s"FAILED: ${e.code} ${e.message}"); 1
         case Left(Right(r)) => refuse(io, s"${r.code}: ${r.detail}")
       }

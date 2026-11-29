@@ -135,6 +135,49 @@ object LiveGraphRun {
           }
         )
       }
+      v <- verifyRun(registry, objects, retrier, graphRoot, stores, run, checkRunId)
+      dir <-
+        try Right(Files.createTempDirectory(downloadParent, "scholarchain-graph-run-"))
+        catch {
+          case NonFatal(e) => fail("LOCAL_WRITE_FAILED", e.getClass.getSimpleName)
+        }
+    } yield {
+      val tables =
+        new GraphTableReader(
+          v.manifestRead.manifest,
+          graphRoot,
+          cleaned(sources, objects, retrier, dir),
+          maxRows
+        )
+      new LiveGraphRun(run, v.manifestRead, v.windows, tables, dir, v.verification)
+    }
+
+  /** The result of [[verifyRun]]: the verified `S3` manifest, its verification and its windows. */
+  final case class VerifiedRun(
+      graphRunId: String,
+      manifestRead: ManifestRead,
+      verification: Verification,
+      windows: Vector[TimeWindow]
+  )
+
+  /**
+   * Steps 2 to 6 of [[open]] for a named graph run `run`, without the `ACTIVE` lookup and without a
+   * download directory: the active store's `RUN#` entry is `LOADED`, the `tablesStore` registration
+   * is intact and `LOADED`, its `S3` manifest is the registered one (SHA-256, run, policy version),
+   * `S3ManifestVerifier` rejects nothing and at least one window exists. The same codes as
+   * [[open]]. `open` calls it after `ACTIVE`, and the `activate` CLI ([[GraphRunActivation]]) calls
+   * it before it writes `ACTIVE`, so an activated run passes these checks. No store is written.
+   */
+  def verifyRun(
+      registry: ArtifactRegistry,
+      objects: ObjectStore,
+      retrier: Retrier,
+      graphRoot: String,
+      stores: LiveGraphRunStores,
+      run: String,
+      checkRunId: String
+  ): Either[StoreError, VerifiedRun] =
+    for {
       active <- registry.registryRun(stores.activeStore, run)
       _ <- active match {
         case Some(r) if r.state == RegistryRunState.Loaded.wire => Right(())
@@ -188,21 +231,7 @@ object LiveGraphRun {
           )
       windows <- windowsOf(read.manifest, graphRoot)
       _ <- if (windows.nonEmpty) Right(()) else fail("NO_WINDOWS", "no researcher-metrics window")
-      dir <-
-        try Right(Files.createTempDirectory(downloadParent, "scholarchain-graph-run-"))
-        catch {
-          case NonFatal(e) => fail("LOCAL_WRITE_FAILED", e.getClass.getSimpleName)
-        }
-    } yield {
-      val tables =
-        new GraphTableReader(
-          read.manifest,
-          graphRoot,
-          cleaned(sources, objects, retrier, dir),
-          maxRows
-        )
-      new LiveGraphRun(run, read, windows, tables, dir, verification)
-    }
+    } yield VerifiedRun(run, read, verification, windows)
 
   /**
    * The windows of the manifest (see [[LiveGraphRun]]): the `window=` segment of every

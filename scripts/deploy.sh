@@ -27,8 +27,17 @@
 # Steps (markers `STEP <name> BEGIN|OK|SKIP|FAIL`), each printed before it changes anything:
 #   arguments           validates the arguments; the approval file names the plan checksum and
 #                       the Git SHA (exit 3 otherwise).
-#   source-tree         refuses (exit 3) a dirty tree (`git status --porcelain` not empty) and a
-#                       --git-sha that is not HEAD.
+#   source-tree         refuses (exit 3) a dirty tree and a --git-sha that is not HEAD. The one
+#                       accepted status entry is the approval file itself, untracked, at the
+#                       --approval-ref path (IN14-1: the approval names the commit, so it cannot
+#                       be inside it). `git status --porcelain=v1 -z --untracked-files=all` must
+#                       print nothing, or exactly `?? <approval-ref>`; any tracked change (the
+#                       approval file too), rename, second untracked entry, folder entry or other
+#                       path refuses (sc_tree_check, scripts/lib/common.sh;
+#                       --untracked-files=all is required so git names the file, not its folder).
+#                       Prints approval-state=untracked|tracked-clean and approval-sha256 on the
+#                       STEP OK line; the record repeats both. The human commits the approval
+#                       afterwards with the phase evidence; its SHA-256 must equal the record.
 #   prerequisite-swo1   SWO-1 (the services `aws` backend, Sv13-1) is implemented in this commit:
 #                       the Phase 10 refusal "backend aws is not wired" is absent from
 #                       modules/services/src/main, and the deployed configuration source
@@ -60,8 +69,10 @@
 #                       "true" (the runtime variable services_backend_ready of that apply) and
 #                       org.scholarchain.git-sha must equal --git-sha; otherwise exit 4.
 #   build              `SCHOLARCHAIN_IMAGE_TAG=<git sha> sbt -batch dockerLocal` (local image
-#                       scholarchain-services:<git sha>, B13-2), then the tree must still be
-#                       clean; tag <repository>:<git sha>. No `latest`.
+#                       scholarchain-services:<git sha>, B13-2), then the approval must still
+#                       contain the plan checksum and the Git SHA, and the tree must still pass
+#                       the source-tree rule with the approval file unchanged (same state and
+#                       SHA-256; exit 3 otherwise); tag <repository>:<git sha>. No `latest`.
 #   prerequisite-image  the image contains the deployed configuration at
 #                       /app/config/application.conf with backend = "aws",
 #                       keys-env = "SCHOLARCHAIN_API_KEY_HASHES" and credentials = "container"
@@ -85,7 +96,8 @@
 #                       equals the pushed IMAGE-DIGEST.
 #   record              DEPLOYED lines with the revision (task-definition ARN:revision), image,
 #                       image digest, desired and running counts, the runtime plan checksum and the
-#                       approval (also written to --record-file when given; account redacted).
+#                       approval with approval-sha256 and approval-state (also written to
+#                       --record-file when given; account redacted).
 #
 # --dry-run runs only the local checks (arguments, source tree, SWO-1 source check, jq present)
 # and prints every other command without running it (no AWS, no docker, no sbt). A dry run assumes that the
@@ -95,7 +107,7 @@
 # printing the commands), else 0.
 #
 # Exit status: 0 deployed and verified; 1 a command or verification failed; 2 usage error;
-# 3 refused (dirty tree, sha not HEAD, approval without the plan checksum or Git SHA, critical
+# 3 refused (dirty tree other than the untracked approval file, sha not HEAD, approval without the plan checksum or Git SHA, critical
 # findings, unscanned image); 4 prerequisite not met (SWO-1 source, readiness label, image
 # configuration, endpoints, tool, task definition: the current revision does not run
 # <repository>:<git sha>; apply `runtime` with image_tag first, HD-16); 6 the stability or scan
@@ -145,14 +157,18 @@ sc_step arguments
 sc_check_environment "$environment"
 sc_check_approval "$approval"
 if [ -n "$allow_unscanned" ]; then sc_check_approval "$allow_unscanned" --allow-unscanned-image; fi
-printf '%s' "$git_sha" | grep -Eq "$SC_SHA40_RE" || sc_usage_error "--git-sha must be the full 40-hex lowercase commit SHA"
-printf '%s' "$plan_sha" | grep -Eq '^[0-9a-f]{64}$' || sc_usage_error "--runtime-plan-sha256 must be the 64-hex lowercase PLAN-SHA256"
+# R-P14-1 M1: sc_is_lower_hex checks the WHOLE value (exact length, 0-9 a-f only, so no newline);
+# it decides. The line-oriented grep after it can no longer accept a value the whole-string check
+# refused; it stays only as the anchor of the existing static test pin. Every value printed later
+# in a STEP line or the record (environment, Git SHA, plan checksum, approval references) has
+# passed a whole-string check here, before anything prints it.
+sc_is_lower_hex "$git_sha" 40 && printf '%s' "$git_sha" | grep -Eq "$SC_SHA40_RE" || sc_usage_error "--git-sha must be the full 40-hex lowercase commit SHA"
+sc_is_lower_hex "$plan_sha" 64 && printf '%s' "$plan_sha" | grep -Eq '^[0-9a-f]{64}$' || sc_usage_error "--runtime-plan-sha256 must be the 64-hex lowercase PLAN-SHA256"
 # I13-2: the approval is bound to this plan and this commit, not only present. The file is searched
-# with fixed strings and never printed.
-grep -qF -- "$plan_sha" "$SC_REPO_ROOT/$approval" \
-  || sc_fail 3 "REFUSED: the approval $approval does not contain the runtime plan checksum $plan_sha; the human records the approved PLAN-SHA256 in it"
-grep -qF -- "$git_sha" "$SC_REPO_ROOT/$approval" \
-  || sc_fail 3 "REFUSED: the approval $approval does not name the Git SHA $git_sha; the human records the approved commit in it"
+# with fixed strings and never printed (sc_approval_binding, scripts/lib/common.sh).
+binding_rc=0
+sc_approval_binding "$approval" "$plan_sha" "$git_sha" || binding_rc=$?
+[ "$binding_rc" -eq 0 ] || sc_fail 3 "REFUSED: $SC_BINDING_REASON"
 sc_is_int "$stability_s" && [ "$stability_s" -ge 60 ] && [ "$stability_s" -le 1800 ] || sc_usage_error "--stability-timeout-seconds must be 60..1800"
 sc_is_int "$scan_s" && [ "$scan_s" -ge 30 ] && [ "$scan_s" -le 900 ] || sc_usage_error "--scan-timeout-seconds must be 30..900"
 declare -A desired=()
@@ -188,21 +204,32 @@ local_check_failed() {
 }
 
 # --- source-tree ------------------------------------------------------------------------------
-sc_step source-tree "clean tree and --git-sha = HEAD"
+sc_step source-tree "clean tree except the untracked approval file, and --git-sha = HEAD"
 sc_require_tools git
-porcelain=$(git -C "$SC_REPO_ROOT" status --porcelain)
+# IN14-1 (P-A): the only accepted status entry is `?? <approval-ref>` (sc_tree_check,
+# scripts/lib/common.sh: git status --porcelain=v1 -z --untracked-files=all).
 head_sha=$(git -C "$SC_REPO_ROOT" rev-parse HEAD)
-tree_ok=1
-if [ -n "$porcelain" ]; then
-  printf '%s\n' "$porcelain" | head -n 20 | sc_redact
-  local_check_failed 3 "REFUSED: the source tree is dirty ($(printf '%s\n' "$porcelain" | wc -l | tr -d ' ') entries above); deploy only a committed revision"
+tree_ok=1 tree_rc=0 approval_state="" approval_sha256=""
+sc_tree_check "$SC_REPO_ROOT" "$approval" || tree_rc=$?
+if [ "$tree_rc" -ne 0 ]; then
+  for e in ${SC_TREE_ENTRIES[@]+"${SC_TREE_ENTRIES[@]:0:20}"}; do printf 'PORCELAIN %q\n' "$e" | sc_redact; done
+  if [ "$tree_rc" -eq 3 ]; then
+    local_check_failed 3 "REFUSED: the source tree is dirty ($SC_TREE_COUNT entries above): $SC_TREE_REASON"
+  else
+    local_check_failed 1 "cannot inspect the source tree: $SC_TREE_REASON"
+  fi
   tree_ok=0
+else
+  approval_state="$SC_TREE_STATE"
+  approval_sha256=$(sc_sha256 "$SC_REPO_ROOT/$approval")
 fi
 if [ "$head_sha" != "$git_sha" ]; then
   local_check_failed 3 "REFUSED: --git-sha $git_sha is not HEAD ($head_sha)"
   tree_ok=0
 fi
-if [ "$tree_ok" -eq 1 ]; then sc_ok "HEAD=$head_sha, clean"; fi
+if [ "$tree_ok" -eq 1 ]; then
+  sc_ok "HEAD=$head_sha, clean apart from the approval; approval=$approval approval-state=$approval_state approval-sha256=$approval_sha256"
+fi
 
 # --- prerequisite-swo1 ------------------------------------------------------------------------
 sc_step prerequisite-swo1 "services aws backend and deployed configuration in this commit (SWO-1, Sv13-1)"
@@ -335,7 +362,7 @@ expected_local_ref="scholarchain-services:$git_sha"
 if [ "$SC_DRY_RUN" -eq 1 ]; then
   sc_show 'DRY-RUN:' env "SCHOLARCHAIN_IMAGE_TAG=$git_sha" sbt -batch dockerLocal
   local_ref="$expected_local_ref"
-  sc_show 'DRY-RUN:' git -C "$SC_REPO_ROOT" status --porcelain
+  sc_show 'DRY-RUN:' git -C "$SC_REPO_ROOT" status --porcelain=v1 -z --untracked-files=all
   sc_show 'DRY-RUN:' docker tag "$local_ref" "$target_image"
   sc_skip "dry run"
 else
@@ -344,7 +371,20 @@ else
   local_ref=$(grep -Eo -- '--tag scholarchain-services:[^ ]+' "$SC_TMP/sbt-build.log" | tail -n 1 | sed 's/^--tag //')
   [ -n "$local_ref" ] || sc_fail 1 "could not find the built image tag (scholarchain-services:<git sha>) in the sbt output"
   [ "$local_ref" = "$expected_local_ref" ] || sc_fail 1 "the build tagged $local_ref, expected $expected_local_ref"
-  [ -z "$(git -C "$SC_REPO_ROOT" status --porcelain)" ] || sc_fail 3 "REFUSED: the build changed the source tree; it must stay clean"
+  # R-P14-1 m2: the binding runs again here, and the approval's SHA-256 must still equal the value
+  # recorded at source-tree (below), so the bound bytes are the recorded bytes.
+  post_bind_rc=0
+  sc_approval_binding "$approval" "$plan_sha" "$git_sha" || post_bind_rc=$?
+  [ "$post_bind_rc" -eq 0 ] || sc_fail 3 "REFUSED: after the build: $SC_BINDING_REASON"
+  # IN14-1: the same rule as source-tree, and the approval file is unchanged (state and SHA-256).
+  post_rc=0
+  sc_tree_check "$SC_REPO_ROOT" "$approval" || post_rc=$?
+  if [ "$post_rc" -ne 0 ]; then
+    for e in ${SC_TREE_ENTRIES[@]+"${SC_TREE_ENTRIES[@]:0:20}"}; do printf 'PORCELAIN %q\n' "$e" | sc_redact; done
+    sc_fail 3 "REFUSED: the build changed the source tree; it must stay clean apart from the approval file: $SC_TREE_REASON"
+  fi
+  [ "$SC_TREE_STATE" = "$approval_state" ] && [ "$(sc_sha256 "$SC_REPO_ROOT/$approval")" = "$approval_sha256" ] \
+    || sc_fail 3 "REFUSED: the approval $approval changed during the build (state or SHA-256); it must stay as approved"
   sc_run docker tag "$local_ref" "$target_image"
   sc_ok "local=$local_ref"
 fi
@@ -530,6 +570,8 @@ sc_step record
 {
   echo "deployment environment=$environment region=$SC_REGION git-sha=$git_sha approval=$approval at=$(sc_now)"
   echo "runtime-plan-sha256=$plan_sha"
+  # IN14-1: the approval is committed later with the phase evidence; its SHA-256 must equal this.
+  echo "approval-sha256=$approval_sha256 approval-state=$approval_state"
   echo "caller=$caller_arn"
   echo "image=$target_image image-digest=$image_digest"
   echo "image-scan status=${scan_status:-unknown}${allow_unscanned:+ unscanned-approval=$allow_unscanned}"

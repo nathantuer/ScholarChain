@@ -343,4 +343,137 @@ class StorageLoadMainSuite extends FunSuite {
       finally left.close()
     } finally StorageLoadMain.deleteTree(parent)
   }
+
+  private def activateArgs(extra: String*): Vector[String] =
+    Vector("activate", "--config", configFile.toString, "--profile", "p") ++ extra
+
+  test("St14-2: activate refuses without --profile, --confirm-run or --graph-run; no client") {
+    val h = new Harness
+    def run(args: Vector[String]) = StorageLoadMain.run(args, h.io(noWiring))
+    val noProfile =
+      Vector("activate", "--config", configFile.toString, "--graph-run", GraphRunId)
+    assertEquals(run(noProfile :+ "--confirm-run" :+ GraphRunId), 2)
+    assert(h.err.last.contains("activate writes to AWS and requires --profile"), h.err.last)
+    assertEquals(run(activateArgs("--graph-run", GraphRunId)), 2)
+    assert(h.err.last.contains("requires --confirm-run"), h.err.last)
+    assertEquals(run(activateArgs("--confirm-run", GraphRunId)), 2)
+    assert(h.err.last.contains("activate requires --graph-run"), h.err.last)
+    val noConfig =
+      Vector("activate", "--profile", "p", "--graph-run", GraphRunId, "--confirm-run", GraphRunId)
+    assertEquals(run(noConfig), 2)
+    assert(h.err.last.contains("activate requires --config"), h.err.last)
+    assertEquals(run(activateArgs("--graph-run", "nope", "--confirm-run", GraphRunId)), 2)
+    assert(h.err.last.contains("--graph-run 'nope' is not a run1"), h.err.last)
+    assertEquals(
+      run(
+        activateArgs(
+          "--graph-run",
+          GraphRunId,
+          "--confirm-run",
+          GraphRunId,
+          "--replace-active",
+          GraphRunId
+        )
+      ),
+      2
+    )
+    assert(h.err.last.contains("--replace-active names the run being activated"), h.err.last)
+    assert(StorageLoadMain.Writing.contains("activate"))
+    assert(StorageLoadMain.Usage.contains("activate: --config"))
+  }
+
+  test(
+    "St14-2: activate refuses a --confirm-run that differs from --graph-run, before any client"
+  ) {
+    val h = new Harness
+    val code = StorageLoadMain.run(
+      activateArgs("--graph-run", GraphRunId, "--confirm-run", OtherGraphRunId),
+      h.io(noWiring)
+    )
+    assertEquals(code, 2)
+    assert(h.err.last.contains("CONFIRM_RUN_MISMATCH"), h.err.last)
+  }
+
+  test("St14-2: activate refuses an invalid configuration before any client") {
+    val bad = Files.createTempFile("storage-cli-bad-", ".conf")
+    try {
+      Files.writeString(bad, "scholarchain { store { } }")
+      val h = new Harness
+      val args = Vector("activate", "--config", bad.toString, "--profile", "p") ++
+        Vector("--graph-run", GraphRunId, "--confirm-run", GraphRunId)
+      assertEquals(StorageLoadMain.run(args, h.io(noWiring)), 2)
+      assert(h.err.last.contains("invalid configuration"), h.err.last)
+    } finally Files.deleteIfExists(bad)
+  }
+
+  test(
+    "St14-2: activate on the fakes: refused (no write) until loaded, then ACTIVE, then unchanged"
+  ) {
+    val dir = Files.createTempDirectory("storage-cli-activate-")
+    try {
+      val f = new scholarchain.storage.fixtures.ActivationFixture(dir)
+      val h = new Harness(f.objects)
+      h.tables.update("artifact-registry", f.table)
+      val args = activateArgs("--graph-run", GraphRunId, "--confirm-run", GraphRunId)
+      assertEquals(StorageLoadMain.run(args, h.io()), 2)
+      assert(h.err.last.contains("UNKNOWN_RUN"), h.err.last)
+      f.registerDynamo()
+      val before = f.table.snapshot
+      assertEquals(StorageLoadMain.run(args, h.io()), 2)
+      assert(h.err.last.contains("PARTIALLY_LOADED"), h.err.last)
+      assertEquals(f.table.snapshot, before)
+      f.registerTables()
+      assertEquals(StorageLoadMain.run(args, h.io()), 0, h.err.mkString("\n"))
+      assertEquals(h.out(0), s"ACTIVE DYNAMODB#scholarchain-example: $GraphRunId (activated)")
+      assert(h.out(1).startsWith(s"verified: manifest ${f.s3Uri} sha256 "), h.out(1))
+      assertEquals(f.registry.active(f.stores.activeStore), Right(Some(GraphRunId)))
+      h.out.clear()
+      val after = f.table.snapshot
+      assertEquals(StorageLoadMain.run(args, h.io()), 0)
+      assertEquals(h.out(0), s"ACTIVE DYNAMODB#scholarchain-example: $GraphRunId (unchanged)")
+      assertEquals(f.table.snapshot, after)
+      // Neptune named but not loaded: PARTIALLY_LOADED, nothing written.
+      val withNeptune = args ++ Vector("--neptune-cluster-id", f.Cluster)
+      assertEquals(StorageLoadMain.run(withNeptune, h.io()), 2)
+      assert(h.err.last.contains("PARTIALLY_LOADED"), h.err.last)
+      assertEquals(f.table.snapshot, after)
+    } finally StorageLoadMain.deleteTree(dir)
+  }
+
+  test(
+    "St14-2: activate refuses to switch from another ACTIVE run unless --replace-active names it"
+  ) {
+    val dir = Files.createTempDirectory("storage-cli-activate-")
+    try {
+      val f = new scholarchain.storage.fixtures.ActivationFixture(dir).standard()
+      f.registry.registerRun(
+        f.stores.activeStore,
+        RunRegistration(OtherGraphRunId, f.dynamoUri, "b" * 64, 1L, 1L, GraphPolicy)
+      )
+      f.registry.recordRunOutcome(
+        f.stores.activeStore,
+        OtherGraphRunId,
+        RegistryRunState.Loaded,
+        1L
+      )
+      assert(f.registry.activate(f.stores.activeStore, OtherGraphRunId).isRight)
+      val h = new Harness(f.objects)
+      h.tables.update("artifact-registry", f.table)
+      val args = activateArgs("--graph-run", GraphRunId, "--confirm-run", GraphRunId)
+      val before = f.table.snapshot
+      assertEquals(StorageLoadMain.run(args, h.io()), 2)
+      assert(h.err.last.contains("OTHER_RUN_ACTIVE"), h.err.last)
+      assertEquals(f.table.snapshot, before)
+      assertEquals(
+        StorageLoadMain.run(args ++ Vector("--replace-active", OtherGraphRunId), h.io()),
+        0,
+        h.err.mkString("\n")
+      )
+      assertEquals(
+        h.out(0),
+        s"ACTIVE DYNAMODB#scholarchain-example: $GraphRunId (replaced $OtherGraphRunId)"
+      )
+      assertEquals(f.registry.active(f.stores.activeStore), Right(Some(GraphRunId)))
+    } finally StorageLoadMain.deleteTree(dir)
+  }
 }
