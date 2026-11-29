@@ -1,0 +1,20 @@
+Phase 13 commit: ace0710924497a3489ae5efdb0c4f594f6fd18a9
+Subject: Phase 13: reproducible automation and AWS runtime integration
+Author: Nathan Tueres (the human, sole Git author; CLAUDE.md rule 10). Commit date: 2026-11-28 20:54:09 -0600.
+Parent: 0ce68df853d2dca473e388be6380494a6d233fb5 (Phase 12: record human gate and commit evidence).
+Pushed by the human to origin/main. HEAD, main, origin/main and origin/HEAD equal
+ace0710924497a3489ae5efdb0c4f594f6fd18a9 (orchestrator read-only check, git rev-parse, 2026-11-28).
+No Co-Authored-By or other AI attribution trailer in the commit message (checked: 0 matches).
+Contents (git show --stat): 136 files changed, 12993 insertions(+), 414 deletions(-); 65 added, 71 modified;
+98 implementation, test, script and infrastructure files plus 38 files under docs/agent-runs/phase-13/.
+Working tree after the commit: only docs/autograder-repair-backlog.md untracked (kept untracked by decision).
+Human pre-commit targeted security checks: passed; no known AWS account IDs or credential-shaped values
+identified (targeted, not exhaustive).
+Final local validation recorded at the gate: sbt -batch check EXIT=0 (verification/full-check.md), 4,500 Scala
+tests passed, 0 failed, 8 ignored; 387 dataset Python tests; inputs-sha256
+d00504ac77c3db806eac3bb34ee696f3188aed9755e8bbf7f272de5d60416ea2. Human GNU Bash syntax checks SYNTAX-OK for
+deploy.sh, rollback.sh, cleanup.sh (H13-17).
+Reviews: R-P13 REQUEST-CHANGES and R-P13-2 REQUEST-CHANGES, no critical or major finding; not an APPROVE.
+Gate: Phase 13 accepted provisionally within its locally validated scope (H13-23); the professor's full
+acceptance gate is not satisfied. Nothing planned or applied in AWS during Phase 13.
+This file and the post-commit closure updates are not part of that commit.

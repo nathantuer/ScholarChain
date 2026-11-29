@@ -24,4 +24,6 @@ Decisions H13-17..H13-23 in `decision-register.md`.
 - **Not satisfied:** the professor's full acceptance gate (cloud deployment and smoke tests, reviewed
   plans for the changed roots, image build, clean-checkout validation).
 - Budget path: $10.06 minimum (H13-21), each billable window separately approved.
-- Commit: pending (human). The commit hash is recorded in `commit.txt` after the human commits.
+- Commit: `ace0710924497a3489ae5efdb0c4f594f6fd18a9`, committed and pushed by the human on
+  2026-11-28 (136 files, 12,993 insertions, 414 deletions); human pre-commit targeted security checks
+  passed (commit.txt). Closure: closure.md.

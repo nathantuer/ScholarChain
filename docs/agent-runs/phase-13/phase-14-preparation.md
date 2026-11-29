@@ -40,6 +40,40 @@ Estimated Phase 14 spend: W4 $2.86 + W0 $0.90 (+ Option E $1.48-$3.36) ≈ **$3.
 $10.06 path, which keeps W3 (embedding ingest) and W7 (evaluation) for Phase 16. Semantic retrieval
 is off in the deployed configuration, so no embedding ingest is needed for the Phase 14 query.
 
+## Immediate prerequisites (local, no AWS, no cost) — added after commit `ace0710`
+
+### P1. Docker on an Intel Mac ([A1], human)
+
+- Either **Docker Desktop for Mac with Intel chip** (`brew install --cask docker`, then open
+  Docker.app once and accept the licence; free for personal and education use; BuildKit is the
+  default builder), or **Colima** (`brew install colima docker docker-buildx`, `colima start --cpu 4
+  --memory 8 --disk 40`; then add `"cliPluginsExtraDirs": ["/usr/local/lib/docker/cli-plugins"]` to
+  `~/.docker/config.json` so `docker buildx` is found). macOS version, RAM and disk requirements of
+  the current Docker Desktop release are [U]: check the release notes before installing.
+- The Dockerfile uses `COPY --chmod`, which needs BuildKit (B13-2). An Intel Mac builds linux/amd64
+  natively, which matches the runtime default `cpu_architecture = X86_64` (R-P13 m4 does not bite
+  on this host).
+- Verify: `docker version`, `docker info`, `docker buildx version`, `docker run --rm hello-world`.
+
+### P2. Tool prerequisites (scripts/check.sh and package.sh headers)
+
+bash 4+ first on PATH (macOS `/bin/bash` 3.2 is refused), git, python3 3.11+ first on PATH with
+PyYAML at the ledger pin (system `/usr/bin/python3` is 3.9.6), jq, JDK 17+, sbt, unzip, shasum,
+Terraform exactly 1.17.0, network access to the Terraform Registry for `init -backend=false`;
+shellcheck optional.
+
+### P3. Fresh-checkout validation (H13-9, human)
+
+Run in a fresh clone, because `package.sh` refuses a dirty tree and the working checkout keeps the
+untracked backlog file. Package the SHA that will be deployed (after the closure-documentation
+commit, that commit's SHA).
+
+### P4. Local packaging
+
+`scripts/package.sh` in the fresh clone writes `target/package-evidence/<sha>-<UTC>/`
+(`package-manifest.txt`, `SHA256SUMS`); image `scholarchain-services:<sha>`. It never pushes. Copy
+the manifest and SHA256SUMS into `docs/agent-runs/phase-14/` later (archive-evidence.sh).
+
 ## Known risks on this path
 
 - First real runs of package.sh (BuildKit `COPY --chmod`, image architecture vs X86_64, m4) and of
