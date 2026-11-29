@@ -53,6 +53,10 @@ final class FakeLiveFactory extends LiveFactory {
   def voyage(apiKeyEnv: String, batchSize: Int): Embedder = {
     calls += s"voyage:$apiKeyEnv:$batchSize"; titanFake
   }
+
+  /** The test-only SQS stub (R13-1, `ingest --queue sqs`). */
+  val sqsStub = new StubSqsClient
+  def sqs: software.amazon.awssdk.services.sqs.SqsClient = { calls += "sqs"; sqsStub }
 }
 
 object LiveWiringSuite {

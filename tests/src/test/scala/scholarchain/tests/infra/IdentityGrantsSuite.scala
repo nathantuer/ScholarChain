@@ -34,7 +34,15 @@ class IdentityGrantsSuite extends FunSuite {
     "scripts/smoke-test.sh",
     "scripts/run-bounded-pipeline.sh",
     "scripts/cleanup.sh",
-    "scripts/lib/common.sh"
+    "scripts/lib/common.sh",
+    // T13-1 item 6: the Phase 13 scripts (I13-2), parsed like the Phase 12 ones. check.sh,
+    // package.sh and run-experiment.sh make no AWS CLI call of their own (run-experiment.sh
+    // delegates to smoke-test.sh and run-bounded-pipeline.sh, parsed above); archive-evidence.sh
+    // only prints one `aws s3 cp` (allowlisted below and checked to be print-only).
+    "scripts/check.sh",
+    "scripts/package.sh",
+    "scripts/run-experiment.sh",
+    "scripts/archive-evidence.sh"
   )
 
   /**
@@ -249,8 +257,53 @@ class IdentityGrantsSuite extends FunSuite {
       (cln, "s3vectors list-vector-buckets") -> clnReason,
       (cln, "ecs list-clusters") -> clnReason,
       (cln, "neptune describe-db-clusters") -> clnReason,
-      (cln, "ec2 describe-vpc-endpoints") -> clnReason
+      (cln, "ec2 describe-vpc-endpoints") -> clnReason,
+      // T13-1 item 2 (I13-1, O13-4): the read-only inventory of ACTIVE task-definition revisions
+      // that skip_destroy keeps after a runtime destroy, and the same call in the printed checks.
+      (cln, "ecs list-task-definitions") ->
+        (clnReason + "; ecs:ListTaskDefinitions, inventory of revisions kept by skip_destroy"),
+      // T13-1 item 6 (H13-3): printed only, never executed (verified by the next test).
+      ("scripts/archive-evidence.sh", "s3 cp") -> "printed only, never executed (H13-3)"
     )
+  }
+
+  test("archive-evidence.sh: its only AWS CLI text is the printed s3 cp, never executed (H13-3)") {
+    val rel = "scripts/archive-evidence.sh"
+    val calls = callsOf(rel)
+    assertEquals(calls.map(_.op).distinct, Vector("s3 cp"), calls.toString)
+    val code = codeLines(readRel(rel))
+    val awsLines = code.filter { case (_, l) =>
+      """(?<![A-Za-z0-9_-])aws\s""".r.findFirstIn(l).nonEmpty
+    }
+    // Every line naming the aws CLI as a command word is a DRY-RUN print through sc_show.
+    val asCommand = awsLines.filter { case (_, l) =>
+      """(^|[;&|(`]|\$\(|\bthen\b|\bdo\b)\s*aws\s""".r.findFirstIn(l).nonEmpty ||
+      """\b(sc_run|sc_run_tee|sc_capture|sc_try_capture|sc_with_timeout|exec|eval|command)\s+[^#]*\baws\s""".r
+        .findFirstIn(l)
+        .nonEmpty
+    }
+    assertEquals(asCommand, Vector.empty, "archive-evidence.sh runs the aws CLI")
+    val printed = awsLines.filter(_._2.contains("aws s3 cp"))
+    assertEquals(printed.size, 1, printed.toString)
+    assert(
+      printed.head._2.trim.startsWith("sc_show 'DRY-RUN:' aws s3 cp --region \"$SC_REGION\""),
+      printed.head._2
+    )
+    // The script never requires the aws tool and never runs eval or a variable as a command.
+    val text = readRel(rel)
+    assert(!"""sc_require_tools[^\n]*\baws\b""".r.findFirstIn(text).isDefined)
+    assertEquals(code.filter(_._2.matches("""^\s*(eval|exec)\s.*""")), Vector.empty)
+    assert(text.contains("""echo "UPLOAD-NOT-PERFORMED"""), "no UPLOAD-NOT-PERFORMED notice")
+  }
+
+  test("the Phase 13 scripts check.sh, package.sh and run-experiment.sh make no AWS CLI call") {
+    Vector("scripts/check.sh", "scripts/package.sh", "scripts/run-experiment.sh").foreach { s =>
+      assertEquals(callsOf(s), Vector.empty, s)
+      val code = codeLines(readRel(s)).map(_._2)
+      // aws as a command word: at the start of a line, after ; & | ( or $( (messages may say "aws").
+      val awsWord = code.filter(l => """(^|[;&|(]|\$\()\s*aws\s""".r.findFirstIn(l).nonEmpty)
+      assertEquals(awsWord, Vector.empty, s"$s runs an aws command")
+    }
   }
 
   test("m6(b): every AWS CLI call of the scripts is granted to its principal or allowlisted") {

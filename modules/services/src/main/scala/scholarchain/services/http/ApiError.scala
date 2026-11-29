@@ -168,6 +168,29 @@ object ErrorCatalog {
     "DOWNSTREAM_TIMEOUT" -> e(504, "A downstream dependency did not answer in time.", true)
   )
 
+  /**
+   * The fixed message of a replayed retryable failure (review SWO-2 MINOR-2, H13-14). A synchronous
+   * request whose stored outcome is a retryable error (for example `SERVICE_SATURATED`,
+   * `SERVICE_UNAVAILABLE`, `WORKFLOW_TIMEOUT`) replays that outcome for the record's whole
+   * retention; resending with the same Idempotency-Key cannot succeed. The replay keeps the code,
+   * the status and `retryable = true`, and its message says so (documented in the OpenAPI document
+   * as `x-replayed-retryable-message`). `REQUEST_INTERRUPTED` keeps its own catalog text, which
+   * already says the same.
+   */
+  val ReplayedRetryableMessage: String =
+    "This is the replayed outcome of an earlier request with this Idempotency-Key, which failed " +
+      "with a retryable error; send the request again with a new Idempotency-Key."
+
+  /**
+   * The error of a replayed stored failure: a retryable code other than `REQUEST_INTERRUPTED` gets
+   * [[ReplayedRetryableMessage]]; every other code keeps its catalog error.
+   */
+  def replayed(code: String): ApiError = {
+    val e = apply(code)
+    if (e.retryable && e.code != "REQUEST_INTERRUPTED") e.copy(message = ReplayedRetryableMessage)
+    else e
+  }
+
   /** The error of a catalog code; an unknown code is `INTERNAL_ERROR`. */
   def apply(code: String, fields: Vector[FieldIssue] = Vector.empty): ApiError =
     Entries.get(code) match {

@@ -9,13 +9,28 @@ output "state_machine_log_group_name" {
 }
 
 output "embedding_queue_url" {
-  description = "Embedding queue URL (no consumer yet, SWO-3)."
+  description = "Embedding queue URL: SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_URL of `RagCorpusMain ingest --queue sqs` (SWO-3, H13-15)."
   value       = aws_sqs_queue.embedding.id
+}
+
+output "embedding_queue_arn" {
+  description = "Embedding queue ARN (the `data` embedding-ingest role is granted on the same ARN, built from modules/naming)."
+  value       = aws_sqs_queue.embedding.arn
 }
 
 output "embedding_queue_name" {
   description = "Embedding queue name."
   value       = aws_sqs_queue.embedding.name
+}
+
+output "embedding_dlq_url" {
+  description = "Embedding dead-letter queue URL: SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_DLQ_URL."
+  value       = aws_sqs_queue.embedding_dlq.id
+}
+
+output "embedding_dlq_arn" {
+  description = "Embedding dead-letter queue ARN."
+  value       = aws_sqs_queue.embedding_dlq.arn
 }
 
 output "embedding_dlq_name" {

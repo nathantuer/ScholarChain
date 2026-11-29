@@ -85,7 +85,8 @@ object TestSupport {
       val clock: Option[ManualClock] = None,
       runIds: RunIdGenerator = RunIdGenerator.secureRandom,
       wrapStores: (ServiceStores, RuntimeFixture) => ServiceStores = (s, _) => s,
-      role: ServiceRole = ServiceRole.Local
+      role: ServiceRole = ServiceRole.Local,
+      backingOf: Option[(ServiceConfig, RuntimeFixture, FakeKeyValueTable) => Backing] = None
   ) extends AutoCloseable {
     val keys: Keys = newKeys()
     val config: ServiceConfig =
@@ -100,9 +101,13 @@ object TestSupport {
     /** The bundle and evidence-index table (its injector simulates Evidence API store failures). */
     val bundleTable = new FakeKeyValueTable(OfflineRuntime.EvidenceBundleTable)
     val backing: Backing = {
-      val b = Backing.local(config, RuntimeClock.System, fixture, bundleTable) match {
-        case Right(b) => b
-        case Left(m) => throw new AssertionError(m)
+      val b = backingOf match {
+        case Some(f) => f(config, fixture, bundleTable)
+        case None =>
+          Backing.local(config, RuntimeClock.System, fixture, bundleTable) match {
+            case Right(b) => b
+            case Left(m) => throw new AssertionError(m)
+          }
       }
       b.copy(runner = wrap(b.runner), stores = wrapStores(b.stores, fixture))
     }
@@ -165,6 +170,7 @@ object TestSupport {
     def close(): Unit = {
       server.stop()
       app.shutdown()
+      backing.close()
     }
   }
 

@@ -34,6 +34,11 @@ output "bulk_loader_role_arn" {
 }
 
 output "query_timeout_ms" {
-  description = "neptune_query_timeout of both parameter groups."
+  description = "neptune_query_timeout of the instance parameter group (the cluster group sets none, H13-16)."
   value       = var.query_timeout_ms
+}
+
+output "parameter_group_family" {
+  description = "Parameter-group family derived from engine_version (null while engine_version is null)."
+  value       = local.parameter_group_family
 }

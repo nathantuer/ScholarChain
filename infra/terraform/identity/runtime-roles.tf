@@ -143,8 +143,16 @@ locals {
     local.neptune_db_arn == null ? [] : [
       { sid = "NeptuneReadOpenCypher", actions = ["neptune-db:ReadDataViaQuery"], resources = [local.neptune_db_arn], keys = "none", cypher = true },
     ],
+    # M5 (Phase 13): generation and query embedding are separate grants. Generation (Bedrock
+    # Converse, rag mode = live) needs model_invoke_enabled and the approved ARNs; the Titan V2
+    # query embedding (rag semantic stage) needs query_embedding_enabled. The deployed
+    # configuration (offline synthesis, semantic disabled) needs neither. Whether Converse is
+    # authorized by bedrock:InvokeModel alone is [U] (S13-1 M8); no other Bedrock action is added.
     var.model_invoke_enabled ? [
-      { sid = "InvokeApprovedModels", actions = ["bedrock:InvokeModel"], resources = local.model_arns, keys = "none", cypher = false },
+      { sid = "InvokeApprovedModels", actions = ["bedrock:InvokeModel"], resources = var.generation_model_arns, keys = "none", cypher = false },
+    ] : [],
+    var.query_embedding_enabled ? [
+      { sid = "InvokeQueryEmbeddingModel", actions = ["bedrock:InvokeModel"], resources = [local.embedding_model_arn], keys = "none", cypher = false },
     ] : [],
   )
 
@@ -252,4 +260,13 @@ resource "aws_iam_role_policy" "task" {
   name   = "runtime-data-plane"
   role   = aws_iam_role.task[each.key].id
   policy = data.aws_iam_policy_document.task[each.key].json
+
+  lifecycle {
+    # Hard stop (the check above only warns): since M5 the generation statement lists only
+    # generation_model_arns, so an empty list would render a statement without resources.
+    precondition {
+      condition     = !var.model_invoke_enabled || length(var.generation_model_arns) > 0
+      error_message = "model_invoke_enabled = true needs the approved model ARNs in generation_model_arns."
+    }
+  }
 }

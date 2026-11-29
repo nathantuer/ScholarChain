@@ -10,7 +10,7 @@ import scala.util.control.NonFatal
 
 import scholarchain.core.ids.IdEncoding
 import scholarchain.storage.embedding.*
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider
+import software.amazon.awssdk.auth.credentials.{AwsCredentialsProvider, ProfileCredentialsProvider}
 import software.amazon.awssdk.core.SdkBytes
 import software.amazon.awssdk.core.exception.{
   ApiCallAttemptTimeoutException,
@@ -110,20 +110,33 @@ object BedrockTitanEmbedder {
   }
 
   /**
-   * The live seam: a client built lazily on first use, with the approved profile and Region, SDK
-   * retries off (max attempts 1; storage's bounded policy is the only retry loop) and the
-   * configured API call timeout (`api-call-timeout-seconds`, review R-P8-2 N-NIT-2). Never called
-   * by tests (H8-5).
+   * The CLIs' live seam (H13-13: the CLIs keep named profiles): [[live]] with the named profile's
+   * credentials provider. Never called by tests (H8-5).
    */
   def live(
       profile: String,
+      region: String,
+      timeout: Duration
+  ): Array[Byte] => Either[ProviderError, Array[Byte]] =
+    live(ProfileCredentialsProvider.create(profile), region, timeout)
+
+  /**
+   * The live seam: a client built lazily on first use, with the given credentials provider (a named
+   * profile for the CLIs; in ECS the container provider of the task role, `credentials =
+   * container`, H13-13, never the SDK default chain) and Region, SDK retries off (max attempts 1;
+   * storage's bounded policy is the only retry loop) and the configured API call timeout
+   * (`api-call-timeout-seconds`, review R-P8-2 N-NIT-2). Building the seam sends nothing and builds
+   * no client. Never called by tests (H8-5).
+   */
+  def live(
+      credentials: AwsCredentialsProvider,
       region: String,
       timeout: Duration
   ): Array[Byte] => Either[ProviderError, Array[Byte]] = {
     lazy val client = BedrockRuntimeClient
       .builder()
       .region(Region.of(region))
-      .credentialsProvider(ProfileCredentialsProvider.create(profile))
+      .credentialsProvider(credentials)
       .httpClientBuilder(ApacheHttpClient.builder())
       .overrideConfiguration(AwsClients.overrideConfiguration(timeout))
       .build()

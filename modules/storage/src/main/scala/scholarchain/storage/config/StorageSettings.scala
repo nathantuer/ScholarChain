@@ -21,9 +21,27 @@ enum LoaderParallelism(val wire: String) {
 }
 
 /**
+ * How the SDK clients authenticate (`scholarchain.store.credentials`, STORAGE.md section 1.1,
+ * decision H13-13). `profile`: the named profile `scholarchain.store.profile` (every CLI and
+ * loader, and a local runtime). `container`: the ECS task role through the SDK's
+ * `ContainerCredentialsProvider` only (the runtime services in ECS). Never the default chain.
+ */
+enum CredentialMode(val wire: String) {
+  case Profile extends CredentialMode("profile")
+  case Container extends CredentialMode("container")
+}
+
+/**
  * Storage configuration (STORAGE.md section 1). Names, endpoints, ARNs and the profile come from
  * Terraform outputs and the human; every limit has the design's default and a validated range. The
- * profile and region are explicit: adapters never use the default credential chain.
+ * credential mode and region are explicit: adapters never use the default credential chain.
+ *
+ * Settings from [[StorageSettingsLoader.load]] (CLIs and loaders) always hold `credentials =
+ * Profile`, a non-empty `profile` and a non-empty `loaderRoleArn`. Settings from
+ * [[StorageSettingsLoader.loadRuntime]] may hold an empty `profile` (only with `credentials =
+ * Container`) and an empty `loaderRoleArn` (the runtime starts no bulk load); the client builders
+ * and `NeptuneLoaderConfig.from` refuse those empty values, so a loader cannot run on them.
+ * `embeddingQueueUrl` and `embeddingDlqUrl` are set together or not at all (section 16.4).
  */
 final case class StorageSettings(
     configVersion: Int,
@@ -53,7 +71,10 @@ final case class StorageSettings(
     entityLinkResultBound: Int,
     evidenceBundleResultBound: Int,
     retry: RetryPolicy,
-    dynamoDbRetry: RetryPolicy
+    dynamoDbRetry: RetryPolicy,
+    credentials: CredentialMode = CredentialMode.Profile,
+    embeddingQueueUrl: Option[String] = None,
+    embeddingDlqUrl: Option[String] = None
 ) {
 
   /** Table name of one table (section 4): `<prefix>-<suffix>`. */
@@ -94,6 +115,9 @@ object StorageSettingsLoader {
   val KeyLoadPollTimeout = s"$P.neptune.load-poll-timeout-minutes"
   val KeyLoaderErrorPages = s"$P.neptune.loader-error-pages"
   val KeyQueryTimeout = s"$P.neptune.query-timeout-seconds"
+  val KeyCredentials = s"$P.credentials"
+  val KeyQueueEmbeddingUrl = s"$P.queue.embedding-url"
+  val KeyQueueEmbeddingDlqUrl = s"$P.queue.embedding-dlq-url"
   private def retryKeys(base: String) = Vector(
     s"$base.max-attempts",
     s"$base.base-delay-millis",
@@ -130,7 +154,10 @@ object StorageSettingsLoader {
     KeyListLoaderJobsLimit,
     KeyLoadPollTimeout,
     KeyLoaderErrorPages,
-    KeyQueryTimeout
+    KeyQueryTimeout,
+    KeyCredentials,
+    KeyQueueEmbeddingUrl,
+    KeyQueueEmbeddingDlqUrl
   ) ++ RetryKeys ++ DynamoDbRetryKeys
 
   val EnvironmentMapping: Vector[(String, String)] = Keys.map(k => ConfigLoader.envVarFor(k) -> k)
@@ -150,6 +177,10 @@ object StorageSettingsLoader {
   private val BucketPattern = "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$".r
   private val HostPattern = "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$".r
   private val RoleArnPattern = "^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$".r
+
+  /** `https://sqs.<region>.amazonaws.com[.cn]/<12-digit account>/<queue name>` (groups: Region). */
+  private[storage] val QueueUrlPattern =
+    "^https://sqs\\.([a-z]{2}(?:-[a-z]+)+-[0-9])\\.amazonaws\\.com(\\.cn)?/[0-9]{12}/([A-Za-z0-9_-]{1,80})$".r
   private val SecretLike = "(?i).*(password|secret|token|access-key|private-key).*".r
 
   private def parseSource(source: ConfigSource): Either[String, Config] = {
@@ -165,9 +196,31 @@ object StorageSettingsLoader {
     catch { case e: ConfigException => Left(e.getMessage) }
   }
 
+  /**
+   * Settings of the CLIs and loaders: `credentials` must be `profile` (a `container` value is an
+   * error on `scholarchain.store.credentials`), and `profile` and `neptune.loader-role-arn` are
+   * required. Fails closed: every loader and CLI keeps its named profile (H13-13).
+   */
   def load(
       env: Map[String, String],
       source: ConfigSource
+  ): Either[Vector[ConfigError], StorageSettings] = loadFor(env, source, runtime = false)
+
+  /**
+   * Settings of the runtime services (STORAGE.md section 1.1): `credentials` may be `profile` or
+   * `container`; `profile` is required only with `profile`; `neptune.loader-role-arn` is optional
+   * (validated when present, else empty), because the runtime never starts a bulk load. Every other
+   * key and check is that of [[load]].
+   */
+  def loadRuntime(
+      env: Map[String, String],
+      source: ConfigSource
+  ): Either[Vector[ConfigError], StorageSettings] = loadFor(env, source, runtime = true)
+
+  private def loadFor(
+      env: Map[String, String],
+      source: ConfigSource,
+      runtime: Boolean
   ): Either[Vector[ConfigError], StorageSettings] =
     parseSource(source) match {
       case Left(m) => Left(Vector(ConfigError("(file)", "-", s"cannot read configuration: $m")))
@@ -181,7 +234,7 @@ object StorageSettingsLoader {
             .withFallback(fileConf)
             .withFallback(ConfigFactory.parseResources(getClass.getClassLoader, "reference.conf"))
             .resolve(ConfigResolveOptions.noSystem())
-          build(merged)
+          build(merged, runtime)
         } catch {
           case e: ConfigException =>
             Left(
@@ -235,7 +288,10 @@ object StorageSettingsLoader {
         }
   }
 
-  private def build(conf: Config): Either[Vector[ConfigError], StorageSettings] = {
+  private def build(
+      conf: Config,
+      runtime: Boolean
+  ): Either[Vector[ConfigError], StorageSettings] = {
     val r = Reader(conf)
 
     if (conf.hasPath(P))
@@ -267,7 +323,21 @@ object StorageSettingsLoader {
           KeyBucketRegion,
           s"bucket Region $b differs from Region $a (the bulk loader needs the same Region)"
         )
-    val profile = r.matching(KeyProfile, ProfilePattern, "a profile name")
+    val credentials =
+      r.choice(KeyCredentials, CredentialMode.Profile, CredentialMode.values.toSeq, _.wire)
+    if (!runtime && credentials.contains(CredentialMode.Container))
+      r.fail(
+        KeyCredentials,
+        "loaders and CLIs authenticate with a named profile (credentials = profile); " +
+          "container credentials are for the runtime services only"
+      )
+    // Optional key: absent is "" (runtime only); present must match.
+    def optional(key: String, rx: scala.util.matching.Regex, what: String): Option[String] =
+      if (conf.hasPath(key)) r.matching(key, rx, what) else Some("")
+    val profileRequired = !runtime || credentials.contains(CredentialMode.Profile)
+    val profile =
+      if (profileRequired) r.matching(KeyProfile, ProfilePattern, "a profile name")
+      else optional(KeyProfile, ProfilePattern, "a profile name")
     val tablePrefix = r.matching(KeyTablePrefix, TablePrefixPattern, "a table name prefix")
     val itemThreshold = r.intIn(KeyItemInlineThreshold, 300 * 1024, 1024, ItemLimitBytes - 1)
     val ddbConcurrency = r.intIn(KeyDynamoDbConcurrency, 4, 1, 32)
@@ -289,7 +359,26 @@ object StorageSettingsLoader {
 
     val endpoint = r.matching(KeyNeptuneEndpoint, HostPattern, "a lower-case DNS host name")
     val port = r.intIn(KeyNeptunePort, 8182, 1, 65535)
-    val roleArn = r.matching(KeyLoaderRoleArn, RoleArnPattern, "an IAM role ARN")
+    val roleArn =
+      if (runtime) optional(KeyLoaderRoleArn, RoleArnPattern, "an IAM role ARN")
+      else r.matching(KeyLoaderRoleArn, RoleArnPattern, "an IAM role ARN")
+    val queueUrl = optional(KeyQueueEmbeddingUrl, QueueUrlPattern, "an SQS queue URL")
+    val dlqUrl = optional(KeyQueueEmbeddingDlqUrl, QueueUrlPattern, "an SQS queue URL")
+    for (q <- queueUrl; d <- dlqUrl) {
+      if (q.isEmpty != d.isEmpty)
+        r.fail(
+          if (q.isEmpty) KeyQueueEmbeddingUrl else KeyQueueEmbeddingDlqUrl,
+          s"$KeyQueueEmbeddingUrl and $KeyQueueEmbeddingDlqUrl are set together or not at all"
+        )
+      if (q.nonEmpty && q == d)
+        r.fail(KeyQueueEmbeddingDlqUrl, "the dead-letter queue must differ from the queue")
+      for (rg <- region; u <- Vector(KeyQueueEmbeddingUrl -> q, KeyQueueEmbeddingDlqUrl -> d))
+        u._2 match {
+          case QueueUrlPattern(qr, _, _) if qr != rg =>
+            r.fail(u._1, s"queue Region $qr differs from Region $rg")
+          case _ => ()
+        }
+    }
     val parallelism =
       r.choice(KeyLoaderParallelism, LoaderParallelism.Low, LoaderParallelism.values.toSeq, _.wire)
     val inFlight = r.intIn(KeyLoaderInFlight, 8, 1, 32)
@@ -338,6 +427,9 @@ object StorageSettingsLoader {
       bb <- bundleBound
       rp <- retry
       dp <- ddbRetry
+      cm <- credentials
+      qu <- queueUrl
+      du <- dlqUrl
     } yield StorageSettings(
       v,
       sr,
@@ -366,7 +458,10 @@ object StorageSettingsLoader {
       eb,
       bb,
       rp,
-      dp
+      dp,
+      cm,
+      Option(qu).filter(_.nonEmpty),
+      Option(du).filter(_.nonEmpty)
     )
     if (r.errors.nonEmpty) Left(r.errors)
     else result.toRight(Vector(ConfigError("(config)", "-", "configuration incomplete")))

@@ -23,13 +23,16 @@ Rules that apply to every plan below:
 base (LIVE, Phase 6) ──┬──► emr-run        (state empty; per-run variables; stage graph or hadoop)
                        ├──► storage-it ───► neptune-it          (integration-test stores, disposable)
                        ├──► data ─────────────────┐            (course data stores, I12-2)
-                       ├──► network ──┬───────────┼──► neptune  (reads base, network, data)
+                       ├──► network ──┬───────────┼──► neptune ──┐ (reads base, network, data)
                        │              ├──► observability (reads network: HTTP API ID)
-                       │              └──┐
-                       └──► identity ────┼──► runtime   (reads network, identity)
+                       │              └──┐               │
+                       └──► identity ────┼──► runtime ◄──┘ (reads network, identity, base, neptune)
                                          └──► workflow  (reads identity)
 foundation (no dependency)
 ```
+
+Phase 13 (I13-1, M1): `runtime` also reads `base` (run bucket) and `neptune` (`neptune_enabled`,
+`port`, and `cluster_endpoint` null-safe) for the task store environment (README section 14.7).
 
 | Root | Reads (terraform_remote_state) | Other plan-time reads | State today |
 |---|---|---|---|
@@ -42,7 +45,7 @@ foundation (no dependency)
 | `identity` | `base` | caller identity | none |
 | `data` (I12-2) | `base` | caller identity | none |
 | `neptune` (I12-2) | `base`, `network`, `data` | caller identity | none |
-| `runtime` (I12-2) | `network`, `identity` | none | none |
+| `runtime` (I12-2) | `network`, `identity`, `base`, `neptune` (Phase 13) | none | none |
 | `workflow` (I12-2) | `identity` | none | none |
 | `observability` (I12-2) | `network` | caller identity | none |
 
@@ -74,7 +77,7 @@ In one approved read-only session, from `base` being the only applied root:
 | Step | Root | Command (from the root's folder; plan file outside the repository) | Expected |
 |---|---|---|---|
 | 1 | `base` | `terraform init` then `terraform plan -out=$PLANS/base.tfplan` | **No changes.** This is the drift check of the live root. Any change is a stop condition and is reported to infra-engineer. |
-| 2 | `foundation` | `terraform plan -var-file=<private course.tfvars> -out=$PLANS/foundation.tfplan` | `No changes` with defaults (the budget is off). With `budget_enabled = true` (human decision, H12-A16): 1 to add. |
+| 2 | `foundation` | `terraform plan -var-file=<private course.tfvars> -out=$PLANS/foundation.tfplan` | **Outputs-only** with defaults (the budget is off): the first plan shows no resource, only `Changes to Outputs:` (`budget_enabled = false`, `required_tags`), as observed in the Phase 12 plan (R-P12-4, SWO-11 m2); `plan.sh` reports it as `OUTPUTS-CHANGE`. After that is applied, `No changes`. With `budget_enabled = true` (human decision, H12-A16): 1 to add. |
 | 3 | `network` | `terraform plan -var-file=<private course.tfvars> -out=$PLANS/network.tfplan` | **25 to add, 0 to change, 0 to destroy** with defaults (README section 13.1). Add 6 with `interface_endpoints_enabled = true` (and 6 endpoint-service lookups, which fail if a service has no endpoint in us-east-2). Add 23 with `ingress_enabled = true`. |
 | 4 | `identity` | `terraform plan -var-file=<private course.tfvars> -var 'trusted_principal_arns=["arn:aws:iam::<account>:role/<your role>"]' -out=$PLANS/identity.tfplan` | **19 to add** (README section 13.9). No Neptune statement while `neptune_cluster_resource_id` is null. No Bedrock statement while `model_invoke_enabled = false`. |
 | 5 | `storage-it` | `terraform plan -var 'trusted_principal_arns=[...]' -out=$PLANS/storage-it.tfplan` (plus `-var production_index_dimension=1024` if the production indexes are wanted) | 12 to add (19 with the indexes), README section 9.3 |
@@ -91,15 +94,20 @@ Not plannable until the human applies their dependencies:
 |---|---|---|
 | `neptune-it` | `storage-it` applied | README section 10.4 |
 | `emr-run` | a run is approved (per-run variables, the uploaded jar and config, the marker) | 1 to add (2 with managed scaling) |
-| `neptune` | `network` and `data` applied | 5 to add (7 with `neptune_enabled`, 8 with the data loader role) |
-| `runtime` | `network` and `identity` applied; an `image_tag` (Git SHA) chosen | 21 to add, desired counts 0 |
+| `neptune` | `network` and `data` applied; the three read-only lookups of README section 14.5 recorded (H13-16) | 3 to add since Phase 13 (7 with `neptune_enabled`, 8 with the data loader role) |
+| `runtime` | `network`, `identity` and `neptune` applied (and the live `base`); an `image_tag` (Git SHA) chosen | 21 to add, desired counts 0, `skip_destroy = true` on the six task definitions; the endpoint variable appears only with `neptune_enabled = true` in the `neptune` state |
 | `workflow` | `identity` applied | 7 to add |
 | `observability` | `network` applied | No changes with defaults; up to 10 to add with the flags |
 | `identity` with the `data` names | nothing: since IR12-3 the defaults are the `data` names (names only; no state read), so identity's first plan already names them | none with the defaults; 6 to change only if identity was applied with an explicit `storage-it` override and the override is then removed (every task policy names a table) |
 | `identity` with the Neptune grant | `neptune` applied with `neptune_enabled`, which gives `cluster_resource_id`, then a new plan of `identity` | 3 to change (query-api, query-worker, graph-api policies) |
 
-Dependency-limited roots: documented expected counts are provisional evidence only, not plans;
-every root needs a real reviewed plan before its eventual apply (H12-E5).
+Dependency-limited roots (H12-E5, H12-G1; SWO-10 n-F): for `neptune-it`, `emr-run`, `neptune`,
+`runtime`, `workflow` and `observability`, documented expected counts are provisional evidence
+only and are never represented as actual plans; the professor's acceptance gate is not claimed as
+satisfied; every remaining root gets a real, independently reviewed plan before its eventual
+apply. **Phase 13:** the code of `identity` (M5) and `data` (H13-15, SWO-11 n2) changed after the
+H12-G1 signed plans, so those checksums no longer describe the current code; both roots need a new
+reviewed plan (steps 4 and 6) before any apply.
 
 ## 4. Plan file and checksum procedure (human)
 
@@ -131,12 +139,23 @@ apply refuses the stale plan, and a new plan and review are needed.
   no `"*"` actions. The Step Functions role has `elasticmapreduce:DescribeStep` only (no
   AddJobFlowSteps, CancelSteps or `events:` grant).
 - No secret value appears anywhere. `aws_secretsmanager_secret` has no version, and
-  `budget_notification_emails` shows `(sensitive value)`.
+  `budget_notification_emails` shows `(sensitive value)`. Note (SWO-11 n4): with the default
+  `budget_enabled = false` no resource uses `budget_notification_emails`, so the `(sensitive
+  value)` check has nothing to show and is vacuous; it applies only to a plan with
+  `budget_enabled = true`. The no-secret-value check still applies to every plan.
 - I12-2 roots: every `aws_ecs_service` has `desired_count = 0` unless an approved window says
   otherwise; task definitions reference the secret only by ARN (`valueFrom`) and the image by a
   40-hex Git SHA; `aws_neptune_cluster` appears only with `neptune_enabled`, with
   `publicly_accessible = false` on the instance; the DynamoDB `query-session` table shows
   `ttl { attribute_name = "expiresAt", enabled = true }` and no other table has `ttl`; the five
   indexes show dimension 1024, cosine, float32; no S3 Vectors index, DynamoDB table or Neptune
-  cluster is replaced; the state machine role is identity's; no SQS grant on any role; `emr-run`
+  cluster is replaced; the state machine role is identity's; SQS actions only on the `data`
+  embedding-ingest role (statement `EmbeddingQueueAndDeadLetterQueue`: the six actions of README
+  section 14.6 on exactly the queue and DLQ ARNs; no `PurgeQueue`, no redrive action); `emr-run`
   steps all start with `timeout`.
+- Phase 13: `runtime` task definitions show `skip_destroy = true` and the seven
+  `SCHOLARCHAIN_STORE_*` variables (README section 14.7), never `SCHOLARCHAIN_RAG_BEDROCK_*`;
+  identity shows `InvokeApprovedModels` only with `model_invoke_enabled` (generation ARNs only) and
+  `InvokeQueryEmbeddingModel` only with `query_embedding_enabled` (Titan ARN only); `neptune`
+  parameter groups appear only with `neptune_enabled`, with the family derived from
+  `engine_version` and `neptune_query_timeout` in the instance group only.

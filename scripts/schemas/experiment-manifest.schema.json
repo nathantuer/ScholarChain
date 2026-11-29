@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scholarchain.invalid/schemas/experiment-manifest/v1",
+  "title": "ScholarChain experiment manifest v1 (work order I13-2, decision H13-6)",
+  "description": "Validated by scripts/lib/manifest_validate.py (stdlib subset; unknown keywords fail closed) and executed only by scripts/run-experiment.sh, which maps the operation to a fixed, reviewed command. No field is ever executed as a command. Free-text strings exclude control characters, so no value spans lines.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "experimentId", "title", "hypothesis", "environment", "region", "gitSha", "datasetSnapshot", "operation", "parameters", "limits", "metrics"],
+  "properties": {
+    "schemaVersion": {"type": "string", "const": "scholarchain-experiment-manifest/v1"},
+    "experimentId": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,63}$", "description": "Stable experiment name, for example exp-d-query-load-c10."},
+    "title": {"$ref": "#/$defs/text200"},
+    "hypothesis": {"$ref": "#/$defs/text1000"},
+    "environment": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$"},
+    "region": {"type": "string", "const": "us-east-2"},
+    "gitSha": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the experiment runs; must equal HEAD of a clean tree at execution."},
+    "datasetSnapshot": {"$ref": "#/$defs/text200", "description": "Provenance: the dataset snapshot or graph run the experiment reads (for example run1:<uuid> of the ACTIVE graph run)."},
+    "operation": {"type": "string", "enum": ["smoke-local", "smoke-aws", "query-load", "pipeline-watch"]},
+    "parameters": {"type": "object"},
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxDurationMinutes", "costCapUsd", "maxConcurrency", "maxRequests"],
+      "properties": {
+        "maxDurationMinutes": {"type": "integer", "minimum": 1, "maximum": 240},
+        "costCapUsd": {"type": "number", "minimum": 0, "maximum": 25},
+        "estimatedCostUsd": {"type": "number", "minimum": 0, "maximum": 25, "description": "The human's estimate for query-load against aws; must not exceed costCapUsd."},
+        "maxConcurrency": {"type": "integer", "minimum": 1, "maximum": 100},
+        "maxRequests": {"type": "integer", "minimum": 1, "maximum": 2000}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outputDir"],
+      "properties": {
+        "outputDir": {"type": "string", "pattern": "^(experiments|load-tests)/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$", "description": "Repository-relative folder for raw results; each run writes a new <outputDir>/<experimentId>-<UTC stamp>/ folder."},
+        "cloudwatchNamespaces": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9/_.:-]{1,255}$"}},
+        "logGroups": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9/_.#-]{1,512}$"}}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"required": ["operation"], "properties": {"operation": {"const": "smoke-local"}}}, "then": {"properties": {"parameters": {"$ref": "#/$defs/smokeLocal"}}}},
+    {"if": {"required": ["operation"], "properties": {"operation": {"const": "smoke-aws"}}}, "then": {"properties": {"parameters": {"$ref": "#/$defs/smokeAws"}}}},
+    {"if": {"required": ["operation"], "properties": {"operation": {"const": "query-load"}}}, "then": {"properties": {"parameters": {"$ref": "#/$defs/queryLoad"}}}},
+    {"if": {"required": ["operation"], "properties": {"operation": {"const": "pipeline-watch"}}}, "then": {"properties": {"parameters": {"$ref": "#/$defs/pipelineWatch"}}}}
+  ],
+  "$defs": {
+    "text200": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+    "text1000": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+    "keyEnv": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,63}$", "description": "Name of the environment variable that holds the API key (never the key)."},
+    "localUrl": {"type": "string", "pattern": "^http://(127\\.0\\.0\\.1|localhost):[0-9]{2,5}$"},
+    "awsUrl": {"type": "string", "pattern": "^https://[a-z0-9]{6,16}\\.execute-api\\.us-east-2\\.amazonaws\\.com$"},
+    "smokeLocal": {
+      "type": "object", "additionalProperties": false, "required": ["baseUrl", "apiKeyEnv"],
+      "properties": {"baseUrl": {"$ref": "#/$defs/localUrl"}, "apiKeyEnv": {"$ref": "#/$defs/keyEnv"}, "question": {"$ref": "#/$defs/text1000"}}
+    },
+    "smokeAws": {
+      "type": "object", "additionalProperties": false, "required": ["baseUrl", "apiKeyEnv"],
+      "properties": {"baseUrl": {"$ref": "#/$defs/awsUrl"}, "apiKeyEnv": {"$ref": "#/$defs/keyEnv"}, "question": {"$ref": "#/$defs/text1000"}}
+    },
+    "queryLoad": {
+      "type": "object", "additionalProperties": false,
+      "required": ["target", "baseUrl", "apiKeyEnv", "concurrency", "requests", "questions"],
+      "properties": {
+        "target": {"type": "string", "enum": ["local", "aws"]},
+        "baseUrl": {"type": "string", "pattern": "^(http://(127\\.0\\.0\\.1|localhost):[0-9]{2,5}|https://[a-z0-9]{6,16}\\.execute-api\\.us-east-2\\.amazonaws\\.com)$"},
+        "apiKeyEnv": {"$ref": "#/$defs/keyEnv"},
+        "concurrency": {"type": "integer", "minimum": 1, "maximum": 100},
+        "requests": {"type": "integer", "minimum": 1, "maximum": 2000},
+        "requestTimeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "questions": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/text1000"}}
+      }
+    },
+    "pipelineWatch": {
+      "type": "object", "additionalProperties": false, "required": ["stage", "clusterId"],
+      "properties": {
+        "stage": {"type": "string", "enum": ["hadoop", "graph"]},
+        "clusterId": {"type": "string", "pattern": "^j-[A-Z0-9]{8,20}$"},
+        "outputPrefix": {"type": "string", "pattern": "^output/[A-Za-z0-9._/-]*[A-Za-z0-9_-]$"},
+        "clusterBoundMinutes": {"type": "integer", "minimum": 10, "maximum": 240}
+      }
+    }
+  }
+}

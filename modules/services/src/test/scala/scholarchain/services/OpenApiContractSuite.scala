@@ -89,6 +89,12 @@ class OpenApiContractSuite extends FunSuite {
     }
   }
 
+  test("SWO-2 MINOR-2: the replayed retryable failure text is documented exactly") {
+    assertEquals(doc("x-replayed-retryable-message").str, ErrorCatalog.ReplayedRetryableMessage)
+    val idem = doc("components")("parameters")("IdempotencyKey")("description").str
+    assert(idem.contains("x-replayed-retryable-message"), idem)
+  }
+
   test("every operation documents exactly the statuses of its codes; every code is documented") {
     val used = operations.flatMap((_, _, o) => o("x-error-codes").arr.map(_.str)).toSet ++
       doc("x-path-errors").arr.map(_.str)

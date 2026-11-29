@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest/v1",
+  "experimentId": "exp-a-hadoop-baseline",
+  "title": "Example: Experiment A, Hadoop stage at minimum EMR capacity (billable; separate approval)",
+  "hypothesis": "The bounded corpus completes the Hadoop MapReduce stage on the minimum cluster within the cluster bound and the cost cap.",
+  "environment": "course",
+  "region": "us-east-2",
+  "gitSha": "0000000000000000000000000000000000000000",
+  "datasetSnapshot": "the raw snapshot uploaded for this run (emr-upload-inputs.sh manifest; replace before approval)",
+  "operation": "pipeline-watch",
+  "parameters": {
+    "stage": "hadoop",
+    "clusterId": "j-EXAMPLE00000"
+  },
+  "limits": {
+    "maxDurationMinutes": 120,
+    "costCapUsd": 3.0,
+    "maxConcurrency": 1,
+    "maxRequests": 1
+  },
+  "metrics": {
+    "outputDir": "experiments/runs",
+    "cloudwatchNamespaces": ["AWS/ElasticMapReduce", "AWS/States"],
+    "logGroups": []
+  }
+}

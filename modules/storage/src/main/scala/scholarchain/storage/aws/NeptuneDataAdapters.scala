@@ -6,7 +6,7 @@ import java.time.Duration
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.awscore.exception.AwsServiceException
 import software.amazon.awssdk.core.document.Document
 import software.amazon.awssdk.core.exception.{
@@ -28,18 +28,26 @@ import scholarchain.storage.retry.ErrorClass
 object NeptuneData {
 
   /**
-   * The `neptunedata` client for `https://<endpoint>:<port>` (SigV4 with the named profile, SDK
+   * The `neptunedata` client for `https://<endpoint>:<port>` (SigV4 with the given provider, SDK
    * retries off, explicit Region). Building it sends nothing; tests never build one.
    */
-  def client(s: StorageSettings, apiCallTimeout: Duration): NeptunedataClient =
+  def client(
+      s: StorageSettings,
+      credentials: AwsCredentialsProvider,
+      apiCallTimeout: Duration
+  ): NeptunedataClient =
     NeptunedataClient
       .builder()
       .region(Region.of(s.region))
       .endpointOverride(URI.create(s"https://${s.neptuneEndpoint}:${s.neptunePort}"))
-      .credentialsProvider(ProfileCredentialsProvider.builder().profileName(s.profile).build())
+      .credentialsProvider(credentials)
       .httpClientBuilder(ApacheHttpClient.builder())
       .overrideConfiguration(AwsClients.overrideConfiguration(apiCallTimeout))
       .build()
+
+  /** The client with the provider of the settings' credential mode (`AwsClients`). */
+  def client(s: StorageSettings, apiCallTimeout: Duration): NeptunedataClient =
+    client(s, AwsClients.credentialsProvider(s), apiCallTimeout)
 
   /** An SDK `Document` as a JSON value (numbers kept exact). */
   def toJson(d: Document): ujson.Value =

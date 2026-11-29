@@ -246,4 +246,148 @@ class StorageSettingsSuite extends FunSuite {
     assertEquals(accounts, Set("000000000000"))
     assert(text.contains("example-store-bucket"))
   }
+
+  // St13-1 (decision H13-13): credential mode, runtime settings and the SQS queue URLs.
+
+  private val runtimeOnly =
+    """scholarchain.store {
+      |  root = "s3://example-store-bucket/scholarchain"
+      |  graph-root = "s3a://example-graph-bucket/output/graph"
+      |  region = "us-east-2"
+      |  bucket-region = "us-east-2"
+      |  credentials = container
+      |  dynamodb.table-prefix = "scholarchain-example"
+      |  vectors.bucket = "example-vector-bucket"
+      |  neptune.endpoint = "example.cluster-x.us-east-2.neptune.amazonaws.com"
+      |}
+      |""".stripMargin
+
+  private def runtime(text: String, env: Map[String, String] = Map.empty) =
+    StorageSettingsLoader.loadRuntime(env, ConfigSource.Text(text))
+
+  private val Q = "https://sqs.us-east-2.amazonaws.com/000000000000/example-embedding"
+  private val Dlq = "https://sqs.us-east-2.amazonaws.com/000000000000/example-embedding-dlq"
+
+  test("credentials default to profile; the example and minimal files keep the loaders' contract") {
+    val m = load(minimal).toOption.get
+    assertEquals(m.credentials, CredentialMode.Profile)
+    assertEquals((m.embeddingQueueUrl, m.embeddingDlqUrl), (None, None))
+    assertEquals(
+      StorageSettingsLoader.load(Map.empty, example).map(_.credentials),
+      Right(CredentialMode.Profile)
+    )
+    assertEquals(
+      ConfigLoader.envVarFor(StorageSettingsLoader.KeyCredentials),
+      "SCHOLARCHAIN_STORE_CREDENTIALS"
+    )
+    assertEquals(
+      ConfigLoader.envVarFor(StorageSettingsLoader.KeyQueueEmbeddingUrl),
+      "SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_URL"
+    )
+    assertEquals(
+      ConfigLoader.envVarFor(StorageSettingsLoader.KeyQueueEmbeddingDlqUrl),
+      "SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_DLQ_URL"
+    )
+  }
+
+  test("loaders and CLIs refuse container credentials and still require profile and role ARN") {
+    assertEquals(
+      errorKeys(minimal, Map("SCHOLARCHAIN_STORE_CREDENTIALS" -> "container")),
+      Vector(StorageSettingsLoader.KeyCredentials)
+    )
+    assertEquals(
+      load(runtimeOnly).left.map(_.map(_.key).toSet),
+      Left(
+        Set(
+          StorageSettingsLoader.KeyCredentials,
+          StorageSettingsLoader.KeyProfile,
+          StorageSettingsLoader.KeyLoaderRoleArn
+        )
+      )
+    )
+  }
+
+  test("runtime with container credentials needs neither profile nor loader role ARN") {
+    val s = runtime(runtimeOnly).fold(es => fail(es.mkString("; ")), identity)
+    assertEquals(s.credentials, CredentialMode.Container)
+    assertEquals((s.profile, s.loaderRoleArn), ("", ""))
+    assertEquals(s.tableName("query-session"), "scholarchain-example-query-session")
+    // The same settings through the environment variable (ConfigLoader.envVarFor path).
+    val viaEnv = runtime(
+      runtimeOnly.replace("  credentials = container\n", ""),
+      Map("SCHOLARCHAIN_STORE_CREDENTIALS" -> "container")
+    )
+    assertEquals(viaEnv.map(_.credentials), Right(CredentialMode.Container))
+    // A present role ARN or profile is still validated.
+    val bad = runtimeOnly.replace(
+      "}\n",
+      "  neptune.loader-role-arn = \"arn:aws:iam::123:role/x\"\n  profile = \"has space\"\n}\n"
+    )
+    assertEquals(
+      runtime(bad).left.map(_.map(_.key).toSet),
+      Left(Set(StorageSettingsLoader.KeyLoaderRoleArn, StorageSettingsLoader.KeyProfile))
+    )
+  }
+
+  test("runtime with profile credentials requires the profile; unknown modes are refused") {
+    val profileMode = runtimeOnly.replace("credentials = container", "credentials = profile")
+    assertEquals(
+      runtime(profileMode).left.map(_.map(_.key)),
+      Left(Vector(StorageSettingsLoader.KeyProfile))
+    )
+    assertEquals(runtime(minimal).map(_.profile), Right("example-profile"))
+    assertEquals(
+      runtime(runtimeOnly.replace("credentials = container", "credentials = default-chain")).left
+        .map(_.map(_.key)),
+      Left(Vector(StorageSettingsLoader.KeyCredentials))
+    )
+  }
+
+  test("the SQS queue URLs are set together, valid, distinct and in the configured Region") {
+    def env(q: String, d: String) = Map(
+      "SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_URL" -> q,
+      "SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_DLQ_URL" -> d
+    )
+    val ok = load(minimal, env(Q, Dlq)).toOption.get
+    assertEquals((ok.embeddingQueueUrl, ok.embeddingDlqUrl), (Some(Q), Some(Dlq)))
+    assertEquals(
+      errorKeys(minimal, Map("SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_URL" -> Q)),
+      Vector(StorageSettingsLoader.KeyQueueEmbeddingDlqUrl)
+    )
+    assertEquals(
+      errorKeys(minimal, Map("SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_DLQ_URL" -> Dlq)),
+      Vector(StorageSettingsLoader.KeyQueueEmbeddingUrl)
+    )
+    assertEquals(
+      errorKeys(minimal, env(Q, Q)),
+      Vector(StorageSettingsLoader.KeyQueueEmbeddingDlqUrl)
+    )
+    assertEquals(
+      errorKeys(minimal, env(Q.replace("us-east-2", "us-west-2"), Dlq)),
+      Vector(StorageSettingsLoader.KeyQueueEmbeddingUrl)
+    )
+    Vector(
+      "http://sqs.us-east-2.amazonaws.com/000000000000/q",
+      "https://sqs.us-east-2.amazonaws.com/123/q",
+      "https://example.com/000000000000/q",
+      "https://sqs.us-east-2.amazonaws.com/000000000000/has space"
+    ).foreach { bad =>
+      assert(
+        errorKeys(minimal, env(bad, Dlq)).contains(StorageSettingsLoader.KeyQueueEmbeddingUrl),
+        bad
+      )
+    }
+  }
+
+  test("NeptuneLoaderConfig.from fails closed on runtime settings without a loader role ARN") {
+    val s = runtime(runtimeOnly).toOption.get
+    intercept[IllegalArgumentException](
+      scholarchain.storage.load.NeptuneLoaderConfig.from(s, "cluster-EXAMPLE", "code-v1")
+    )
+    val l = load(minimal).toOption.get
+    assertEquals(
+      scholarchain.storage.load.NeptuneLoaderConfig.from(l, "cluster-EXAMPLE", "v").loaderRoleArn,
+      "arn:aws:iam::000000000000:role/example-loader"
+    )
+  }
 }

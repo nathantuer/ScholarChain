@@ -176,4 +176,78 @@ class SmokeTestScriptSuite extends FunSuite {
       runScript(sb, "smoke-test.sh", awsArgs :+ "--dry-run", keyEnv + ("SHELLOPTS" -> "xtrace"))
     assertKeyNeverPrinted(sb, r)
   }
+
+  // ----------------------------------------------------------------------------------------------
+  // T13-1 items 3 and 7: the idempotency step (I13-2; README Phase 13 item 5), stubbed curl that
+  // models the OpenAPI IdempotencyKey contract (InfraSupport curl stub, STUB_IDEM modes).
+  // ----------------------------------------------------------------------------------------------
+
+  test("smoke-test.sh idempotency: replay with the same key and body, 409 conflict on another") {
+    assume(realJq.nonEmpty, "no jq on this machine")
+    val sb = newSandbox("smoke-idem")
+    val r = runScript(sb, "smoke-test.sh", localArgs, keyEnv)
+    assertEquals(r.exit, 0, r.describe)
+    assertMarkers(r)
+    assertKeyNeverPrinted(sb, r)
+    // Health, readiness, 401s, the bounded query and evidence are all still checked.
+    Vector("ops-endpoints", "auth-required", "query", "idempotency", "evidence").foreach { s =>
+      assert(r.lines.exists(_.startsWith(s"STEP $s OK")), s"step $s not OK\n${r.describe}")
+    }
+    val keys = sb.logFile("curl.idempotency-keys").getOrElse("").linesIterator.toVector
+    assertEquals(keys.size, 3, s"query, replay and conflict each send the key: $keys")
+    assertEquals(keys.distinct.size, 1, "the replay and the conflict must reuse the query's key")
+    assert(keys.head.matches("""smoke-\d{8}T\d{6}Z-[0-9a-f]{16}"""), keys.head)
+    assert(!keys.head.contains(FakeKey))
+    // The conflict body is the question plus the fixed suffix (a different body, same key).
+    val posts = sb
+      .calls("curl")
+      .filter(c => c.contains("POST") && c.exists(_.startsWith("Idempotency-Key: ")))
+    assertEquals(posts.size, 3, posts.map(show).mkString("\n"))
+    assert(posts(2).exists(_.endsWith("query-conflict.json")), show(posts(2)))
+    assert(
+      posts.take(2).forall(_.exists(_.endsWith("/query.json"))),
+      posts.map(show).mkString("\n")
+    )
+    // A fresh key per run: a second run never meets the first run's record.
+    val r2 = runScript(sb, "smoke-test.sh", localArgs, keyEnv)
+    assertEquals(r2.exit, 0, r2.describe)
+    val keys2 = sb.logFile("curl.idempotency-keys").getOrElse("").linesIterator.toVector
+    assertEquals(keys2.distinct.size, 2, keys2.toString)
+  }
+
+  private val idemFailures: Vector[(String, String, String)] = Vector(
+    (
+      "no Idempotent-Replayed header on the replay",
+      "noreplay",
+      "no 'Idempotent-Replayed: true' header"
+    ),
+    ("a replay with another queryId", "otherid", "differs from"),
+    ("a conflict marked retryable", "conflictretryable", "retryable is not false"),
+    ("a conflicting body accepted (200)", "conflictaccepted", "STEP idempotency FAIL")
+  )
+
+  idemFailures.foreach { case (label, mode, message) =>
+    test(s"smoke-test.sh idempotency fails (exit 1) on $label") {
+      assume(realJq.nonEmpty, "no jq on this machine")
+      val sb = newSandbox(s"smoke-idem-$mode")
+      val r = runScript(sb, "smoke-test.sh", localArgs, keyEnv + ("STUB_IDEM" -> mode))
+      assertEquals(r.exit, 1, r.describe)
+      assertMarkers(r)
+      assert(r.all.contains(message), s"expected '$message'\n${r.describe}")
+      assert(r.lines.exists(_.startsWith("STEP idempotency FAIL exit=1")), r.describe)
+      assertKeyNeverPrinted(sb, r)
+    }
+  }
+
+  test("smoke-test.sh idempotency retries IDEMPOTENCY_IN_PROGRESS (retryable) within the bound") {
+    assume(realJq.nonEmpty, "no jq on this machine")
+    val sb = newSandbox("smoke-idem-inprogress")
+    val r = runScript(sb, "smoke-test.sh", localArgs, keyEnv + ("STUB_IDEM" -> "inprogress"))
+    assertEquals(r.exit, 0, r.describe)
+    assert(
+      r.stdout.contains("replay: IDEMPOTENCY_IN_PROGRESS (retryable); retrying in 3 s"),
+      r.describe
+    )
+    assert(r.lines.exists(_.startsWith("STEP idempotency OK")), r.describe)
+  }
 }

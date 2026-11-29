@@ -10,66 +10,93 @@
 # Usage:
 #   scripts/deploy.sh --environment course --git-sha <40-hex HEAD sha> \
 #     --desired-counts query-api=1,query-worker=1,jobs-api=1,evidence-api=1,graph-api=1,explain-api=1 \
-#     --approval-ref <recorded approval> \
+#     --approval-ref <recorded approval> --runtime-plan-sha256 <64-hex PLAN-SHA256> \
 #     [--stability-timeout-seconds 900] [--scan-timeout-seconds 300] [--allow-critical-findings] \
 #     [--allow-unscanned-image <recorded approval>] [--record-file <file>] [--dry-run]
 #
 # --desired-counts names all six roles explicitly, each 0..2 (P8: more needs human thresholds).
 # --approval-ref and --allow-unscanned-image name existing files under docs/agent-runs/
 # (scripts/lib/common.sh).
+# --runtime-plan-sha256 is the PLAN-SHA256 (plan.sh) of the reviewed `runtime` plan that the human
+# applied with image_tag = --git-sha (HD-16). The approval file must contain that checksum and the
+# full --git-sha verbatim (work order I13-2: an approval bound to the plan and the commit; the file
+# is searched, never printed). Approved path (infra/terraform/README.md section 15.5): package.sh,
+# then the human's reviewed `runtime` plan.sh and apply with image_tag (desired counts 0), then
+# this script.
 #
 # Steps (markers `STEP <name> BEGIN|OK|SKIP|FAIL`), each printed before it changes anything:
-#   arguments           validates the arguments.
+#   arguments           validates the arguments; the approval file names the plan checksum and
+#                       the Git SHA (exit 3 otherwise).
 #   source-tree         refuses (exit 3) a dirty tree (`git status --porcelain` not empty) and a
 #                       --git-sha that is not HEAD.
-#   prerequisite-swo1   refuses (exit 4) while the services `aws` backend is not implemented:
-#                       modules/services still contains the Phase 10 refusal "backend aws is not
-#                       wired" (SWO-1, docs/agent-runs/phase-12/subsequent-work-orders.md). Local
-#                       fakes are never deployed.
-#   tools               git, sbt, docker, aws, jq on PATH.
+#   prerequisite-swo1   SWO-1 (the services `aws` backend, Sv13-1) is implemented in this commit:
+#                       the Phase 10 refusal "backend aws is not wired" is absent from
+#                       modules/services/src/main, and the deployed configuration source
+#                       (modules/services/src/main/resources/scholarchain/services/
+#                       application.aws.conf, staged in the image by build-engineer, B13-2)
+#                       declares backend = "aws", keys-env = "SCHOLARCHAIN_API_KEY_HASHES" and
+#                       credentials = "container". Otherwise exit 4. Local fakes are never
+#                       deployed. The runtime readiness confirmation is checked per role in
+#                       task-definitions (services_backend_ready).
+#   tools               git, sbt, docker, aws, jq on PATH (a dry run checks jq only: it parses
+#                       the placeholder task definition with jq; exit 4 without it).
 #   aws-context         read-only: caller (redacted), the ECS cluster, the six services with their
 #                       current task definition and desired count, the ECR repository URI.
 #   prerequisite-endpoints  when any desired count is above 0: the VPC interface endpoints
 #                       ecr.api, ecr.dkr, logs and secretsmanager exist and are available (the
 #                       tasks have no other path to them, README section 13.3).
-#   build               `sbt -batch dockerLocal` (local image scholarchain-services:<version>),
-#                       then the tree must still be clean; tag <repository>:<git sha>. No `latest`.
+#   task-definitions    read-only, before build and push (review R-P13 m1: a refused deployment
+#                       has built and pushed nothing). Per role: the current revision must
+#                       already run <repository>:<git sha>, registered by the human's reviewed
+#                       `runtime` apply with image_tag = the sha (HD-16, decided H12-E3:
+#                       registration is Terraform-managed). Otherwise the step refuses with exit 4
+#                       and names that apply. deploy.sh never registers a task definition.
+#                       Sequence (I13-2, README section 15.5): package.sh; the human-reviewed
+#                       `runtime` plan and apply with that image_tag and desired counts 0
+#                       (registration needs no pushed image); then deploy.sh checks the
+#                       revisions, builds, pushes by SHA, sets the desired counts and verifies.
+#                       Readiness gate (SWO-1): for every role with a desired count above 0 the
+#                       revision's docker label org.scholarchain.services-backend-ready must be
+#                       "true" (the runtime variable services_backend_ready of that apply) and
+#                       org.scholarchain.git-sha must equal --git-sha; otherwise exit 4.
+#   build              `SCHOLARCHAIN_IMAGE_TAG=<git sha> sbt -batch dockerLocal` (local image
+#                       scholarchain-services:<git sha>, B13-2), then the tree must still be
+#                       clean; tag <repository>:<git sha>. No `latest`.
 #   prerequisite-image  the image contains the deployed configuration at
-#                       /app/config/application.conf with backend = "aws" and
-#                       keys-env = "SCHOLARCHAIN_API_KEY_HASHES" (read with docker create/cp; the
-#                       file is never printed); the image architecture matches the task definition.
+#                       /app/config/application.conf with backend = "aws",
+#                       keys-env = "SCHOLARCHAIN_API_KEY_HASHES" and credentials = "container"
+#                       (read with docker create/cp; the file is never printed); the image
+#                       architecture matches the task definition.
 #   push                ECR login (password through standard input, never printed); push the Git
 #                       SHA tag unless that immutable tag already exists; wait for the scan on push
-#                       (bounded) and print the severity counts; CRITICAL findings fail unless
+#                       (bounded) and print the severity counts; IMAGE-DIGEST <sha256:...> of the
+#                       pushed tag (ecr describe-images); CRITICAL findings fail unless
 #                       --allow-critical-findings. A scan status FAILED or UNSUPPORTED_IMAGE (the
 #                       image was not scanned) is refused (exit 3) unless
 #                       --allow-unscanned-image <recorded approval> is given (review R-P12-1 n3);
 #                       then the approval is printed and recorded with the deployment.
-#   task-definitions    per role: the current revision must already run <repository>:<git sha>,
-#                       registered by the human's reviewed `runtime` apply with image_tag = the
-#                       sha (HD-16, decided H12-E3: registration is Terraform-managed). Otherwise
-#                       the step refuses with exit 4 and names that apply. deploy.sh never
-#                       registers a task definition. Sequence (Phase 13): build and push the image
-#                       by SHA; human-reviewed `runtime` plan and apply with that image_tag; then
-#                       deploy.sh sets the desired counts and verifies.
 #   update-services     prints old and new task definition and desired count per role, then
 #                       ecs update-service per role.
 #   wait-stable         polls describe-services until every service has one deployment, rollout
 #                       COMPLETED and running = desired; FAILED rollout (circuit breaker) fails;
 #                       bounded by --stability-timeout-seconds (default 900, max 1800; exit 6).
 #   verify              every service's task definition image tag equals the Git SHA, and every
-#                       running task runs that task definition and image.
-#   record              DEPLOYED lines (also written to --record-file when given).
+#                       running task runs that task definition and image, and its image digest
+#                       equals the pushed IMAGE-DIGEST.
+#   record              DEPLOYED lines with the revision (task-definition ARN:revision), image,
+#                       image digest, desired and running counts, the runtime plan checksum and the
+#                       approval (also written to --record-file when given; account redacted).
 #
-# --dry-run runs only the local checks (arguments, source tree, SWO-1 source check) and prints
-# every other command without running it (no AWS, no docker, no sbt). A dry run assumes that the
+# --dry-run runs only the local checks (arguments, source tree, SWO-1 source check, jq present)
+# and prints every other command without running it (no AWS, no docker, no sbt). A dry run assumes that the
 # Terraform-registered revision already runs the target image <repository>:<git sha> (HD-16), so it
 # takes the reuse branch of task-definitions and still prints the update-services, wait-stable,
 # verify and record commands. It exits with the status of the first failing local check (still
 # printing the commands), else 0.
 #
 # Exit status: 0 deployed and verified; 1 a command or verification failed; 2 usage error;
-# 3 refused (dirty tree, sha not HEAD, critical findings, unscanned image); 4 prerequisite not met (SWO-1, image
+# 3 refused (dirty tree, sha not HEAD, approval without the plan checksum or Git SHA, critical
+# findings, unscanned image); 4 prerequisite not met (SWO-1 source, readiness label, image
 # configuration, endpoints, tool, task definition: the current revision does not run
 # <repository>:<git sha>; apply `runtime` with image_tag first, HD-16); 6 the stability or scan
 # bound was reached.
@@ -81,10 +108,14 @@ set -Eeuo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib/common.sh"
 
 readonly SERVICES_CONFIG_PATH="/app/config/application.conf"
+# The Phase 10 refusal text: SWO-1 (Sv13-1) removed it; its return means the aws backend regressed.
 readonly SWO1_REFUSAL="backend aws is not wired"
+readonly DEPLOYED_CONFIG_SOURCE="modules/services/src/main/resources/scholarchain/services/application.aws.conf"
+readonly READY_LABEL="org.scholarchain.services-backend-ready"
+readonly SHA_LABEL="org.scholarchain.git-sha"
 readonly REQUIRED_ENDPOINTS=(ecr.api ecr.dkr logs secretsmanager)
 
-environment="" git_sha="" desired_arg="" approval="" record_file=""
+environment="" git_sha="" desired_arg="" approval="" record_file="" plan_sha=""
 stability_s=900 scan_s=300 allow_critical=0 allow_unscanned=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -92,6 +123,7 @@ while [ "$#" -gt 0 ]; do
     --git-sha) sc_need_value "$@"; git_sha="$2"; shift 2 ;;
     --desired-counts) sc_need_value "$@"; desired_arg="$2"; shift 2 ;;
     --approval-ref) sc_need_value "$@"; approval="$2"; shift 2 ;;
+    --runtime-plan-sha256) sc_need_value "$@"; plan_sha="$2"; shift 2 ;;
     --stability-timeout-seconds) sc_need_value "$@"; stability_s="$2"; shift 2 ;;
     --scan-timeout-seconds) sc_need_value "$@"; scan_s="$2"; shift 2 ;;
     --allow-critical-findings) allow_critical=1; shift ;;
@@ -109,10 +141,18 @@ sc_step arguments
 [ -n "$git_sha" ] || sc_usage_error "missing --git-sha"
 [ -n "$desired_arg" ] || sc_usage_error "missing --desired-counts (all six roles, explicit)"
 [ -n "$approval" ] || sc_usage_error "missing --approval-ref"
+[ -n "$plan_sha" ] || sc_usage_error "missing --runtime-plan-sha256 (PLAN-SHA256 of the reviewed runtime plan the human applied with image_tag = --git-sha)"
 sc_check_environment "$environment"
 sc_check_approval "$approval"
 if [ -n "$allow_unscanned" ]; then sc_check_approval "$allow_unscanned" --allow-unscanned-image; fi
 printf '%s' "$git_sha" | grep -Eq "$SC_SHA40_RE" || sc_usage_error "--git-sha must be the full 40-hex lowercase commit SHA"
+printf '%s' "$plan_sha" | grep -Eq '^[0-9a-f]{64}$' || sc_usage_error "--runtime-plan-sha256 must be the 64-hex lowercase PLAN-SHA256"
+# I13-2: the approval is bound to this plan and this commit, not only present. The file is searched
+# with fixed strings and never printed.
+grep -qF -- "$plan_sha" "$SC_REPO_ROOT/$approval" \
+  || sc_fail 3 "REFUSED: the approval $approval does not contain the runtime plan checksum $plan_sha; the human records the approved PLAN-SHA256 in it"
+grep -qF -- "$git_sha" "$SC_REPO_ROOT/$approval" \
+  || sc_fail 3 "REFUSED: the approval $approval does not name the Git SHA $git_sha; the human records the approved commit in it"
 sc_is_int "$stability_s" && [ "$stability_s" -ge 60 ] && [ "$stability_s" -le 1800 ] || sc_usage_error "--stability-timeout-seconds must be 60..1800"
 sc_is_int "$scan_s" && [ "$scan_s" -ge 30 ] && [ "$scan_s" -le 900 ] || sc_usage_error "--scan-timeout-seconds must be 30..900"
 declare -A desired=()
@@ -132,7 +172,7 @@ for role in "${SC_ROLES[@]}"; do
 done
 cluster=$(sc_cluster_name "$environment")
 repo_name=$(sc_repo_name "$environment")
-sc_ok "environment=$environment cluster=$cluster repository=$repo_name git-sha=$git_sha approval=$approval"
+sc_ok "environment=$environment cluster=$cluster repository=$repo_name git-sha=$git_sha approval=$approval runtime-plan-sha256=$plan_sha"
 
 first_local_failure=0
 # Under --dry-run a failing local check is reported and the remaining commands are still printed.
@@ -165,21 +205,37 @@ fi
 if [ "$tree_ok" -eq 1 ]; then sc_ok "HEAD=$head_sha, clean"; fi
 
 # --- prerequisite-swo1 ------------------------------------------------------------------------
-sc_step prerequisite-swo1 "services aws backend implemented (SWO-1)"
+sc_step prerequisite-swo1 "services aws backend and deployed configuration in this commit (SWO-1, Sv13-1)"
 services_src="$SC_REPO_ROOT/modules/services/src/main"
+config_src="$SC_REPO_ROOT/$DEPLOYED_CONFIG_SOURCE"
+swo1_missing=""
 if [ ! -d "$services_src" ]; then
-  local_check_failed 4 "PREREQUISITE SWO-1: $services_src not found; cannot confirm the aws backend"
+  swo1_missing="$services_src not found; cannot confirm the aws backend"
 elif grep -rqF "$SWO1_REFUSAL" "$services_src"; then
   where=$(grep -rlF "$SWO1_REFUSAL" "$services_src" | head -n 1)
-  local_check_failed 4 "PREREQUISITE SWO-1 NOT MET: the services aws backend still refuses startup ('$SWO1_REFUSAL' in ${where#"$SC_REPO_ROOT"/}). Deploying would start local fakes or a crash loop; SWO-1 (service-engineer) must land first."
+  swo1_missing="the services aws backend refuses startup again ('$SWO1_REFUSAL' in ${where#"$SC_REPO_ROOT"/}); deploying would start local fakes or a crash loop"
+elif [ ! -f "$config_src" ]; then
+  swo1_missing="the deployed configuration $DEPLOYED_CONFIG_SOURCE does not exist (build-engineer stages it in the image)"
+elif ! grep -Eq '^[[:space:]]*backend[[:space:]]*=[[:space:]]*"aws"' "$config_src"; then
+  swo1_missing="$DEPLOYED_CONFIG_SOURCE does not set backend = \"aws\""
+elif ! grep -Eq '^[[:space:]]*keys-env[[:space:]]*=[[:space:]]*"SCHOLARCHAIN_API_KEY_HASHES"' "$config_src"; then
+  swo1_missing="$DEPLOYED_CONFIG_SOURCE does not set keys-env = \"SCHOLARCHAIN_API_KEY_HASHES\""
+elif ! grep -Eq '^[[:space:]]*credentials[[:space:]]*=[[:space:]]*"container"' "$config_src"; then
+  swo1_missing="$DEPLOYED_CONFIG_SOURCE does not set credentials = \"container\" (ECS task role, H13-13)"
+fi
+if [ -n "$swo1_missing" ]; then
+  local_check_failed 4 "PREREQUISITE SWO-1 NOT MET: $swo1_missing. service-engineer (backend) or build-engineer (configuration staging) must repair it first."
 else
-  sc_ok "no '$SWO1_REFUSAL' refusal in modules/services/src/main"
+  sc_ok "no '$SWO1_REFUSAL' refusal in modules/services/src/main; $DEPLOYED_CONFIG_SOURCE sets backend aws, keys-env and credentials container"
 fi
 
 # --- tools ------------------------------------------------------------------------------------
 sc_step tools
 if [ "$SC_DRY_RUN" -eq 1 ]; then
-  sc_skip "dry run (would require git sbt docker aws jq)"
+  # SWO-10 n-E: the dry run itself parses the placeholder task definition with jq (step
+  # task-definitions), so jq is checked here; the other tools are only needed for a real run.
+  sc_require_tools jq
+  sc_skip "dry run (jq present; a real run also requires git sbt docker aws)"
 else
   sc_require_tools git sbt docker aws jq
   sc_ok
@@ -235,18 +291,59 @@ else
   sc_ok
 fi
 
+# --- task-definitions -------------------------------------------------------------------------
+# R-P13 m1: this read-only gate (describe-task-definition only) runs before build and push, so a
+# refused deployment has built nothing and pushed nothing to ECR. It needs only the aws-context
+# values (repository URI, target image name, current task definitions), never the pushed image.
+sc_step task-definitions "every service already runs a Terraform-registered revision with image $target_image (HD-16)"
+declare -A new_td=()
+for role in "${SC_ROLES[@]}"; do
+  td="${current_td[$role]}"
+  sc_capture td_json "{\"taskDefinition\":{\"family\":\"$(sc_service_name "$environment" "$role")\",\"containerDefinitions\":[{\"name\":\"$SC_CONTAINER_NAME\",\"image\":\"$target_image\",\"dockerLabels\":{\"$READY_LABEL\":\"true\",\"$SHA_LABEL\":\"$git_sha\"}}]}}" \
+    aws ecs describe-task-definition --region "$SC_REGION" --task-definition "$td" --output json
+  old_image=$(printf '%s' "$td_json" | jq -r --arg c "$SC_CONTAINER_NAME" '.taskDefinition.containerDefinitions[] | select(.name == $c) | .image')
+  case "$old_image" in
+    "$repo_uri":*) ;;
+    *) sc_fail 1 "task definition $td runs image '$old_image', not from $repo_uri; refusing to rewrite it" ;;
+  esac
+  # SWO-1 readiness gate (I13-2): a role that will run tasks needs the human's reviewed
+  # services_backend_ready = true for this image_tag, carried by the revision's docker labels.
+  ready_label=$(printf '%s' "$td_json" | jq -r --arg c "$SC_CONTAINER_NAME" --arg k "$READY_LABEL" '.taskDefinition.containerDefinitions[] | select(.name == $c) | .dockerLabels[$k] // "absent"')
+  sha_label=$(printf '%s' "$td_json" | jq -r --arg c "$SC_CONTAINER_NAME" --arg k "$SHA_LABEL" '.taskDefinition.containerDefinitions[] | select(.name == $c) | .dockerLabels[$k] // "absent"')
+  if [ "${desired[$role]}" -gt 0 ]; then
+    [ "$ready_label" = "true" ] \
+      || sc_fail 4 "PREREQUISITE SWO-1: $role desired ${desired[$role]} but revision $td has $READY_LABEL=$ready_label; the human's reviewed runtime apply must set services_backend_ready = true for image_tag=$git_sha (graph run loaded and ACTIVE), or keep $role at 0"
+    [ "$sha_label" = "$git_sha" ] \
+      || sc_fail 4 "PREREQUISITE SWO-1: revision $td has $SHA_LABEL=$sha_label, not $git_sha; plan and apply runtime with image_tag=$git_sha first"
+  fi
+  sc_info "$role: $READY_LABEL=$ready_label $SHA_LABEL=$sha_label desired=${desired[$role]}"
+  if [ "$old_image" = "$target_image" ]; then
+    new_td[$role]="$td"
+    sc_info "$role: current revision $td already runs $target_image (reused)"
+    continue
+  fi
+  # HD-16 (H12-E3 item 4, H12-E5): task-definition registration is Terraform-managed. deploy.sh never
+  # registers a revision; the human's reviewed `runtime` plan and apply with image_tag = the Git SHA
+  # registers it and points the service at it.
+  sc_fail 4 "PREREQUISITE: $role runs $td with image $old_image, not $target_image. Plan and apply the runtime root with image_tag=$git_sha (human, reviewed; HD-16), then rerun deploy.sh. deploy.sh does not register task definitions."
+done
+sc_ok
+
 # --- build ------------------------------------------------------------------------------------
-sc_step build "sbt dockerLocal, then tag $target_image"
+sc_step build "SCHOLARCHAIN_IMAGE_TAG=$git_sha sbt dockerLocal, then tag $target_image"
+expected_local_ref="scholarchain-services:$git_sha"
 if [ "$SC_DRY_RUN" -eq 1 ]; then
-  sc_show 'DRY-RUN:' sbt -batch dockerLocal
-  local_ref="scholarchain-services:<version>"
+  sc_show 'DRY-RUN:' env "SCHOLARCHAIN_IMAGE_TAG=$git_sha" sbt -batch dockerLocal
+  local_ref="$expected_local_ref"
   sc_show 'DRY-RUN:' git -C "$SC_REPO_ROOT" status --porcelain
   sc_show 'DRY-RUN:' docker tag "$local_ref" "$target_image"
   sc_skip "dry run"
 else
-  sc_run_tee "$SC_TMP/sbt-build.log" sbt -batch dockerLocal
+  # B13-2: the local image tag is the Git SHA (SCHOLARCHAIN_IMAGE_TAG, 40-hex only).
+  sc_run_tee "$SC_TMP/sbt-build.log" env "SCHOLARCHAIN_IMAGE_TAG=$git_sha" sbt -batch dockerLocal
   local_ref=$(grep -Eo -- '--tag scholarchain-services:[^ ]+' "$SC_TMP/sbt-build.log" | tail -n 1 | sed 's/^--tag //')
-  [ -n "$local_ref" ] || sc_fail 1 "could not find the built image tag (scholarchain-services:<version>) in the sbt output"
+  [ -n "$local_ref" ] || sc_fail 1 "could not find the built image tag (scholarchain-services:<git sha>) in the sbt output"
+  [ "$local_ref" = "$expected_local_ref" ] || sc_fail 1 "the build tagged $local_ref, expected $expected_local_ref"
   [ -z "$(git -C "$SC_REPO_ROOT" status --porcelain)" ] || sc_fail 3 "REFUSED: the build changed the source tree; it must stay clean"
   sc_run docker tag "$local_ref" "$target_image"
   sc_ok "local=$local_ref"
@@ -279,9 +376,11 @@ else
     || sc_fail 4 "PREREQUISITE SWO-1: $SERVICES_CONFIG_PATH in the image does not set backend = \"aws\""
   grep -Eq '^[[:space:]]*keys-env[[:space:]]*=[[:space:]]*"SCHOLARCHAIN_API_KEY_HASHES"' "$SC_TMP/application.conf" \
     || sc_fail 4 "PREREQUISITE SWO-1: $SERVICES_CONFIG_PATH in the image does not set keys-env = \"SCHOLARCHAIN_API_KEY_HASHES\""
+  grep -Eq '^[[:space:]]*credentials[[:space:]]*=[[:space:]]*"container"' "$SC_TMP/application.conf" \
+    || sc_fail 4 "PREREQUISITE SWO-1: $SERVICES_CONFIG_PATH in the image does not set credentials = \"container\""
   sc_capture image_arch "" docker image inspect --format '{{.Architecture}}' "$target_image"
   [ "$image_arch" = "$docker_arch" ] || sc_fail 4 "image architecture $image_arch does not match the task definition ($expected_arch)"
-  sc_ok "backend aws, keys-env set, architecture $image_arch"
+  sc_ok "backend aws, keys-env set, credentials container, architecture $image_arch"
 fi
 
 # --- push -------------------------------------------------------------------------------------
@@ -311,6 +410,13 @@ else
   fi
   sc_run docker push "$target_image"
 fi
+# The digest of the immutable tag, recorded and compared with every running task (verify).
+sc_capture image_digest "sha256:<dry-run-digest>" aws ecr describe-images --region "$SC_REGION" --repository-name "$repo_name" \
+  --image-ids "imageTag=$git_sha" --query 'imageDetails[0].imageDigest' --output text
+if [ "$SC_DRY_RUN" -eq 0 ]; then
+  printf '%s' "$image_digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || sc_fail 1 "ECR returned no image digest for tag $git_sha (got '$image_digest')"
+fi
+echo "IMAGE-DIGEST $git_sha $image_digest"
 scan_status="" deadline=$(($(date +%s) + scan_s))
 while :; do
   sc_try_capture scan_status "COMPLETE" aws ecr describe-image-scan-findings --region "$SC_REGION" --repository-name "$repo_name" \
@@ -343,30 +449,6 @@ if [ "$SC_DRY_RUN" -eq 0 ]; then
     sc_fail 3 "REFUSED: $critical CRITICAL scan finding(s); review them, or rerun with --allow-critical-findings under a recorded approval"
   fi
 fi
-sc_ok
-
-# --- task-definitions -------------------------------------------------------------------------
-sc_step task-definitions "every service already runs a Terraform-registered revision with image $target_image (HD-16)"
-declare -A new_td=()
-for role in "${SC_ROLES[@]}"; do
-  td="${current_td[$role]}"
-  sc_capture td_json "{\"taskDefinition\":{\"family\":\"$(sc_service_name "$environment" "$role")\",\"containerDefinitions\":[{\"name\":\"$SC_CONTAINER_NAME\",\"image\":\"$target_image\"}]}}" \
-    aws ecs describe-task-definition --region "$SC_REGION" --task-definition "$td" --output json
-  old_image=$(printf '%s' "$td_json" | jq -r --arg c "$SC_CONTAINER_NAME" '.taskDefinition.containerDefinitions[] | select(.name == $c) | .image')
-  case "$old_image" in
-    "$repo_uri":*) ;;
-    *) sc_fail 1 "task definition $td runs image '$old_image', not from $repo_uri; refusing to rewrite it" ;;
-  esac
-  if [ "$old_image" = "$target_image" ]; then
-    new_td[$role]="$td"
-    sc_info "$role: current revision $td already runs $target_image (reused)"
-    continue
-  fi
-  # HD-16 (H12-E3 item 4, H12-E5): task-definition registration is Terraform-managed. deploy.sh never
-  # registers a revision; the human's reviewed `runtime` plan and apply with image_tag = the Git SHA
-  # registers it and points the service at it.
-  sc_fail 4 "PREREQUISITE: $role runs $td with image $old_image, not $target_image. Plan and apply the runtime root with image_tag=$git_sha (human, reviewed; HD-16), then rerun deploy.sh. deploy.sh does not register task definitions."
-done
 sc_ok
 
 # --- update-services --------------------------------------------------------------------------
@@ -410,6 +492,7 @@ fi
 
 # --- verify -----------------------------------------------------------------------------------
 sc_step verify "deployed revision = $git_sha"
+declare -A verified_td=() verified_tasks=()
 for role in "${SC_ROLES[@]}"; do
   sname=$(sc_service_name "$environment" "$role")
   sc_capture live_td "${new_td[$role]}" aws ecs describe-services --region "$SC_REGION" --cluster "$cluster" \
@@ -424,28 +507,35 @@ for role in "${SC_ROLES[@]}"; do
   if [ -n "$task_arns" ] && [ "$task_arns" != "None" ]; then
     # shellcheck disable=SC2086 # word splitting of the task ARN list is intended
     sc_capture task_rows "" aws ecs describe-tasks --region "$SC_REGION" --cluster "$cluster" --tasks $task_arns \
-      --query "tasks[].[taskDefinitionArn, containers[?name=='$SC_CONTAINER_NAME'] | [0].image]" --output text
-    while IFS=$'\t' read -r ttd timg; do
+      --query "tasks[].[taskDefinitionArn, containers[?name=='$SC_CONTAINER_NAME'] | [0].image, containers[?name=='$SC_CONTAINER_NAME'] | [0].imageDigest]" --output text
+    while IFS=$'\t' read -r ttd timg tdig; do
       [ -n "$ttd" ] || continue
       n_tasks=$((n_tasks + 1))
       [ "$ttd" = "$live_td" ] && [ "${timg##*:}" = "$git_sha" ] || sc_fail 1 "$sname has a running task on $ttd / $timg"
+      # I13-2: the running image digest must be the pushed digest of the Git SHA tag.
+      [ "$tdig" = "$image_digest" ] || sc_fail 1 "$sname has a running task with image digest '$tdig', expected $image_digest"
     done <<< "$task_rows"
   fi
   if [ "$SC_DRY_RUN" -eq 0 ] && [ "$n_tasks" -ne "${desired[$role]}" ]; then
     sc_fail 1 "$sname runs $n_tasks task(s), desired ${desired[$role]}"
   fi
-  echo "VERIFIED $role task-definition=$live_td image-tag=${live_image##*:} running-tasks=$n_tasks" | sc_redact
+  verified_td[$role]="$live_td"
+  verified_tasks[$role]="$n_tasks"
+  echo "VERIFIED $role task-definition=$live_td image-tag=${live_image##*:} image-digest=$image_digest running-tasks=$n_tasks" | sc_redact
 done
 sc_ok
 
 # --- record -----------------------------------------------------------------------------------
 sc_step record
 {
-  echo "deployment environment=$environment git-sha=$git_sha approval=$approval at=$(sc_now)"
+  echo "deployment environment=$environment region=$SC_REGION git-sha=$git_sha approval=$approval at=$(sc_now)"
+  echo "runtime-plan-sha256=$plan_sha"
   echo "caller=$caller_arn"
+  echo "image=$target_image image-digest=$image_digest"
   echo "image-scan status=${scan_status:-unknown}${allow_unscanned:+ unscanned-approval=$allow_unscanned}"
   for role in "${SC_ROLES[@]}"; do
-    echo "DEPLOYED $role task-definition=${new_td[$role]} image=$target_image desired=${desired[$role]}"
+    # The revision is the task-definition ARN ending in :<revision>, as verified on the service.
+    echo "DEPLOYED $role task-definition=${verified_td[$role]:-${new_td[$role]}} image=$target_image image-digest=$image_digest desired=${desired[$role]} running=${verified_tasks[$role]:-unknown}"
   done
 } | sc_redact > "$SC_TMP/record.txt"
 cat "$SC_TMP/record.txt"

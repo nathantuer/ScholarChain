@@ -67,6 +67,9 @@ final case class RunRegistration(
     policyVersion: String
 )
 
+/** A `RUN#` entry with its registration ([[ArtifactRegistry.registeredRun]]). */
+final case class RegisteredRun(run: RegistryRun, registration: RunRegistration)
+
 /**
  * A refusal of a claim, transition or activation, with the section 4.5 code:
  * `GRAPH_HOLDS_OTHER_RUN`, `INDEX_HOLDS_OTHER_RUN`, `OCCUPANT_BUSY`, `OCCUPANT_LOST`, `NOT_HOLDER`,
@@ -387,6 +390,39 @@ final class ArtifactRegistry(ops: KeyValueOps, clock: () => String) {
     }
 
   /**
+   * The `RUN#` entry with its immutable registration (manifest URI and SHA-256, counts, policy
+   * version), strongly consistent. The item's `contentSha256` is recomputed from the registration
+   * fields and must match (`CONTENT_HASH_MISMATCH`), so a hand-edited manifest URI is refused.
+   */
+  def registeredRun(
+      store: StoreInstance,
+      graphRunId: String
+  ): Either[StoreError, Option[RegisteredRun]] =
+    ops.get(runKey(store, graphRunId)).flatMap {
+      case None => Right(None)
+      case Some(i) =>
+        for {
+          run <- decodeRun(i)
+          uri <- ItemRead.s(i, "manifestUri")
+          sha <- ItemRead.s(i, "manifestSha256")
+          files <- ItemRead.n(i, "fileCount")
+          records <- ItemRead.n(i, "records")
+          policy <- ItemRead.s(i, "policyVersion")
+          reg = RunRegistration(run.graphRunId, uri, sha, files, records, policy)
+          stored <- ItemRead.s(i, Attr.ContentSha256)
+          _ <-
+            if (stored == registrationSha256(reg)) Right(())
+            else
+              Left(
+                StoreError.validation(
+                  "CONTENT_HASH_MISMATCH",
+                  s"RUN#$graphRunId at ${store.pk}: registration hash differs"
+                )
+              )
+        } yield Some(RegisteredRun(run, reg))
+    }
+
+  /**
    * Register a run for a store (`putIdempotent` of the `RUN#` entry, state `VERIFIED`, empty
    * `loadRunIds`, version 1). A rerun with the same registration is `Unchanged`.
    */
@@ -399,16 +435,8 @@ final class ArtifactRegistry(ops: KeyValueOps, clock: () => String) {
       _ <-
         if (IdEncoding.isSha256Hex(r.manifestSha256)) Right(())
         else Left(StoreError.validation("INVALID_SHA256", "manifestSha256 is not 64 lowercase hex"))
-      identity = Vector(
-        r.graphRunId,
-        r.manifestUri,
-        r.manifestSha256,
-        r.fileCount.toString,
-        r.records.toString,
-        r.policyVersion
-      ).mkString("\n")
       item = ItemCodec.key(runKey(store, r.graphRunId)) ++ Map(
-        Attr.ContentSha256 -> AttrValue.S(ItemCodec.sha256(identity)),
+        Attr.ContentSha256 -> AttrValue.S(registrationSha256(r)),
         Attr.RunId -> AttrValue.S(r.graphRunId),
         Attr.ProvenanceIds -> ItemCodec.strList(Vector(r.graphRunId)),
         "manifestUri" -> AttrValue.S(r.manifestUri),
@@ -595,6 +623,19 @@ object ArtifactRegistry {
 
   /** Occupant history entries kept (section 4.5: the last 50). */
   val HistoryLimit: Int = 50
+
+  /** The `contentSha256` of a `RUN#` entry: the registration fields, one per line. */
+  def registrationSha256(r: RunRegistration): String =
+    ItemCodec.sha256(
+      Vector(
+        r.graphRunId,
+        r.manifestUri,
+        r.manifestSha256,
+        r.fileCount.toString,
+        r.records.toString,
+        r.policyVersion
+      ).mkString("\n")
+    )
 
   def decodeOccupant(i: Item): Either[StoreError, Occupant] =
     for {

@@ -135,9 +135,25 @@ variable "neptune_cluster_resource_id" {
 variable "model_invoke_enabled" {
   description = <<-EOT
     Grant bedrock:InvokeModel to the query-api and query-worker task roles, on exactly
-    `generation_model_arns` and the embedding model. Default false: no task role can call a model
-    (the services run the offline synthesizer until SWO-1; live models need a human budget
-    approval).
+    `generation_model_arns` (answer synthesis, rag mode = live). Default false: no task role can
+    call a generation model. The deployed configuration runs the offline synthesizer; live
+    synthesis needs a configuration change, a human budget approval and H13-2 approval. Since
+    Phase 13 (M5) this flag no longer grants the query-embedding model; see
+    query_embedding_enabled.
+  EOT
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "query_embedding_enabled" {
+  description = <<-EOT
+    Grant bedrock:InvokeModel to the query-api and query-worker task roles on the Titan Text
+    Embeddings V2 foundation model only (embedding_model_id), for the rag semantic-context stage
+    (scholarchain.rag.runtime.semantic.enabled = true) that embeds each query. Default false: the
+    deployed configuration has semantic.enabled = false and makes no Titan call. Separate from
+    model_invoke_enabled (M5), so semantic retrieval never implies generation access. Each query
+    embedding is a paid call; enabling it needs a human budget approval (H13-2, H13-11).
   EOT
   type        = bool
   default     = false

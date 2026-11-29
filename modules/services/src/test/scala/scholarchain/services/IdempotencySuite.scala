@@ -13,6 +13,7 @@ import scholarchain.core.json.ApiHashes
 import scholarchain.core.model.{ApiQueryRequest, ExecutionMode, JobState}
 import scholarchain.services.TestSupport.*
 import scholarchain.services.app.{ApiRecords, QueryRunner}
+import scholarchain.services.http.ErrorCatalog
 import scholarchain.storage.repo.IdempotencyPut
 
 /** `Idempotency-Key` on `POST /v1/query` (README "Idempotent repeated request"; review Q6). */
@@ -143,6 +144,57 @@ class IdempotencySuite extends FunSuite {
       assertEquals(again.code, "UNSUPPORTED_CONSTRAINT")
       assertEquals(again.header("Idempotent-Replayed"), Some("true"))
       assertEquals(c.calls.get, 1)
+    } finally s.close()
+  }
+
+  test("SWO-2 MINOR-2: a replayed retryable failure says so and asks for a new Idempotency-Key") {
+    val slow: QueryRunner => QueryRunner =
+      r => (req, id, st) => { Thread.sleep(10000); r.run(req, id, st) }
+    val s = new Harness(extra = "scholarchain.services.query.sync-timeout-ms = 100", wrap = slow)
+    try {
+      val first = s.query(q(RankingQuestion), headers = key("k-timeout"))
+      assertEquals(first.status, 504, first.raw)
+      assertEquals(first.code, "WORKFLOW_TIMEOUT")
+      assertEquals(first.body("message").str, ErrorCatalog("WORKFLOW_TIMEOUT").message)
+      val again = s.query(q(RankingQuestion), headers = key("k-timeout"))
+      assertEquals(again.status, 504, again.raw)
+      assertEquals(again.code, "WORKFLOW_TIMEOUT")
+      assertEquals(again.body("retryable").bool, true)
+      assertEquals(again.body("message").str, ErrorCatalog.ReplayedRetryableMessage)
+      assertEquals(again.header("Idempotent-Replayed"), Some("true"))
+      // A new key runs the request again (the runner is reached; it times out again here).
+      assertEquals(
+        s.query(q(RankingQuestion), headers = key("k-timeout-2")).body("message").str,
+        ErrorCatalog("WORKFLOW_TIMEOUT").message
+      )
+    } finally s.close()
+  }
+
+  test("SWO-2 MINOR-2: replay text for each retryable code; non-retryable codes keep their text") {
+    Vector("SERVICE_SATURATED", "SERVICE_UNAVAILABLE", "WORKFLOW_TIMEOUT", "DOWNSTREAM_FAILURE")
+      .foreach { c =>
+        val e = ErrorCatalog.replayed(c)
+        assertEquals((e.code, e.status, e.retryable), (c, ErrorCatalog(c).status, true))
+        assertEquals(e.message, ErrorCatalog.ReplayedRetryableMessage)
+      }
+    Vector("REQUEST_INTERRUPTED", "UNSUPPORTED_CONSTRAINT", "INTERNAL_ERROR").foreach { c =>
+      assertEquals(ErrorCatalog.replayed(c), ErrorCatalog(c))
+    }
+    // A stored downstream failure replays with the replay text too.
+    val s = new Harness(
+      extra = "scholarchain.services.breaker.failure-threshold = 100",
+      wrap = _ =>
+        (_, _, _) =>
+          Left(
+            scholarchain.rag.runtime.QueryRequestError
+              .Failed(scholarchain.rag.runtime.RuntimeError("AUDIT_NOT_PERSISTED", "x"))
+          )
+    )
+    try {
+      assertEquals(s.query(q(RankingQuestion), headers = key("k-502")).status, 502)
+      val again = s.query(q(RankingQuestion), headers = key("k-502"))
+      assertEquals((again.status, again.code), (502, "AUDIT_NOT_PERSISTED"))
+      assertEquals(again.body("message").str, ErrorCatalog.ReplayedRetryableMessage)
     } finally s.close()
   }
 

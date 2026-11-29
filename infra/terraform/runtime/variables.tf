@@ -27,9 +27,21 @@ variable "network_state_path" {
 }
 
 variable "identity_state_path" {
-  description = "Path of the `identity` root's local state, read-only (execution and task roles, secret ARN)."
+  description = "Path of the `identity` root's local state, read-only (execution and task roles, secret ARN, data-store names)."
   type        = string
   default     = "../identity/terraform.tfstate"
+}
+
+variable "base_state_path" {
+  description = "Path of the live `base` root's local state, read-only (run bucket name for SCHOLARCHAIN_STORE_ROOT and SCHOLARCHAIN_STORE_GRAPH_ROOT)."
+  type        = string
+  default     = "../base/terraform.tfstate"
+}
+
+variable "neptune_state_path" {
+  description = "Path of the `neptune` root's local state, read-only (neptune_enabled, cluster endpoint, port for the SCHOLARCHAIN_STORE_NEPTUNE_* variables)."
+  type        = string
+  default     = "../neptune/terraform.tfstate"
 }
 
 variable "image_tag" {
@@ -76,11 +88,14 @@ variable "desired_counts" {
 
 variable "services_backend_ready" {
   description = <<-EOT
-    Operator confirmation that the services image contains the deployed configuration file at
-    services_config_path with backend = "aws" and auth.keys-env = "SCHOLARCHAIN_API_KEY_HASHES",
-    and that the `aws` backend is implemented (SWO-1; today it refuses startup, SERVICES.md
-    section 12). Default false. Any desired count above 0 is refused while false, so a deployment
-    can never start local fakes or a crash loop by accident.
+    Operator confirmation, for the image named by image_tag, that it was built from a commit with
+    the services' `aws` backend (SWO-1, Phase 13 Sv13-1: Backing.aws, credentials = container)
+    and contains the deployed configuration at services_config_path (application.aws.conf staged
+    by build-engineer, B13-2) with backend = "aws" and auth.keys-env = "SCHOLARCHAIN_API_KEY_HASHES",
+    and that the graph run, load and ACTIVE activation the backend opens at startup exist in this
+    environment (otherwise query-api and query-worker stay not-ready). Default false. Any desired
+    count above 0 is refused while false, so a deployment can never start local fakes or a
+    not-ready fleet by accident.
   EOT
   type        = bool
   default     = false

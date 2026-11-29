@@ -12,7 +12,7 @@
 # Roots in plan order, with the roots each one reads (infra/terraform/PLANNING.md sections 1, 3):
 #   base | foundation | network (base) | identity (base) | storage-it (base) | data (base)
 #   neptune-it (base, storage-it) | emr-run (base) | neptune (base, network, data)
-#   runtime (network, identity) | workflow (identity) | observability (network)
+#   runtime (network, identity, base, neptune) | workflow (identity) | observability (network)
 #
 # Credentials: read-only planning credentials are the caller's responsibility (the human's own
 # session or the approved read-only planning profile, PLANNING.md). The script prints the caller
@@ -63,11 +63,29 @@
 #                 marker for review (exit 5). A plan with non-zero counts but no parsed address
 #                 prints `BASE-CHANGE counts ...` and also exits 5. Only "No changes." passes.
 #                 Every other root keeps the stateful-type rule above.
+#   record        (work order I13-2, H13-7) writes the plan record, also when the stateful step
+#                 flags the plan (exit 5 follows the record):
+#                   <root>-<UTC>.plan-record.txt           PRIVATE: the full target account ID;
+#                                                          stays in --plans-dir
+#                   <root>-<UTC>.plan-record.redacted.txt  account IDs redacted (sc_redact);
+#                                                          the copy that may go under docs/agent-runs/
+#                                                          (archive-evidence.sh --plans-dir takes
+#                                                          only this one and the .sha256 file)
+#                 Fields: format, root, plan file and PLAN-SHA256 (64-hex, never altered by the
+#                 redaction, SWO-11 m1), commit SHA and whether the tree was clean, Region, target
+#                 account and caller ARN, planned-at, PLAN-COUNTS, variable file names, one
+#                 IAM-CHANGE line per aws_iam_* address that the plan creates, updates, destroys or
+#                 replaces, with IAM-ACTIONS (the service:Action strings shown in that resource's
+#                 block; heuristic, condition keys such as aws:SourceAccount can appear), and one
+#                 STATEFUL-ACTION line per stateful-type address with any action. The console
+#                 shows only the redacted record.
 # The plan file and its text stay in --plans-dir (never the repository). Only the checksum and the
 # reviewed summary go under docs/agent-runs/ (PLANNING.md section 4). The JSON form of the plan is
 # never written: it can hold sensitive values in plain text.
 #
-# --dry-run prints every command it would run and runs none (no AWS, no Terraform).
+# --dry-run prints every AWS and Terraform command it would run and runs none of them (no AWS, no
+# Terraform). It still runs the read-only local checks: `git rev-parse HEAD` and
+# `git status --porcelain` for the commit provenance, and the argument and folder checks.
 # Override for tests: SCHOLARCHAIN_TF_DIR (default <repository>/infra/terraform).
 #
 # Every failure, a usage error included, ends with `STEP <step> FAIL exit=<code>` and one
@@ -95,7 +113,7 @@ deps_of() {
     network | identity | storage-it | data | emr-run) echo "base" ;;
     neptune-it) echo "base storage-it" ;;
     neptune) echo "base network data" ;;
-    runtime) echo "network identity" ;;
+    runtime) echo "network identity base neptune" ;; # Phase 13 M1: bucket and Neptune endpoint
     workflow) echo "identity" ;;
     observability) echo "network" ;;
     *) return 1 ;;
@@ -182,7 +200,14 @@ done
 stamp=$(sc_stamp)
 stem="$plans_abs/$root-$stamp"
 plan_file="$stem.tfplan"
-sc_ok "root=$root reads=[${deps:-none}] plan-file=$plan_file"
+# Commit provenance for the plan record (read-only git; "unknown" outside a git checkout).
+commit_sha=$(git -C "$SC_REPO_ROOT" rev-parse HEAD 2> /dev/null || echo unknown)
+if porcelain=$(git -C "$SC_REPO_ROOT" status --porcelain 2> /dev/null); then
+  if [ -z "$porcelain" ]; then tree_state="clean"; else tree_state="dirty($(printf '%s\n' "$porcelain" | wc -l | tr -d ' ') entries)"; fi
+else
+  tree_state="unknown"
+fi
+sc_ok "root=$root reads=[${deps:-none}] plan-file=$plan_file commit=$commit_sha tree=$tree_state"
 
 # --- dependencies -----------------------------------------------------------------------------
 sc_step dependencies
@@ -205,7 +230,12 @@ sc_step caller "read-only"
 if [ "$SC_DRY_RUN" -eq 0 ]; then sc_require_tools terraform aws; fi
 sc_capture caller_arn "arn:aws:sts::<account>:assumed-role/<role>/<session>" \
   aws sts get-caller-identity --region "$SC_REGION" --query Arn --output text
-sc_ok "caller=$caller_arn region=$SC_REGION"
+# The target account is the caller's account (field 5 of the ARN); printed redacted only.
+target_account=$(printf '%s' "$caller_arn" | cut -d: -f5)
+if [ "$SC_DRY_RUN" -eq 0 ]; then
+  printf '%s' "$target_account" | grep -Eq '^[0-9]{12}$' || sc_fail 1 "cannot read the target account from the caller ARN"
+fi
+sc_ok "caller=$caller_arn account=$target_account region=$SC_REGION"
 
 # --- init -------------------------------------------------------------------------------------
 sc_step init
@@ -324,11 +354,84 @@ if [ "$SC_DRY_RUN" -eq 0 ] && [ "$root" = "base" ]; then
   fi
 fi
 
+# --- record -----------------------------------------------------------------------------------
+# I13-2 / H13-7: the private record keeps the full account; the redacted copy and the console do
+# not. Written before the exit-5 review flags below, so a flagged plan still has its record.
+sc_step record "plan record (private) and its redacted copy"
+record_private="$stem.plan-record.txt"
+record_redacted="$stem.plan-record.redacted.txt"
+# resource_actions <plan text>: "<address>|<action>" for every resource header line.
+resource_actions() {
+  sed -nE 's/^[[:space:]]*# (.+) (will be created|will be updated in-place|will be destroyed|must be replaced|will be replaced.*)$/\1|\2/p' "$1"
+}
+# iam_actions <plan text> <address>: the service:Action strings inside that resource's block.
+iam_actions() {
+  awk -v addr="$2" '
+    /^[[:space:]]*# .* (will be|must be|has moved)/ { inblk = (index($0, "# " addr " ") > 0) }
+    inblk { while (match($0, /"[a-z0-9-]+:[A-Za-z0-9*]+"/)) { s = substr($0, RSTART + 1, RLENGTH - 2); if (!(s in seen)) { seen[s] = 1; out = out (out == "" ? "" : ",") s }; $0 = substr($0, RSTART + RLENGTH) } }
+    END { print out }
+  ' "$1"
+}
+if [ "$SC_DRY_RUN" -eq 1 ]; then
+  sc_info "would write $record_private (full account) and $record_redacted (account redacted)"
+  sc_info "fields: format root plan-file plan-sha256 commit-sha tree region target-account caller-arn planned-at counts var-files IAM-CHANGE IAM-ACTIONS STATEFUL-ACTION"
+  sc_skip "dry run"
+else
+  # R-P13 n1: the private record (full account) is created under umask 077, so it never exists
+  # with wider permissions; an existing record from an earlier run is narrowed before it is
+  # rewritten. The umask is restored right after, and the chmod below stays.
+  saved_umask=$(umask)
+  umask 077
+  if [ -e "$record_private" ]; then chmod 600 "$record_private"; fi
+  {
+    echo "format=scholarchain-plan-record/v1"
+    echo "root=$root"
+    echo "plan-file=$(basename "$plan_file")"
+    echo "plan-sha256=$plan_sha"
+    echo "commit-sha=$commit_sha"
+    echo "tree=$tree_state"
+    echo "region=$SC_REGION"
+    echo "target-account=$target_account"
+    echo "caller-arn=$caller_arn"
+    echo "planned-at=$(sc_now)"
+    echo "counts add=$add change=$change destroy=$destroy outputs-only=$outputs_only"
+    for f in "${var_files[@]+"${var_files[@]}"}"; do echo "var-file=$(basename "$f")"; done
+    n_iam=0 n_stateful=0
+    while IFS='|' read -r address action; do
+      [ -n "$address" ] || continue
+      type=$(printf '%s' "$address" | sed -E 's/^(module\.[A-Za-z0-9_-]+(\[[^]]*\])?\.)*//; s/^data\.//; s/\..*$//')
+      case "$type" in
+        aws_iam_*)
+          echo "IAM-CHANGE address=$address type=$type action=\"$action\""
+          echo "IAM-ACTIONS address=$address actions=$(iam_actions "$stem.plan.txt" "$address")"
+          n_iam=$((n_iam + 1))
+          ;;
+      esac
+      for t in "${STATEFUL_TYPES[@]}"; do
+        if [ "$t" = "$type" ]; then
+          echo "STATEFUL-ACTION address=$address type=$type action=\"$action\""
+          n_stateful=$((n_stateful + 1))
+        fi
+      done
+    done < <(resource_actions "$stem.plan.txt")
+    echo "summary iam-changes=$n_iam stateful-actions=$n_stateful stateful-destroy-or-replace=$flagged base-changes=$base_changes"
+  } > "$record_private"
+  umask "$saved_umask"
+  chmod 600 "$record_private"
+  sc_redact < "$record_private" > "$record_redacted"
+  sc_redact < "$record_private"
+  echo "PLAN-RECORD private=$record_private redacted=$record_redacted"
+  sc_ok
+fi
+# The review verdict below belongs to the stateful step.
+SC_STEP=stateful
+
 cat << EOF
 == Review and checksum procedure (human; PLANNING.md sections 4 and 5) ==
   1. Review the full plan text above (also in $stem.plan.txt): counts, every IAM document, no
      destroy or replace of a stateful resource, Region $SC_REGION, tags, no secret value.
-  2. Record the PLAN-SHA256 line with the approval under docs/agent-runs/.
+  2. Record the PLAN-SHA256 line with the approval under docs/agent-runs/, with the redacted plan
+     record $stem.plan-record.redacted.txt (the .plan-record.txt with the full account stays private).
   3. Immediately before applying, recompute: shasum -a 256 $plan_file
      and compare it with the record. Applying the saved plan is human-only (D2); this script
      never does it. A plan made before another apply is stale and Terraform refuses it.

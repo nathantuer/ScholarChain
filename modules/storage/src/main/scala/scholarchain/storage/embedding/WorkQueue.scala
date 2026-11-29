@@ -90,9 +90,9 @@ object UnitOutcome {
 }
 
 /**
- * The queue port (section 16.4, H8-3). `ManifestWorkQueue` implements it now; a later
- * `SqsWorkQueue` maps lease to `ReceiveMessage`, ack to `DeleteMessage`, `receiveCount` to
- * `ApproximateReceiveCount` and dead letters to a redrive policy `[U]` (not built).
+ * The queue port (section 16.4, H8-3). [[ManifestWorkQueue]] (the default) and
+ * `scholarchain.storage.aws.SqsWorkQueue` (lease = `ReceiveMessage`, ack = `DeleteMessage`,
+ * `receiveCount` = `ApproximateReceiveCount`, dead letter = a send to the DLQ URL) implement it.
  */
 trait WorkQueue {
   def lease(max: Int): Either[StoreError, Vector[Lease]]
@@ -104,6 +104,45 @@ trait WorkQueue {
    * MAJOR-1): the batch stays receivable for a later attempt (SQS: the visibility timeout lapses).
    */
   def release(lease: Lease, error: String): Either[StoreError, Unit]
+}
+
+/**
+ * The queue of one ingest attempt as the runner sees it (section 16.4, work order St13-1 item 7):
+ * the [[WorkQueue]] operations plus the batch bookkeeping the runner reports. `specs`: every batch
+ * of the manifest; `resumed`: batches `SUCCEEDED` in an earlier attempt (not processed again);
+ * `deadLettered`: batches dead-lettered by earlier attempts; `remaining`: batches neither leased in
+ * this attempt nor skipped. `counters` are queue-specific counts added to the attempt's counters
+ * (for example SQS duplicates and foreign messages); `close()` stops any background work (SQS
+ * visibility heartbeats).
+ */
+trait IngestQueue extends WorkQueue with AutoCloseable {
+  def specs: Vector[BatchSpec]
+  def resumed: Vector[BatchSpec]
+  def deadLettered: Vector[BatchSpec]
+  def remaining: Vector[BatchSpec]
+  def counters: Map[String, Long] = Map.empty
+  override def close(): Unit = ()
+}
+
+/**
+ * Opens the [[IngestQueue]] of one attempt, after the manifest header, the index checks and the
+ * earlier attempts' history were read, and before any write. `Left` stops the attempt before any
+ * write (code and message).
+ */
+trait IngestQueueFactory {
+  def open(
+      parts: ManifestParts,
+      history: Map[Int, BatchHistory],
+      verify: Boolean
+  ): Either[StoreError, IngestQueue]
+}
+
+object IngestQueueFactory {
+
+  /** The manifest-backed queue (the default, `RagCorpusMain ingest --queue manifest`). */
+  val manifest: IngestQueueFactory =
+    (parts: ManifestParts, history: Map[Int, BatchHistory], verify: Boolean) =>
+      Right(new ManifestWorkQueue(parts, history, verify))
 }
 
 /**
@@ -130,7 +169,7 @@ final class ManifestWorkQueue(
     parts: ManifestParts,
     history: Map[Int, BatchHistory],
     verify: Boolean
-) extends WorkQueue {
+) extends IngestQueue {
 
   private val header = parts.manifest.header
 

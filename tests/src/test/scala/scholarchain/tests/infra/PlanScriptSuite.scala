@@ -1,7 +1,10 @@
 package scholarchain.tests.infra
 
+import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.{Files, Path}
 import java.security.MessageDigest
+
+import scala.jdk.CollectionConverters.*
 
 import munit.FunSuite
 
@@ -339,13 +342,18 @@ class PlanScriptSuite extends FunSuite {
     assertEquals(f.sb.calls("aws"), Vector.empty)
   }
 
-  test("plan.sh --dry-run prints the commands and runs no stub") {
+  test("plan.sh --dry-run prints the commands and runs no stub (only read-only git provenance)") {
     val f = fixture("dry", benignShow)
     val r = runPlan(f, extraArgs = Seq("--dry-run"))
     assertEquals(r.exit, 0, r.describe)
     assertMarkers(r)
     assert(r.lines.exists(_.startsWith("DRY-RUN: terraform")), r.describe)
-    assertEquals(f.sb.allCalls.values.map(_.size).sum, 0, f.sb.allCalls.toString)
+    // T13-1: since I13-2 the arguments step reads the commit provenance of the plan record with
+    // read-only git (rev-parse HEAD, status --porcelain), also in a dry run. Nothing else runs.
+    val others = f.sb.allCalls - "git"
+    assertEquals(others.values.map(_.size).sum, 0, f.sb.allCalls.toString)
+    val gitOps = f.sb.calls("git").map(_.dropWhile(_ != "-C").drop(2))
+    assertEquals(gitOps, Vector(Vector("rev-parse", "HEAD"), Vector("status", "--porcelain")))
   }
 
   private val failures: Vector[(String, String, Int, Map[String, String])] = Vector(
@@ -526,6 +534,138 @@ class PlanScriptSuite extends FunSuite {
     val r = runPlan(f, extraArgs = Seq("--skip-init"))
     assertEquals(r.exit, 0, r.describe)
     assertEquals(r.lines.filter(_.startsWith("BASE-CHANGE ")), Vector.empty, r.describe)
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // T13-1 items 3 and 7: the plan record (I13-2, H13-7; README Phase 13 item 3)
+  // ----------------------------------------------------------------------------------------------
+
+  private val iamShow =
+    """Terraform will perform the following actions:
+      |
+      |  # aws_iam_role_policy.task["query-api"] will be updated in-place
+      |  ~ resource "aws_iam_role_policy" "task" {
+      |      ~ policy = jsonencode(
+      |            Action   = ["s3:GetObject", "dynamodb:GetItem"]
+      |            Resource = "arn:aws:s3:::scholarchain-emr-run-123456789012/*"
+      |        )
+      |    }
+      |
+      |  # aws_dynamodb_table.store["query-session"] will be updated in-place
+      |  ~ resource "aws_dynamodb_table" "store" {
+      |    }
+      |
+      |  # aws_ecs_service.service["query-api"] will be created
+      |  + resource "aws_ecs_service" "service" {
+      |    }
+      |
+      |Plan: 1 to add, 2 to change, 0 to destroy.
+      |""".stripMargin
+
+  test(
+    "plan.sh record: private record (0600, full account), redacted copy, fields, no new aws call"
+  ) {
+    val sb = P13Support.sandbox("plan-record")
+    val tf = Files.createDirectories(sb.root.resolve("tf/foundation"))
+    val plans = Files.createDirectories(sb.root.resolve("plans"))
+    val planOut = write(
+      sb.root.resolve("fixtures/plan-output.txt"),
+      "Plan: 1 to add, 2 to change, 0 to destroy.\n"
+    )
+    val showFile = write(sb.root.resolve("fixtures/show.txt"), iamShow)
+    val env = Map(
+      "SCHOLARCHAIN_TF_DIR" -> tf.getParent.toString,
+      "STUB_PLAN_OUTPUT" -> planOut.toString,
+      "STUB_SHOW_TEXT" -> showFile.toString
+    )
+    val r = runScript(
+      sb,
+      "plan.sh",
+      Seq("--root", "foundation", "--plans-dir", plans.toString, "--skip-init"),
+      env
+    )
+    assertEquals(r.exit, 0, r.describe)
+    assertMarkers(r)
+    assert(r.stdout.contains("STEP record OK"), r.describe)
+    // No new AWS call: the account comes from the caller ARN of the existing caller check.
+    assertEquals(sb.calls("aws").map(_.take(2)), Vector(Vector("sts", "get-caller-identity")))
+    assertNeverAppliesOrDestroys(sb)
+    val names = Files.list(plans).iterator().asScala.map(_.getFileName.toString).toVector
+    val priv =
+      names.find(_.endsWith(".plan-record.txt")).map(plans.resolve).getOrElse(fail(names.toString))
+    val red = names
+      .find(_.endsWith(".plan-record.redacted.txt"))
+      .map(plans.resolve)
+      .getOrElse(fail(names.toString))
+    assertEquals(
+      PosixFilePermissions.toString(Files.getPosixFilePermissions(priv)),
+      "rw-------",
+      "the private record is readable by others"
+    )
+    val p = read(priv)
+    val rd = read(red)
+    assert(p.contains(s"target-account=$FakeAccount\n"), p)
+    assert(p.contains(s"caller-arn=arn:aws:sts::$FakeAccount:assumed-role/"), p)
+    assert(!rd.contains(FakeAccount), rd)
+    assert(rd.contains("target-account=<account-redacted>\n"), rd)
+    assert(!r.all.contains(FakeAccount), s"the console shows the account:\n${r.describe}")
+    val planFile = Files.list(plans).iterator().asScala.find(_.toString.endsWith(".tfplan")).get
+    val sha = sha256(planFile)
+    Vector(
+      "format=scholarchain-plan-record/v1",
+      "root=foundation",
+      s"plan-file=${planFile.getFileName}",
+      s"plan-sha256=$sha",
+      s"commit-sha=${P13Support.HeadSha}",
+      "tree=clean",
+      "region=us-east-2",
+      "counts add=1 change=2 destroy=0",
+      "IAM-CHANGE address=aws_iam_role_policy.task[\"query-api\"] type=aws_iam_role_policy action=\"will be updated in-place\"",
+      "IAM-ACTIONS address=aws_iam_role_policy.task[\"query-api\"] actions=s3:GetObject,dynamodb:GetItem",
+      "STATEFUL-ACTION address=aws_dynamodb_table.store[\"query-session\"] type=aws_dynamodb_table action=\"will be updated in-place\"",
+      "summary iam-changes=1 stateful-actions=1"
+    ).foreach { f =>
+      assert(rd.contains(f), s"redacted record lacks '$f'\n$rd")
+      assert(p.contains(f), s"private record lacks '$f'\n$p")
+    }
+    assert(!rd.contains("aws_ecs_service.service"), "a non-IAM, non-stateful address was listed")
+    assert(read(Path.of(s"$planFile.sha256")).startsWith(sha))
+  }
+
+  test("plan.sh record: written also when the stateful step flags the plan (exit 5)") {
+    val sb = P13Support.sandbox("plan-record-5")
+    val tf = Files.createDirectories(sb.root.resolve("tf/foundation"))
+    val plans = Files.createDirectories(sb.root.resolve("plans"))
+    val planOut = write(
+      sb.root.resolve("fixtures/plan-output.txt"),
+      "Plan: 2 to add, 0 to change, 4 to destroy.\n"
+    )
+    val showFile = write(sb.root.resolve("fixtures/show.txt"), statefulShow)
+    val r = runScript(
+      sb,
+      "plan.sh",
+      Seq("--root", "foundation", "--plans-dir", plans.toString, "--skip-init"),
+      Map(
+        "SCHOLARCHAIN_TF_DIR" -> tf.getParent.toString,
+        "STUB_PLAN_OUTPUT" -> planOut.toString,
+        "STUB_SHOW_TEXT" -> showFile.toString
+      )
+    )
+    assertEquals(r.exit, 5, r.describe)
+    assertMarkers(r)
+    val red =
+      Files.list(plans).iterator().asScala.find(_.toString.endsWith(".plan-record.redacted.txt"))
+    val rd = read(red.getOrElse(fail("no redacted record for a flagged plan")))
+    assert("""stateful-destroy-or-replace=[1-9]""".r.findFirstIn(rd).nonEmpty, rd)
+    assert(rd.contains("STATEFUL-ACTION address=aws_neptune_cluster.main[0]"), rd)
+  }
+
+  test("plan.sh --dry-run writes no record") {
+    val f = fixture("dry-record", benignShow)
+    val r = runPlan(f, extraArgs = Seq("--dry-run"))
+    assertEquals(r.exit, 0, r.describe)
+    assert(r.stdout.contains("STEP record SKIP dry run"), r.describe)
+    assertEquals(Files.list(f.plans).count(), 0L)
   }
 
   /**

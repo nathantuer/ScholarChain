@@ -14,6 +14,11 @@ RUN groupadd --system --gid 10001 scholarchain \
 WORKDIR /app
 # The jar is owned by root and readable by the service user, which cannot modify it.
 COPY --chown=root:root --chmod=0444 app.jar /app/app.jar
+# The deployed, non-secret configuration (service-engineer's application.aws.conf, staged by
+# project/DockerLocal.scala as application.conf), read-only and root-owned. The path is the
+# default for SCHOLARCHAIN_SERVICES_CONFIG; the task definition may set the same value.
+COPY --chown=root:root --chmod=0444 application.conf /app/config/application.conf
+ENV SCHOLARCHAIN_SERVICES_CONFIG=/app/config/application.conf
 
 USER 10001:10001
 

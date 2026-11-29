@@ -51,7 +51,9 @@ final case class CommandRefusal(exitCode: Int, message: String)
  * stores, a call requires `profile` and a `confirmRun` equal to the graph run (the request's for
  * `plan`, the manifest header's for `ingest`), and an `offline-test` descriptor is refused
  * (`OFFLINE_EMBEDDER_REFUSED`). Against non-live stores no profile is needed and the offline
- * embedder is allowed. No command creates, resizes or deletes an index or bucket.
+ * embedder is allowed. No command creates, resizes or deletes an index or bucket. `queues` selects
+ * the batch queue of `ingest` (default the manifest queue; `aws.SqsWorkQueue.factory` for SQS,
+ * section 16.4).
  */
 object EmbeddingCommands {
 
@@ -92,7 +94,8 @@ object EmbeddingCommands {
       attemptRunId: String,
       profile: Option[String] = None,
       confirmRun: Option[String] = None,
-      prices: Map[String, UnitPrice] = Map.empty
+      prices: Map[String, UnitPrice] = Map.empty,
+      queues: IngestQueueFactory = IngestQueueFactory.manifest
   ): Either[CommandRefusal, IngestResult] =
     // The live checks read the header only; the runner reads each part once (R-P8 MAJOR-2).
     ManifestReading
@@ -116,7 +119,8 @@ object EmbeddingCommands {
               stores.codeVersion,
               prices = prices,
               dynamoDbRequests = Some(() => stores.dynamoDbRequests.get())
-            )
+            ),
+            queues
           ).ingestManifest(m, attemptRunId, embedder, verify, allowOffline = !stores.live)
         }
       )

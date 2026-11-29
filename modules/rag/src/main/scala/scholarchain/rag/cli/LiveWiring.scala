@@ -15,7 +15,13 @@ import scholarchain.rag.embed.{
   ProviderError,
   VoyageEmbedder
 }
-import scholarchain.storage.aws.{AwsClients, DynamoDbTable, S3ObjectStore, S3VectorsStore}
+import scholarchain.storage.aws.{
+  AwsClients,
+  DynamoDbTable,
+  S3ObjectStore,
+  S3VectorsStore,
+  SqsQueueSettings
+}
 import scholarchain.storage.cli.EmbeddingStores
 import scholarchain.storage.embedding.*
 import scholarchain.storage.ports.{KeyValueTable, ObjectStore, VectorStore}
@@ -28,6 +34,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3vectors.S3VectorsClient
+import software.amazon.awssdk.services.sqs.SqsClient
 
 /**
  * The configuration of the live `build-corpus` and `ingest` commands (RAG.md section 12, work order
@@ -53,7 +60,8 @@ final case class RagIngestConfig(
     apiCallTimeoutSeconds: Int,
     codeVersion: String,
     prices: Map[String, UnitPrice],
-    unitsPerPart: Int = PlanBounds().unitsPerPart
+    unitsPerPart: Int = PlanBounds().unitsPerPart,
+    embeddingQueue: Option[SqsQueueSettings] = None
 ) {
 
   /** The descriptor of the configured provider (Titan V2 or Voyage `voyage-4-lite`). */
@@ -82,6 +90,8 @@ object RagIngestConfig {
   private val TablePattern = "^[A-Za-z0-9_.-]{3,255}$".r
   private val EnvNamePattern = "^[A-Z_][A-Z0-9_]{0,127}$".r
   private val SecretLike = "(?i).*(password|secret|token|access-key|private-key|api-key)$".r
+  private val QueueUrlPattern =
+    "^https://sqs\\.([a-z]{2}(?:-[a-z]+)+-[0-9])\\.amazonaws\\.com/[0-9]{12}/[A-Za-z0-9_-]{1,80}$".r
 
   /** Reads the file (strict, no system properties or environment substitution). */
   def load(path: Path): Either[Vector[String], RagIngestConfig] =
@@ -204,6 +214,38 @@ object RagIngestConfig {
             case NonFatal(_) =>
               errs += "CONFIG_INVALID: prices must be a list of {key, value, status, source}"; Map()
           }
+      // `ingest --queue sqs` (H13-15): both URLs or neither; each an SQS queue URL in `region`.
+      def queueUrl(k: String): Option[String] =
+        if (!c.hasPath(k)) None
+        else
+          str(k).flatMap {
+            case u @ QueueUrlPattern(qr) =>
+              if (region.forall(_ == qr)) Some(u)
+              else { errs += s"CONFIG_INVALID: $k is not in the configured region"; None }
+            case _ => errs += s"CONFIG_INVALID: $k is not an SQS queue URL"; None
+          }
+      val qUrl = queueUrl("queue.embedding-url")
+      val dlqUrl = queueUrl("queue.embedding-dlq-url")
+      if (c.hasPath("queue.embedding-url") != c.hasPath("queue.embedding-dlq-url"))
+        errs += "CONFIG_INVALID: queue.embedding-url and queue.embedding-dlq-url go together"
+      val visibility = int("queue.visibility-timeout-seconds", 900, 1, 43200)
+      val heartbeat = int("queue.heartbeat-seconds", 300, 1, 43199)
+      val queue =
+        for { q <- qUrl; d <- dlqUrl } yield SqsQueueSettings(
+          q,
+          d,
+          visibilityTimeoutSeconds = visibility,
+          heartbeatSeconds = heartbeat
+        )
+      queue.foreach(_.errors.foreach(e => errs += s"CONFIG_INVALID: queue: $e"))
+      // R-P13 m2: the API call timeout also bounds the SQS client, so it must exceed the
+      // long-poll wait of `ReceiveMessage` (storage's `SqsQueueSettings.waitTimeSeconds`, 20 s by
+      // default; `AwsClients.sqs`). Only with a queue configured; the manifest path is unchanged.
+      queue.foreach { q =>
+        if (timeout <= q.waitTimeSeconds)
+          errs += s"CONFIG_INVALID: api-call-timeout-seconds $timeout must be greater than the " +
+            s"SQS long-poll wait (${q.waitTimeSeconds} s) when queue.embedding-url is set"
+      }
       val built = for {
         rg <- region; sr <- storeRoot; vb <- bucket; rt <- registry; lt <- ledger; pv <- provider
         dv <- version; cv <- codeVersion
@@ -224,7 +266,8 @@ object RagIngestConfig {
         timeout,
         cv,
         prices,
-        perPart
+        perPart,
+        queue
       )
       built.foreach { b =>
         if (b.descriptor.version != b.descriptorVersion)
@@ -249,6 +292,9 @@ trait LiveFactory {
   def table(name: String): KeyValueTable
   def titan: Embedder
   def voyage(apiKeyEnv: String, batchSize: Int): Embedder
+
+  /** The SQS client of `ingest --queue sqs` (H13-15); asked for only with that option. */
+  def sqs: SqsClient
 }
 
 /** Makes a factory for (Region, profile, API call timeout). */
@@ -264,7 +310,7 @@ final class AwsLiveFactory(
     profile: String,
     timeout: Duration,
     titanSeam: (String, String, Duration) => Array[Byte] => Either[ProviderError, Array[Byte]] =
-      BedrockTitanEmbedder.live,
+      (p, r, t) => BedrockTitanEmbedder.live(p, r, t),
     voyageSeam: Int => (Array[Byte], String) => Either[ProviderError, HttpReply] =
       VoyageEmbedder.live
 ) extends LiveFactory {
@@ -292,7 +338,16 @@ final class AwsLiveFactory(
     .overrideConfiguration(AwsClients.overrideConfiguration(timeout))
     .build()
 
+  private lazy val sqsClient = SqsClient
+    .builder()
+    .region(Region.of(region))
+    .credentialsProvider(creds)
+    .httpClientBuilder(ApacheHttpClient.builder())
+    .overrideConfiguration(AwsClients.overrideConfiguration(timeout))
+    .build()
+
   def objectStore: ObjectStore = new S3ObjectStore(s3)
+  def sqs: SqsClient = sqsClient
   def vectorStore(bucket: String): VectorStore = new S3VectorsStore(s3v, bucket)
   def table(name: String): KeyValueTable = new DynamoDbTable(ddb, name)
   // Review R-P8-2 N-NIT-2: both embedders use the configured API call timeout.

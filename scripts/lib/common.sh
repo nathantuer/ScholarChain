@@ -85,17 +85,29 @@ sc_register_secret() {
   if [ -n "${1:-}" ]; then SC_SECRET_LITERALS+=("$1"); fi
 }
 # Filter: replaces registered secret literals and every run of exactly 12 digits that is not part
-# of a longer digit run (an AWS account ID), as scripts/emr-*.sh do.
+# of a longer run of hexadecimal characters (an AWS account ID).
+#
+# SWO-11 m1 (review R-P12-4): the earlier boundary was "not a digit", so a 12-digit run inside a
+# SHA-256 value (64 hex characters, letters a-f around the digits) was replaced, and the console
+# checksum no longer matched the .sha256 file (H13-7: checksums keep their digits). The boundary
+# is now "not a hexadecimal character" ([0-9A-Fa-f]): a hex token longer than 12 characters (a
+# checksum, an image digest, a Git SHA) is never altered, because any 12-digit run inside it
+# touches a hex letter or the token is longer digits. Account IDs in ARNs (`::123456789012:`),
+# ECR hosts (`123456789012.dkr`), JSON (`"123456789012"`) and plain text keep non-hex neighbours
+# and are still redacted. Residual: an account ID written directly against a letter a-f (for
+# example `abc123456789012`) is not redacted; no AWS identifier format writes it that way [U].
+# The .sha256 files that plan.sh and cleanup.sh write stay unredacted and authoritative.
+SC_REDACT_SED='s/(^|[^0-9A-Fa-f])[0-9]{12}([^0-9A-Fa-f]|$)/\1<account-redacted>\2/'
 sc_redact() {
   if [ "${#SC_SECRET_LITERALS[@]}" -eq 0 ]; then
-    sed -E -e ':a' -e 's/(^|[^0-9])[0-9]{12}([^0-9]|$)/\1<account-redacted>\2/' -e 'ta'
+    sed -E -e ':a' -e "$SC_REDACT_SED" -e 'ta'
     return
   fi
   local line s
   while IFS= read -r line || [ -n "$line" ]; do
     for s in "${SC_SECRET_LITERALS[@]}"; do line=${line//"$s"/<secret-redacted>}; done
     printf '%s\n' "$line"
-  done | sed -E -e ':a' -e 's/(^|[^0-9])[0-9]{12}([^0-9]|$)/\1<account-redacted>\2/' -e 'ta'
+  done | sed -E -e ':a' -e "$SC_REDACT_SED" -e 'ta'
 }
 
 # --- Step markers and failure -----------------------------------------------------------------

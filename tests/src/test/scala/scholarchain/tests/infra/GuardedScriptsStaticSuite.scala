@@ -16,7 +16,12 @@ class GuardedScriptsStaticSuite extends FunSuite {
     "rollback.sh",
     "smoke-test.sh",
     "run-bounded-pipeline.sh",
-    "cleanup.sh"
+    "cleanup.sh",
+    // T13-1 item 7: the four Phase 13 scripts (I13-2).
+    "check.sh",
+    "package.sh",
+    "run-experiment.sh",
+    "archive-evidence.sh"
   )
 
   private def src(name: String): String = readRel(s"scripts/$name")
@@ -136,32 +141,269 @@ class GuardedScriptsStaticSuite extends FunSuite {
     )
   }
 
-  test(
-    "deploy.sh: refuses while SWO-1 is missing, and SWO-1 is still missing in modules/services"
-  ) {
+  /** The three `grep -Eq '<ERE>' "<file>"` patterns of deploy.sh applied to `fileVar`. */
+  private def configPatterns(fileVar: String): Vector[String] =
+    ("""grep -Eq '([^']+)' "\Q""" + fileVar + """\E"""").r
+      .findAllMatchIn(src("deploy.sh"))
+      .map(_.group(1))
+      .toVector
+
+  /** A POSIX ERE of the deploy gate as a Java multi-line regex ([[:space:]] -> [ \t]). */
+  private def ere(p: String): scala.util.matching.Regex =
+    ("(?m)" + p.replace("[[:space:]]", "[ \\t]")).r
+
+  private val DeployedConfig =
+    "modules/services/src/main/resources/scholarchain/services/application.aws.conf"
+
+  /**
+   * T13-1 item 1 (replaces the T12 pin "SWO-1 is still missing"): Sv13-1 implemented the aws
+   * backend, and I13-2 inverted the source check. deploy.sh now refuses (exit 4) when the Phase 10
+   * refusal string RETURNS anywhere in modules/services/src/main, when the deployed configuration
+   * source is missing, or when it does not set backend aws, keys-env and container credentials; all
+   * of this before the first AWS step. Same strength as the old pin: the test fails if the gate is
+   * weakened, reordered, or no longer matches the real services source.
+   */
+  test("deploy.sh SWO-1 gate (I13-2): refusal string absent and the deployed config checked") {
     val text = src("deploy.sh")
     assert(text.contains("""readonly SWO1_REFUSAL="backend aws is not wired""""))
-    assert(text.contains("""sc_step prerequisite-swo1"""))
-    assert(text.contains("""elif grep -rqF "$SWO1_REFUSAL" "$services_src"; then"""))
-    assert(text.contains("""local_check_failed 4 "PREREQUISITE SWO-1 NOT MET"""))
-    val lines = code("deploy.sh").map(_._2)
-    val swo1 = lines.indexWhere(_.contains("sc_step prerequisite-swo1"))
-    val awsContext = lines.indexWhere(_.contains("sc_step aws-context"))
-    assert(swo1 >= 0 && swo1 < awsContext, "the SWO-1 check does not precede the first AWS step")
-    // The refusal string the check keys on is present today, so deploy.sh refuses (exit 4).
+    assert(text.contains(s"""readonly DEPLOYED_CONFIG_SOURCE="$DeployedConfig""""))
+    assert(text.contains("""config_src="$SC_REPO_ROOT/$DEPLOYED_CONFIG_SOURCE""""))
+    assert(text.contains("""services_src="$SC_REPO_ROOT/modules/services/src/main""""))
+    val lines = code("deploy.sh").map(_._2.trim)
+    def at(s: String): Int = lines.indexWhere(_.contains(s))
+    val step = at("sc_step prerequisite-swo1")
+    val noDir = at("""if [ ! -d "$services_src" ]; then""")
+    val refusal = at("""elif grep -rqF "$SWO1_REFUSAL" "$services_src"; then""")
+    val noFile = at("""elif [ ! -f "$config_src" ]; then""")
+    val backend = at("""backend[[:space:]]*=[[:space:]]*"aws"' "$config_src"; then""")
+    val keys =
+      at("""keys-env[[:space:]]*=[[:space:]]*"SCHOLARCHAIN_API_KEY_HASHES"' "$config_src"; then""")
+    val creds = at("""credentials[[:space:]]*=[[:space:]]*"container"' "$config_src"; then""")
+    val decide = at("""if [ -n "$swo1_missing" ]; then""")
+    val fail4 = at("""local_check_failed 4 "PREREQUISITE SWO-1 NOT MET: $swo1_missing""")
+    val awsContext = at("sc_step aws-context")
+    val order =
+      Vector(step, noDir, refusal, noFile, backend, keys, creds, decide, fail4, awsContext)
+    assert(order.forall(_ >= 0), s"a SWO-1 gate line is missing: $order")
+    assertEquals(order, order.sorted, "the SWO-1 gate is out of order or after an AWS step")
+    assertEquals(fail4, decide + 1, "the refusal does not directly follow the swo1_missing test")
+    // Every branch of the chain sets swo1_missing (no branch can fall through silently).
+    Vector(noDir, refusal, noFile, backend, keys, creds).foreach { i =>
+      // The refusal branch first looks up where the string is (`where=$(grep -rlF ...)`).
+      val body = lines.slice(i + 1, i + 3).takeWhile(l => !l.startsWith("elif") && l != "fi")
+      assert(
+        body.exists(_.startsWith("swo1_missing=")),
+        s"branch at $i sets nothing: ${body.mkString(" | ")}"
+      )
+    }
+    // In a real run local_check_failed is sc_fail (exit 4); only a dry run continues.
+    assert(
+      text.contains(
+        "  if [ \"$SC_DRY_RUN\" -eq 1 ]; then\n    printf 'STEP %s FAIL exit=%s %s\\n'"
+      ) && text.contains("    return 0\n  fi\n  sc_fail \"$code\" \"$@\"\n}"),
+      "local_check_failed no longer fails a real run"
+    )
+    // The source today passes the gate: the refusal string is absent from modules/services/src/main.
     val services = path("modules/services/src/main")
     val stream = java.nio.file.Files.walk(services)
-    val found =
+    val holders =
       try {
         import scala.jdk.CollectionConverters.*
-        stream.iterator().asScala.filter(java.nio.file.Files.isRegularFile(_)).exists { p =>
-          read(p).contains("backend aws is not wired")
-        }
+        stream
+          .iterator()
+          .asScala
+          .filter(java.nio.file.Files.isRegularFile(_))
+          .filter(p => read(p).contains("backend aws is not wired"))
+          .map(p => repoRoot.relativize(p).toString)
+          .toVector
       } finally stream.close()
-    assert(
-      found,
-      "the SWO-1 refusal string is gone from modules/services: re-check the deploy gate"
+    assertEquals(holders, Vector.empty, "the SWO-1 refusal is back: deploy.sh refuses (exit 4)")
+    // The very patterns deploy.sh uses match the deployed configuration, and reject regressions.
+    val ps = configPatterns("$config_src")
+    assertEquals(ps.size, 3, s"expected the backend, keys-env and credentials patterns: $ps")
+    val conf = readRel(DeployedConfig)
+    ps.foreach(p => assert(ere(p).findFirstIn(conf).nonEmpty, s"$DeployedConfig fails '$p'"))
+    val regressions = Vector(
+      conf.replace("backend = \"aws\"", "backend = \"local-fixture\""),
+      conf.replace("backend = \"aws\"", "# backend = \"aws\""),
+      conf.replace("keys-env = \"SCHOLARCHAIN_API_KEY_HASHES\"", "keys = []"),
+      conf.replace("credentials = \"container\"", "credentials = \"profile\"")
     )
+    regressions.foreach { bad =>
+      assert(bad != conf, "a regression fixture did not change the configuration")
+      assert(ps.exists(p => ere(p).findFirstIn(bad).isEmpty), s"a regression passes the gate")
+    }
+    // The image check (prerequisite-image) applies the same three patterns to the staged file.
+    assertEquals(configPatterns("$SC_TMP/application.conf"), ps)
+  }
+
+  test("the deployed configuration path agrees: DockerLocal, Dockerfile, deploy.sh, runtime") {
+    val target = "/app/config/application.conf"
+    assert(src("deploy.sh").contains(s"""readonly SERVICES_CONFIG_PATH="$target""""))
+    val docker = readRel("project/DockerLocal.scala")
+    assert(docker.contains(s"\"$DeployedConfig\""), "DockerLocal stages another source")
+    assert(docker.contains(s"""val ServicesConfigTarget = "$target""""))
+    val dockerfile = readRel("docker/services/Dockerfile")
+    assert(dockerfile.contains(s"application.conf $target"), "the Dockerfile copies elsewhere")
+    assert(dockerfile.contains(s"ENV SCHOLARCHAIN_SERVICES_CONFIG=$target"))
+    val v = variable("runtime", "services_config_path").getOrElse(fail("no services_config_path"))
+    assertEquals(attr(v.body, "default"), Some(s"\"$target\""))
+  }
+
+  /**
+   * T13-1 item 7: the readiness gate of the task-definitions step reads the revision's docker
+   * labels (describe-task-definition only) and refuses a desired count above 0 unless
+   * services-backend-ready is "true" and git-sha is --git-sha; both checks come before the reuse
+   * branch, so a reused revision cannot skip them.
+   */
+  test("deploy.sh task-definitions: readiness labels gate every role above 0, before reuse") {
+    val text = src("deploy.sh")
+    assert(text.contains("""readonly READY_LABEL="org.scholarchain.services-backend-ready""""))
+    assert(text.contains("""readonly SHA_LABEL="org.scholarchain.git-sha""""))
+    val lines = code("deploy.sh").map(_._2.trim)
+    val start = lines.indexWhere(_.startsWith("sc_step task-definitions "))
+    val end = lines.indexWhere(_ == "sc_ok", start)
+    val step = lines.slice(start, end + 1)
+    def at(p: String => Boolean): Int = step.indexWhere(p)
+    val readyRead = at(_.startsWith("ready_label=$(printf '%s' \"$td_json\" | jq -r"))
+    val shaRead = at(_.startsWith("sha_label=$(printf '%s' \"$td_json\" | jq -r"))
+    val gate = at(_ == """if [ "${desired[$role]}" -gt 0 ]; then""")
+    val readyCheck = at(_ == """[ "$ready_label" = "true" ] \""")
+    val shaCheck = at(_ == """[ "$sha_label" = "$git_sha" ] \""")
+    val reuse = at(_ == """if [ "$old_image" = "$target_image" ]; then""")
+    val order = Vector(readyRead, shaRead, gate, readyCheck, shaCheck, reuse)
+    assert(
+      order.forall(_ >= 0),
+      s"a readiness gate line is missing: $order\n${step.mkString("\n")}"
+    )
+    assertEquals(order, order.sorted, step.mkString("\n"))
+    Vector(readyCheck, shaCheck).foreach { i =>
+      assert(step(i + 1).startsWith("|| sc_fail 4 \"PREREQUISITE SWO-1: "), step(i + 1))
+    }
+    assert(step(readyRead).contains("""--arg k "$READY_LABEL""""), step(readyRead))
+    assert(step(readyRead).contains(""".dockerLabels[$k] // "absent""""), step(readyRead))
+    assert(step(shaRead).contains("""--arg k "$SHA_LABEL""""), step(shaRead))
+    // Still describe-task-definition only (no tag or registration call), one assignment of new_td.
+    val ecsOps = """aws ecs ([a-z-]+)""".r.findAllMatchIn(step.mkString("\n")).map(_.group(1))
+    assertEquals(ecsOps.toVector, Vector("describe-task-definition"))
+    // The labels deploy.sh reads are the ones runtime/ecs.tf registers.
+    val ecs = stripComments(readRel("infra/terraform/runtime/ecs.tf"))
+    assert(
+      ecs.contains(
+        "\"org.scholarchain.services-backend-ready\" = tostring(var.services_backend_ready)"
+      ),
+      "ecs.tf has no services-backend-ready docker label"
+    )
+    assert(
+      """"org\.scholarchain\.git-sha"\s*=\s*var\.image_tag\n""".r.findFirstIn(ecs).nonEmpty,
+      "ecs.tf has no git-sha docker label from var.image_tag"
+    )
+    val ready = variable("runtime", "services_backend_ready").getOrElse(fail("no variable"))
+    assertEquals(attr(ready.body, "default"), Some("false"))
+    val out = blocks("output").find(b => b.root == "runtime" && b.tpe == "services_backend_ready")
+    assertEquals(out.flatMap(o => attr(o.body, "value")), Some("var.services_backend_ready"))
+  }
+
+  test("deploy.sh: --runtime-plan-sha256 (64-hex) and the Git SHA must be in the approval") {
+    val text = src("deploy.sh")
+    assert(
+      text.contains("""--runtime-plan-sha256) sc_need_value "$@"; plan_sha="$2"; shift 2 ;;""")
+    )
+    val lines = code("deploy.sh").map(_._2.trim)
+    def at(s: String): Int = lines.indexWhere(_.contains(s))
+    val missing = at("""[ -n "$plan_sha" ] || sc_usage_error "missing --runtime-plan-sha256""")
+    val approval = at("""sc_check_approval "$approval"""")
+    val hex = at("""printf '%s' "$plan_sha" | grep -Eq '^[0-9a-f]{64}$' || sc_usage_error""")
+    val grepPlan = at("""grep -qF -- "$plan_sha" "$SC_REPO_ROOT/$approval" \""")
+    val grepSha = at("""grep -qF -- "$git_sha" "$SC_REPO_ROOT/$approval" \""")
+    val tree = at("sc_step source-tree")
+    val order = Vector(missing, approval, hex, grepPlan, grepSha, tree)
+    assert(order.forall(_ >= 0), s"an approval-binding line is missing: $order")
+    assertEquals(order, order.sorted)
+    Vector(grepPlan, grepSha).foreach { i =>
+      assert(lines(i + 1).startsWith("|| sc_fail 3 \"REFUSED: the approval "), lines(i + 1))
+    }
+    // The approval file is searched, never printed.
+    val printsApproval =
+      hits("deploy.sh", """(cat|head|tail|less|more)\s+[^|]*\$SC_REPO_ROOT/\$approval""")
+    assertEquals(printsApproval, Vector.empty)
+  }
+
+  test("deploy.sh build: SCHOLARCHAIN_IMAGE_TAG=$git_sha sbt -batch dockerLocal, tag checked") {
+    val text = src("deploy.sh")
+    assert(
+      text.contains(
+        """sc_run_tee "$SC_TMP/sbt-build.log" env "SCHOLARCHAIN_IMAGE_TAG=$git_sha" sbt -batch dockerLocal"""
+      )
+    )
+    assert(text.contains("""expected_local_ref="scholarchain-services:$git_sha""""))
+    assert(
+      text.contains(
+        """[ "$local_ref" = "$expected_local_ref" ] || sc_fail 1 "the build tagged $local_ref"""
+      )
+    )
+    // B13-2: the build interface accepts exactly that variable and only a 40-hex value.
+    val docker = readRel("project/DockerLocal.scala")
+    assert(
+      docker.contains("SCHOLARCHAIN_IMAGE_TAG"),
+      "DockerLocal no longer reads the tag variable"
+    )
+    assert(docker.contains("[0-9a-f]{40}"), "DockerLocal no longer restricts the tag to 40-hex")
+  }
+
+  test("deploy.sh: IMAGE-DIGEST from ecr describe-images, compared with every running task") {
+    val text = src("deploy.sh")
+    val lines = code("deploy.sh").map(_._2.trim)
+    def at(s: String): Int = lines.indexWhere(_.contains(s))
+    val capture =
+      at("""sc_capture image_digest "sha256:<dry-run-digest>" aws ecr describe-images""")
+    assert(capture >= 0, "the digest is not read with ecr describe-images")
+    assert(lines(capture + 1).contains("""--query 'imageDetails[0].imageDigest'"""))
+    val shape =
+      at("""printf '%s' "$image_digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || sc_fail 1""")
+    val printed = at("""echo "IMAGE-DIGEST $git_sha $image_digest"""")
+    val verify = at("sc_step verify")
+    val compare = at("""[ "$tdig" = "$image_digest" ] || sc_fail 1""")
+    val order = Vector(capture, shape, printed, verify, compare)
+    assert(order.forall(_ >= 0), s"$order")
+    assertEquals(order, order.sorted)
+    assert(text.contains("containers[?name=='$SC_CONTAINER_NAME'] | [0].imageDigest]"))
+    // Record fields: plan checksum, digest, and per role revision, desired and running counts.
+    Vector(
+      """echo "runtime-plan-sha256=$plan_sha"""",
+      """echo "image=$target_image image-digest=$image_digest"""",
+      "echo \"DEPLOYED $role task-definition=${verified_td[$role]:-${new_td[$role]}} image=$target_image image-digest=$image_digest desired=${desired[$role]} running=${verified_tasks[$role]:-unknown}\""
+    ).foreach(f => assert(text.contains(f), s"record field missing: $f"))
+    assert(text.contains("""} | sc_redact > "$SC_TMP/record.txt""""), "the record is not redacted")
+  }
+
+  test("cleanup.sh preservation: PRESERVE lines in the list and delete runs; state kept") {
+    val text = src("cleanup.sh")
+    val lines = code("cleanup.sh").map(_._2.trim)
+    def at(s: String, from: Int = 0): Int = lines.indexWhere(_.contains(s), from)
+    val inventory = at("sc_step inventory")
+    val preservation = at("sc_step preservation")
+    val callPrint = at("print_preservation", preservation)
+    val plans = at("sc_step destroy-plans")
+    assert(inventory >= 0 && inventory < preservation && preservation < callPrint)
+    assert(callPrint < plans, "preservation is not printed before the destroy plans")
+    val delete = at("sc_step delete ")
+    val callInDelete = at("print_preservation", delete)
+    val apply = lines.indexWhere(l => """terraform\b.*\bapply\b""".r.findFirstIn(l).nonEmpty)
+    assert(delete >= 0 && delete < callInDelete && callInDelete < apply, "delete run order")
+    Vector("state", "plans:", "logs:", "reports:", "revisions:").foreach { k =>
+      assert(text.contains(s"""echo "PRESERVE $k"""), s"no PRESERVE $k line")
+    }
+    assert(text.contains("echo \"STATE-PRESERVED $r infra/terraform/$r/terraform.tfstate\""))
+    // No state file is ever removed or moved by the script.
+    val stateRm = hits("cleanup.sh", """\b(rm|mv|unlink|truncate)\b[^#]*tfstate""")
+    assertEquals(stateRm, Vector.empty)
+    // The ACTIVE revision inventory is read-only (list-task-definitions only; no deregister).
+    val ecs = """aws ecs ([a-z-]+)""".r.findAllMatchIn(text).map(_.group(1)).toSet
+    assertEquals(ecs, Set("list-clusters", "list-task-definitions"))
+    Vector("deregister-task-definition", "delete-task-definitions").foreach { w =>
+      assertEquals(hits("cleanup.sh", w), Vector.empty, w)
+    }
   }
 
   test("deploy.sh: desired counts are explicit for all six roles and capped at 2 (P8)") {
@@ -233,11 +475,23 @@ class GuardedScriptsStaticSuite extends FunSuite {
   test(
     "rollback.sh: no delete, deregister, batch-delete or register-task-definition, no count change"
   ) {
-    Vector("delete", "deregister", "batch-delete", "register-task-definition", "--desired-count")
+    Vector("delete", "batch-delete", "register-task-definition", "--desired-count")
       .foreach { w =>
         val h = hits("rollback.sh", java.util.regex.Pattern.quote(w))
         assert(h.isEmpty, s"'$w' in rollback.sh:\n${h.mkString("\n")}")
       }
+    // T13-1: I13-1 added an exit-4 explanation that names a revision "deregistered by the human".
+    // The word may appear only inside an sc_fail/sc_warn/sc_info message, never as an operation:
+    // no deregister-* form and no line that both calls aws and mentions deregister.
+    val dereg = hits("rollback.sh", "(?i)deregister")
+    dereg.foreach { h =>
+      val l = h.dropWhile(_ != ' ').trim
+      assert(
+        """^(sc_fail \d+|sc_warn|sc_info) """".r.findFirstIn(l).nonEmpty && !l.contains("aws "),
+        s"'deregister' outside a message in rollback.sh: $h"
+      )
+    }
+    assertEquals(hits("rollback.sh", """deregister-[a-z-]+"""), Vector.empty)
     val updates = hits("rollback.sh", """update-service""")
     assert(updates.nonEmpty)
     assert(src("rollback.sh").contains("""--task-definition "${new_td[$role]}" \"""))

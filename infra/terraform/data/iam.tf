@@ -34,7 +34,11 @@ resource "aws_iam_role" "loader" {
   max_session_duration = 3600
 }
 
+# n2 (review R-P12-4): each policy document carries its role's count, so a disabled role reads no
+# document at plan time.
 data "aws_iam_policy_document" "loader" {
+  count = var.loader_role_enabled ? 1 : 0
+
   # Unconditioned ListBucket so a missing key is 404, not 403 (review R-P7 m3; README section 9.1).
   statement {
     sid       = "ListBucketForNotFound"
@@ -89,12 +93,18 @@ resource "aws_iam_role_policy" "loader" {
 
   name   = "storage-loader"
   role   = aws_iam_role.loader[0].id
-  policy = data.aws_iam_policy_document.loader.json
+  policy = data.aws_iam_policy_document.loader[0].json
 }
 
 # ---------------------------------------------------------------------------------------------
 # Embedding-ingest role (ingestion window only)
 # ---------------------------------------------------------------------------------------------
+#
+# H13-15: the course embedding-ingest role. The human assumes it (trusted_principal_arns) in an
+# approved ingestion window and runs `RagCorpusMain ingest --queue sqs` (SqsBatchProducer enqueues
+# the work units, SqsWorkQueue leases, acknowledges, heartbeats and dead-letters them) or the
+# manifest queue. It runs outside the VPC, so no SQS interface endpoint exists (H13-15); the
+# query worker keeps its DynamoDB job claim and holds no SQS grant.
 
 resource "aws_iam_role" "embedding_ingest" {
   count = var.embedding_ingest_enabled ? 1 : 0
@@ -106,6 +116,8 @@ resource "aws_iam_role" "embedding_ingest" {
 }
 
 data "aws_iam_policy_document" "embedding_ingest" {
+  count = var.embedding_ingest_enabled ? 1 : 0
+
   statement {
     sid       = "ReadGraphRun"
     effect    = "Allow"
@@ -152,6 +164,28 @@ data "aws_iam_policy_document" "embedding_ingest" {
     actions   = ["bedrock:InvokeModel"]
     resources = [local.embedding_model_arn]
   }
+
+  # H13-15 / SWO-3: the embedding queue and its dead-letter queue (root `workflow`), by ARN built
+  # from modules/naming (no state read). SendMessage covers SendMessageBatch (the producer) and the
+  # consumer's dead-letter send; DeleteMessage, ChangeMessageVisibility and ReceiveMessage cover
+  # their batch forms [U: SQS batch actions authorized by the single-message action, as
+  # remembered]. GetQueueAttributes and GetQueueUrl for queue inspection by URL or name. No
+  # PurgeQueue, no DeleteQueue or SetQueueAttributes, and no redrive action
+  # (StartMessageMoveTask, CancelMessageMoveTask, ListMessageMoveTasks): a DLQ redrive stays a
+  # human step under the human's own credentials. The queues use SQS-managed SSE, so no KMS grant.
+  statement {
+    sid    = "EmbeddingQueueAndDeadLetterQueue"
+    effect = "Allow"
+    actions = [
+      "sqs:ChangeMessageVisibility",
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+      "sqs:ReceiveMessage",
+      "sqs:SendMessage",
+    ]
+    resources = [local.embedding_queue_arn, local.embedding_dlq_arn]
+  }
 }
 
 resource "aws_iam_role_policy" "embedding_ingest" {
@@ -159,5 +193,5 @@ resource "aws_iam_role_policy" "embedding_ingest" {
 
   name   = "embedding-ingest"
   role   = aws_iam_role.embedding_ingest[0].id
-  policy = data.aws_iam_policy_document.embedding_ingest.json
+  policy = data.aws_iam_policy_document.embedding_ingest[0].json
 }

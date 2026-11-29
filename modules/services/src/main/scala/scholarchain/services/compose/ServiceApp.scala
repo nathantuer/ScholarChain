@@ -25,8 +25,17 @@ import scholarchain.services.resilience.{
 import scholarchain.storage.repo.{ApiIdempotency, Jobs, KeyValueOps, QuerySessions}
 import scholarchain.storage.testkit.{FakeKeyValueTable, RuntimeFixture}
 
-/** What the services run against: the stores, the runtime port, and the graph run they read. */
-final case class Backing(stores: ServiceStores, runner: QueryRunner, graphRunId: String)
+/**
+ * What the services run against: the stores, the runtime port, the graph run they read (empty for
+ * the aws roles that read none: jobs-api, evidence-api, explain-api), and `close` (releases the
+ * clients and the graph run's download directory at shutdown).
+ */
+final case class Backing(
+    stores: ServiceStores,
+    runner: QueryRunner,
+    graphRunId: String,
+    close: () => Unit = () => ()
+)
 
 object Backing {
 
@@ -82,15 +91,41 @@ object Backing {
   /** The `QuerySession` item threshold the runtime uses (300 KB, STORAGE.md section 4). */
   val ItemThresholdBytes: Long = 300000L
 
-  /** The backing of a configuration; `aws` is refused (AWS integration deferred). */
+  /**
+   * The role-scoped `aws` backing ([[AwsBacking.compose]]) over `port(config.storage)`; production
+   * `port` is [[AwsBackingPort.live]] (the real SDK adapters, `credentials` of the store section).
+   * The store section comes from `ServiceConfig.load` with the injected environment. Refused when
+   * the backend is not `aws` or the store section is absent; never a fallback to the fakes (H13-1).
+   */
+  def aws(
+      config: ServiceConfig,
+      clock: RuntimeClock,
+      runIds: RunIdGenerator = RunIdGenerator.secureRandom,
+      port: scholarchain.storage.config.StorageSettings => AwsBackingPort = AwsBackingPort.live
+  ): Either[AwsBackingFailure, Backing] =
+    (config.backend, config.storage) match {
+      case (Backend.Aws, Some(s)) =>
+        // Checks that need no store run before any port (and so any client) exists.
+        if (config.role == ServiceRole.Local)
+          Left(AwsBackingFailure.Refused("role local runs only on the local-fixture backend"))
+        else if (AwsBacking.placeholders(s).nonEmpty)
+          Left(
+            AwsBackingFailure.Refused(
+              "the aws backend refuses offline placeholder stores " +
+                s"(${scholarchain.rag.runtime.LiveRuntime.PlaceholderStoreCode})"
+            )
+          )
+        else AwsBacking.compose(config, port(s), clock, runIds)
+      case (Backend.Aws, None) =>
+        Left(AwsBackingFailure.Refused("backend aws needs the scholarchain.store section"))
+      case _ => Left(AwsBackingFailure.Refused("Backing.aws needs backend = aws"))
+    }
+
+  /** The backing of a configuration: [[local]] or [[aws]] (its failure message). */
   def of(config: ServiceConfig, clock: RuntimeClock): Either[String, Backing] =
     config.backend match {
       case Backend.LocalFixture => local(config, clock)
-      case Backend.Aws =>
-        Left(
-          "backend aws is not wired in Phase 10: AWS integration is deferred (no AWS calls are " +
-            "authorized); use local-fixture"
-        )
+      case Backend.Aws => aws(config, clock).left.map(_.message)
     }
 }
 
@@ -154,7 +189,8 @@ final class ServiceApp(
   val graphApi = new GraphApi(backing.stores, reads, backing.graphRunId)
   val explainApi = new ExplainApi(backing.stores, reads)
   val metricsApi = new MetricsApi(metrics)
-  val opsApi = new OpsApi(() => breaker.isClosed && readBreaker.isClosed)
+  // SWO-2 MINOR-1 (H13-14): side-effect-free readiness; no probe admits or consumes a trial.
+  val opsApi = new OpsApi(() => breaker.readyNow && readBreaker.readyNow)
 
   private val ops = Vector(
     Route("GET", "/healthz", Set.empty, opsApi.healthz),
@@ -220,5 +256,42 @@ final class ServiceApp(
   def shutdown(): Unit = {
     storePool.shutdown()
     workflowPool.shutdown()
+  }
+}
+
+object ServiceApp {
+
+  /**
+   * The server of a process whose `aws` backing was not composed (`AwsBackingFailure.NotReady`,
+   * SERVICES.md section 7): only the ops endpoints. `/healthz` is 200 (the process is alive),
+   * `/readyz` is always 503 `NOT_READY`, `/metrics` keeps the `read` scope; every other path is 404
+   * `NOT_FOUND`. No store is reachable from it.
+   */
+  def notReadyServer(
+      config: ServiceConfig,
+      runIds: RunIdGenerator,
+      now: () => Instant,
+      accessLog: String => Unit
+  ): ApiServer = {
+    val metrics = new ServiceMetrics(config.role.wire)
+    val opsApi = new OpsApi(() => false)
+    val metricsApi = new MetricsApi(metrics)
+    val s = new ApiServer(
+      config.http,
+      new Router(
+        Vector(
+          Route("GET", "/healthz", Set.empty, opsApi.healthz),
+          Route("GET", "/readyz", Set.empty, opsApi.readyz),
+          Route("GET", "/metrics", Set(Scope.Read), metricsApi.handler)
+        )
+      ),
+      new ApiKeys(config.keys),
+      Some(new RateLimiter(config.rateLimit.requestsPerSecond, config.rateLimit.burst, now)),
+      runIds,
+      accessLog,
+      (route, status, nanos) => metrics.observeRequest(route, status, nanos)
+    )
+    metrics.registerServer(s)
+    s
   }
 }

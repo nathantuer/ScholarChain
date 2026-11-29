@@ -26,9 +26,19 @@
 #                  target local: GET /healthz = 200 {"status":"ok"}, GET /readyz = 200
 #                  {"status":"ready"}, GET /metrics without a key = 401.
 #   auth-required  POST /v1/query without a key = 401.
-#   query          authenticated POST /v1/query {"question", "mode": "synchronous"} = 200 with a
-#                  qp1: queryId; a 202 is followed by GET /v1/jobs/{jobId} until SUCCEEDED
+#   query          authenticated POST /v1/query {"question", "mode": "synchronous"} with a fresh
+#                  Idempotency-Key (smoke-<UTC stamp>-<16 random hex>; not a secret) = 200 with
+#                  a qp1: queryId; a 202 is followed by GET /v1/jobs/{jobId} until SUCCEEDED
 #                  (bounded) and GET /v1/jobs/{jobId}/result = 200.
+#   idempotency    (work order I13-2; OpenAPI parameter IdempotencyKey, 24 h retention)
+#                  replay: the same key and the same body again = the first status (200 or
+#                  202), header Idempotent-Replayed: true, and the same queryId (200) or jobId
+#                  (202); a 409 IDEMPOTENCY_IN_PROGRESS (retryable) is retried every 3 s within
+#                  the total bound. conflict: the same key with a different body (the question
+#                  plus " (idempotency conflict check)") = 409 with error IDEMPOTENCY_CONFLICT,
+#                  retryable false. This is also the expected error path besides the 401s. Each
+#                  request is an ordinary API call: the replay stores nothing new, and the
+#                  conflict is refused before any query runs.
 #   evidence       GET /v1/queries/{queryId}/evidence = 200 with the same queryId, then
 #                  GET /v1/evidence/{first evidenceId} = 200 with that evidenceId. No evidence item
 #                  fails unless --allow-no-evidence (an abstention can have none).
@@ -113,11 +123,11 @@ if [ "$SC_DRY_RUN" -eq 1 ]; then sc_skip "dry run (would require curl and jq, an
   sc_ok
 fi
 
-# request <name> <method> <path> <auth:yes|no> [body file]
+# request <name> <method> <path> <auth:yes|no> [body file] [idempotency key]
 # Sets HTTP_STATUS, HTTP_TRACE and writes the body to $SC_TMP/<name>.body.
 HTTP_STATUS="" HTTP_TRACE=""
 request() {
-  local name="$1" method="$2" path="$3" auth="$4" body="${5:-}"
+  local name="$1" method="$2" path="$3" auth="$4" body="${5:-}" idem="${6:-}"
   local remaining=$((deadline - $(date +%s)))
   [ "$remaining" -gt 0 ] || sc_fail 6 "total time bound of $total_s s reached before $method $path"
   local max_t="$request_s"
@@ -125,6 +135,7 @@ request() {
   local args=(-sS -X "$method" -o "$SC_TMP/$name.body" -D "$SC_TMP/$name.headers" -w '%{http_code}'
     --max-time "$max_t" -H 'Accept: application/json')
   if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data-binary "@$body"); fi
+  if [ -n "$idem" ]; then args+=(-H "Idempotency-Key: $idem"); fi
   if [ "$auth" = "yes" ]; then args+=(-H @-); fi
   if [ "$SC_DRY_RUN" -eq 1 ]; then
     sc_show 'DRY-RUN:' curl "${args[@]}" "$base_url$path"
@@ -170,6 +181,11 @@ json_field() {
   if [ "$SC_DRY_RUN" -eq 1 ]; then printf '<%s:%s>' "$1" "${2##*.}"; return 0; fi
   jq -r "$2 // empty" "$SC_TMP/$1.body" 2> /dev/null || true
 }
+# header_value <name> <header>: the last value of a response header (case-insensitive), or "".
+header_value() {
+  [ "$SC_DRY_RUN" -eq 1 ] && return 0
+  tr -d '\r' < "$SC_TMP/$1.headers" | awk -v h="$2" 'BEGIN { h = tolower(h) ":" } tolower(substr($0, 1, length(h))) == h { v = substr($0, length(h) + 1); sub(/^[[:space:]]+/, "", v); last = v } END { print last }'
+}
 
 # --- ops-endpoints ----------------------------------------------------------------------------
 sc_step ops-endpoints
@@ -198,8 +214,10 @@ fi
 sc_step auth-required
 if command -v jq > /dev/null 2>&1; then
   jq -n --arg q "$question" '{question: $q, mode: "synchronous"}' > "$SC_TMP/query.json"
+  jq -n --arg q "$question (idempotency conflict check)" '{question: $q, mode: "synchronous"}' > "$SC_TMP/query-conflict.json"
 elif [ "$SC_DRY_RUN" -eq 1 ]; then
   printf '{"question":"<--question>","mode":"synchronous"}\n' > "$SC_TMP/query.json"
+  printf '{"question":"<--question> (idempotency conflict check)","mode":"synchronous"}\n' > "$SC_TMP/query-conflict.json"
 else
   sc_fail 4 "jq is required to encode the question"
 fi
@@ -209,12 +227,16 @@ expect_trace noauth
 sc_ok
 
 # --- query ------------------------------------------------------------------------------------
-sc_step query "authenticated POST /v1/query"
-request query POST /v1/query yes "$SC_TMP/query.json"
+sc_step query "authenticated POST /v1/query with an Idempotency-Key"
+# Not a secret: a fresh key per run, so the replay check below never meets an older record.
+idem_key="smoke-$(sc_stamp)-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+request query POST /v1/query yes "$SC_TMP/query.json" "$idem_key"
 expect query 200 202
 expect_trace query
 query_trace="$HTTP_TRACE"
+query_status="$HTTP_STATUS"
 query_id=$(json_field query .queryId)
+first_job_id=$(json_field query .jobId)
 if [ "$HTTP_STATUS" = "202" ]; then
   job_id=$(json_field query .jobId)
   printf '%s' "$job_id" | grep -Eq '^run1:[0-9a-f-]{36}$' || sc_fail 1 "202 without a run1: jobId"
@@ -236,7 +258,38 @@ if [ "$HTTP_STATUS" = "202" ]; then
   expect_trace result
 fi
 [ "$SC_DRY_RUN" -eq 1 ] || printf '%s' "$query_id" | grep -Eq '^qp1:[0-9a-f]{64}$' || sc_fail 1 "no qp1: queryId in the query response"
-sc_ok "queryId=$query_id trace=$query_trace"
+sc_ok "queryId=$query_id trace=$query_trace idempotency-key=$idem_key"
+
+# --- idempotency ------------------------------------------------------------------------------
+sc_step idempotency "same key and body = replay; same key, other body = 409 IDEMPOTENCY_CONFLICT"
+while :; do
+  request replay POST /v1/query yes "$SC_TMP/query.json" "$idem_key"
+  if [ "$SC_DRY_RUN" -eq 0 ] && [ "$HTTP_STATUS" = "409" ] && [ "$(json_field replay .error)" = "IDEMPOTENCY_IN_PROGRESS" ]; then
+    [ "$(date +%s)" -lt "$deadline" ] || sc_fail 6 "replay still IDEMPOTENCY_IN_PROGRESS at the $total_s s bound"
+    sc_info "replay: IDEMPOTENCY_IN_PROGRESS (retryable); retrying in 3 s"
+    sleep 3
+    continue
+  fi
+  break
+done
+expect replay "$query_status"
+expect_trace replay
+if [ "$SC_DRY_RUN" -eq 0 ]; then
+  [ "$(header_value replay Idempotent-Replayed)" = "true" ] || sc_fail 1 "replay: no 'Idempotent-Replayed: true' header (OpenAPI IdempotencyKey)"
+  if [ "$query_status" = "200" ]; then
+    [ "$(json_field replay .queryId)" = "$query_id" ] || sc_fail 1 "replay: queryId $(json_field replay .queryId) differs from $query_id"
+  else
+    [ "$(json_field replay .jobId)" = "$first_job_id" ] || sc_fail 1 "replay: jobId $(json_field replay .jobId) differs from $first_job_id"
+  fi
+fi
+request conflict POST /v1/query yes "$SC_TMP/query-conflict.json" "$idem_key"
+expect conflict 409
+expect_trace conflict
+if [ "$SC_DRY_RUN" -eq 0 ]; then
+  [ "$(json_field conflict .error)" = "IDEMPOTENCY_CONFLICT" ] || sc_fail 1 "conflict: error '$(json_field conflict .error)', expected IDEMPOTENCY_CONFLICT"
+  [ "$(jq -r '.retryable' "$SC_TMP/conflict.body" 2> /dev/null)" = "false" ] || sc_fail 1 "conflict: retryable is not false"
+fi
+sc_ok "replay status=$query_status Idempotent-Replayed=true same id; conflict 409 IDEMPOTENCY_CONFLICT"
 
 # --- evidence ---------------------------------------------------------------------------------
 sc_step evidence "evidence lookup"

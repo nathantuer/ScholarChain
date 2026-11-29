@@ -15,11 +15,19 @@ import scholarchain.rag.corpus.*
 import scholarchain.rag.embed.Descriptors
 import scholarchain.rag.local.{LocalFileObjectStore, LocalMount}
 import scholarchain.rag.templates.RagTemplates
+import scholarchain.storage.aws.{
+  EnqueueResult,
+  ScheduledHeartbeats,
+  SqsBatchProducer,
+  SqsQueueSettings,
+  SqsWorkQueue
+}
 import scholarchain.storage.cli.{EmbeddingCommands, EmbeddingStores}
 import scholarchain.storage.embedding.*
 import scholarchain.storage.retry.{Retrier, RetryPolicy}
 import scholarchain.storage.uri.S3Uri
 import scholarchain.storage.vectors.IndexSchemas
+import software.amazon.awssdk.services.sqs.SqsClient
 
 /**
  * The rag corpus CLI (RAG.md sections 9 and 12; R-D8-2 MINOR-3, ruling O10, repair-02).
@@ -36,8 +44,12 @@ import scholarchain.storage.vectors.IndexSchemas
  *     graph run from S3, builds the corpus, applies the Titan token guard (bedrock), and writes the
  *     work-unit manifest through storage's planner against the live stores.
  *   - `ingest --config <file> --manifest <uri> --attempt-run run1:<a> [--verify] --provider
- *     bedrock|voyage --profile <p> --confirm-run run1:<g>`: runs storage's ingest runner against
- *     the live stores with the configured provider.
+ *     bedrock|voyage --profile <p> --confirm-run run1:<g> [--queue manifest|sqs] [--skip-enqueue]`:
+ *     runs storage's ingest runner against the live stores with the configured provider.
+ *     `--queue manifest` (the default) leases batches from the manifest, as before; `--queue sqs`
+ *     (H13-15) sends one message per batch to `queue.embedding-url` (skipped with `--skip-enqueue`)
+ *     and consumes them with storage's `SqsWorkQueue` (DLQ `queue.embedding-dlq-url`); `--verify`
+ *     is refused with SQS. Run only by the human, with a profile, in an approved ingestion window.
  *
  * `dry-run` and `build-corpus` accept `--shard i/n` (one subject shard of the builder; each shard
  * goes to its own `--ingest-run`) and record every unit or source record dropped before planning in
@@ -57,7 +69,7 @@ object RagCorpusMain {
     if (code != 0) sys.exit(code)
   }
 
-  private val Flags = Set("--verify")
+  private val Flags = Set("--verify", "--skip-enqueue")
 
   def parse(args: Vector[String]): Either[String, (String, Map[String, String])] =
     args match {
@@ -255,9 +267,30 @@ object RagCorpusMain {
       case _ => false
     }
 
+  /** The work queue of `ingest` (H13-15): `manifest` (default) or `sqs`. */
+  enum IngestQueueKind(val wire: String) {
+    case Manifest extends IngestQueueKind("manifest")
+    case Sqs extends IngestQueueKind("sqs")
+  }
+
+  /** `--queue manifest|sqs` and its companion flag `--skip-enqueue` (SQS only). */
+  def queueArg(a: Map[String, String]): Either[String, IngestQueueKind] =
+    a.get("--queue")
+      .fold[Either[String, IngestQueueKind]](Right(IngestQueueKind.Manifest)) { v =>
+        IngestQueueKind.values.find(_.wire == v).toRight("--queue must be manifest or sqs")
+      }
+      .flatMap {
+        case IngestQueueKind.Manifest if a.contains("--skip-enqueue") =>
+          Left("--skip-enqueue needs --queue sqs")
+        case IngestQueueKind.Sqs if a.contains("--verify") =>
+          Left("SQS_VERIFY_UNSUPPORTED: --verify leases every batch from the manifest queue")
+        case k => Right(k)
+      }
+
   def ingest(a: Map[String, String], out: String => Unit, maker: LiveFactoryMaker): Int =
     (for {
       m <- a.get("--manifest").toRight("--manifest is required")
+      queue <- queueArg(a)
       p <- a.get("--provider").toRight("--provider bedrock|voyage is required")
       _ <-
         if (p == EmbeddingProvider.OfflineTest.wire)
@@ -273,28 +306,63 @@ object RagCorpusMain {
       _ <-
         if (underStoreRoot(m, cfg.storeRoot)) Right(())
         else Left("STORE_ROOT_MISMATCH: --manifest is not under the configured store-root")
-    } yield (m, at, cfg)) match {
+      qs <- queue match {
+        case IngestQueueKind.Manifest => Right(None)
+        case IngestQueueKind.Sqs =>
+          cfg.embeddingQueue
+            .map(Some(_))
+            .toRight(
+              "QUEUE_NOT_CONFIGURED: --queue sqs needs queue.embedding-url and " +
+                "queue.embedding-dlq-url in --config"
+            )
+      }
+    } yield (m, at, cfg, qs)) match {
       case Left(msg) => refuse(out, msg)
-      case Right((m, at, cfg)) =>
+      case Right((m, at, cfg, qs)) =>
         val profile = a("--profile")
         val f = maker(cfg.region, profile, Duration.ofSeconds(cfg.apiCallTimeoutSeconds.toLong))
         val stores = LiveWiring.stores(cfg, f, () => nowIso())
-        EmbeddingCommands.ingest(
-          m,
-          LiveWiring.embedder(cfg, f),
-          stores,
-          a.contains("--verify"),
-          at,
-          Some(profile),
-          a.get("--confirm-run"),
-          cfg.prices
-        ) match {
+        val heartbeats = qs.map(_ => new ScheduledHeartbeats)
+        val prepared: Either[CommandRefusal1, (IngestQueueFactory, Option[EnqueueResult])] =
+          qs match {
+            case None => Right((IngestQueueFactory.manifest, None))
+            case Some(q) =>
+              sqsQueue(m, q, stores, f, a.get("--confirm-run"), a.contains("--skip-enqueue"))
+                .map((enq, client) =>
+                  (SqsWorkQueue.factory(client, q, stores.retrier, heartbeats.get), enq)
+                )
+          }
+        val result =
+          try
+            prepared.flatMap { (queues, enq) =>
+              EmbeddingCommands
+                .ingest(
+                  m,
+                  LiveWiring.embedder(cfg, f),
+                  stores,
+                  a.contains("--verify"),
+                  at,
+                  Some(profile),
+                  a.get("--confirm-run"),
+                  cfg.prices,
+                  queues
+                )
+                .left
+                .map(r => CommandRefusal1(r.message, r.exitCode))
+                .map(res => (res, enq))
+            }
+          finally heartbeats.foreach(_.close())
+        result match {
           case Left(r) => out(r.message); r.exitCode
-          case Right(res) =>
+          case Right((res, enq)) =>
             out(
               ujson.write(
                 ujson.Obj(
                   "command" -> "ingest",
+                  "queue" -> qs.fold(IngestQueueKind.Manifest.wire)(_ => IngestQueueKind.Sqs.wire),
+                  "enqueued" -> enq.fold[ujson.Value](ujson.Null)(e =>
+                    ujson.Num(e.sent.size.toDouble)
+                  ),
                   "embeddingModel" -> cfg.descriptor.version,
                   "attemptRunId" -> res.attemptRunId,
                   "succeeded" -> res.succeeded,
@@ -311,6 +379,52 @@ object RagCorpusMain {
             if (res.succeeded) 0 else 1
         }
     }
+
+  /**
+   * The SQS part of `ingest --queue sqs` (H13-15, STORAGE.md section 16.4), before the runner: the
+   * manifest header is read, `--confirm-run` must name its graph run (`CONFIRM_RUN_MISMATCH`, exit
+   * 2) so nothing is sent for the wrong run, then, unless `--skip-enqueue` (a further consumer of
+   * batches already queued), one message per manifest batch is sent to the configured queue with
+   * storage's `SqsBatchProducer` (a rerun sends duplicates, which the consumer deletes or skips).
+   * Returns the enqueue result and the factory's SQS client.
+   */
+  def sqsQueue(
+      manifestUri: String,
+      q: SqsQueueSettings,
+      stores: EmbeddingStores,
+      f: LiveFactory,
+      confirmRun: Option[String],
+      skipEnqueue: Boolean
+  ): Either[CommandRefusal1, (Option[EnqueueResult], SqsClient)] =
+    for {
+      read <- ManifestReading
+        .readUri(stores.objects, stores.retrier, manifestUri)
+        .left
+        .map(e => CommandRefusal1(s"FAILED: ${e.code} ${e.message}"))
+      _ <-
+        if (confirmRun.contains(read.header.graphRunId)) Right(())
+        else
+          Left(
+            CommandRefusal1(
+              s"REFUSED: CONFIRM_RUN_MISMATCH: the graph run is ${read.header.graphRunId}, " +
+                "not --confirm-run",
+              2
+            )
+          )
+      specs <- ManifestWorkQueue
+        .specs(read.header)
+        .left
+        .map(m => CommandRefusal1(s"FAILED: INVALID_MANIFEST $m"))
+      client = f.sqs
+      enq <-
+        if (skipEnqueue) Right(None)
+        else
+          SqsBatchProducer
+            .enqueue(client, q.queueUrl, read, specs, stores.retrier)
+            .left
+            .map(e => CommandRefusal1(s"FAILED: ${e.code} ${e.message}"))
+            .map(Some(_))
+    } yield (enq, client)
 
   /** A failure or refusal of a live command: its printed message and exit code. */
   final case class CommandRefusal1(message: String, exitCode: Int = 1)

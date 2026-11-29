@@ -1,9 +1,10 @@
-# SQS for the designed SqsWorkQueue (STORAGE.md section 16.4: lease -> ReceiveMessage with a
-# visibility timeout, ack -> DeleteMessage, receiveCount -> ApproximateReceiveCount, dead letter ->
-# redrive policy). NOT BUILT: no application code sends to or reads these queues, and no role is
-# granted any SQS action (application integration is SWO-3, H12-A14). They exist so the queue
-# contract (names, redrive, retention, encryption) is reviewed before the integration. An empty
-# queue has no hourly charge (requests only [U]).
+# SQS for SqsWorkQueue (STORAGE.md section 16.4: lease -> ReceiveMessage with a visibility
+# timeout, ack -> DeleteMessage, receiveCount -> ApproximateReceiveCount, dead letter -> redrive
+# policy). Integrated in Phase 13 (SWO-3, H13-15): storage's SqsWorkQueue and SqsBatchProducer,
+# `RagCorpusMain ingest --queue sqs`, run by the human under the `data` embedding-ingest role, the
+# only role with SQS actions on these two queues (data/iam.tf; no PurgeQueue, no redrive action).
+# The query worker keeps its DynamoDB job claim. An empty queue has no hourly charge (requests
+# only [U]).
 #
 # Encryption: SQS-managed SSE (no KMS key, H12-A7). TLS-only queue policies.
 

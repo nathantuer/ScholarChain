@@ -65,7 +65,8 @@ variable "engine_version" {
     Exact Neptune engine version. No default (no invented value): the human picks one that offers
     the instance class, openCypher and IAM authentication, after the read-only check
     `aws neptune describe-orderable-db-instance-options --engine neptune --db-instance-class <class> --region us-east-2`
-    [U]. Required when neptune_enabled. Its major family must match parameter_group_family.
+    [U]. Required when neptune_enabled. The parameter-group family is derived from it
+    (1.N.x.y -> neptune1.N, H13-16).
   EOT
   type        = string
   default     = null
@@ -77,13 +78,19 @@ variable "engine_version" {
 }
 
 variable "parameter_group_family" {
-  description = "Parameter group family matching the engine version's major line (for example neptune1.4 for 1.4.x.y engines) [U]: confirm with `aws neptune describe-db-engine-versions --engine neptune --region us-east-2`."
+  description = <<-EOT
+    Optional cross-check of the parameter-group family (H13-16, SWO-11 m4). Null (default): the
+    family is derived from engine_version (1.N.x.y -> neptune1.N; [EVID] A12-1: neptune1.4 for
+    1.4.x, neptune1.5 for 1.5.x). An explicit value must equal the derived family, or the plan
+    stops (precondition). The human confirms the pairing with the read-only lookup
+    `aws neptune describe-db-engine-versions --engine neptune --engine-version <engine_version> --region us-east-2 --query 'DBEngineVersions[].DBParameterGroupFamily'`.
+  EOT
   type        = string
-  default     = "neptune1.4"
+  default     = null
 
   validation {
-    condition     = can(regex("^neptune1\\.[0-9]+$", var.parameter_group_family))
-    error_message = "parameter_group_family must look like neptune1.N."
+    condition     = var.parameter_group_family == null || can(regex("^neptune1\\.[0-9]+$", var.parameter_group_family))
+    error_message = "parameter_group_family must be null or look like neptune1.N."
   }
 }
 
@@ -100,8 +107,8 @@ variable "instance_class" {
 
 variable "query_timeout_ms" {
   description = <<-EOT
-    neptune_query_timeout in milliseconds (STORAGE.md sections 3.6, 18.6, 18.9: the server bound
-    for a query the client gave up on). Default 15,000: above the storage adapter's client timeout
+    neptune_query_timeout in milliseconds, set in the instance parameter group only (H13-16)
+    (STORAGE.md sections 3.6, 18.6, 18.9: the server bound for a query the client gave up on). Default 15,000: above the storage adapter's client timeout
     (scholarchain.storage.neptune.query-timeout-seconds, default 10 s), so the client reports its
     typed QUERY_BOUND_EXCEEDED first, and far below the Neptune default (120 s [U]), so an abandoned
     query cannot hold the small instance for minutes. The services' own per-call deadline is 5 s

@@ -53,4 +53,9 @@ locals {
   persistent        = var.cost_guard == "persistent"
   stop_by_tag       = var.stop_by_utc == "" ? {} : { "cost-guard-stop-by" = var.stop_by_utc }
   final_snapshot_id = "${local.cluster_id}-final"
+
+  # H13-16: neptune<major>.<minor> of the exact engine version (1.4.5.1 -> neptune1.4). Null while
+  # engine_version is null (then no parameter group exists: both are gated by neptune_enabled, and
+  # an enabled cluster requires engine_version).
+  parameter_group_family = var.engine_version == null ? null : "neptune${join(".", slice(split(".", var.engine_version), 0, 2))}"
 }

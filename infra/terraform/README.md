@@ -26,12 +26,15 @@ agent**. Companion documents: `PLANNING.md` (plan order for unapplied roots) and
 | `identity` | new, never planned or applied | `base` | the secret, once it exists ([U] price) |
 | `data` | new (I12-2), never planned or applied | `base` | no (on-demand tables, empty indexes; storage only) |
 | `neptune` | new (I12-2), never planned or applied | `base`, `network`, `data` | no (`neptune_enabled = false`) |
-| `runtime` | new (I12-2), never planned or applied | `network`, `identity` | no (desired counts 0; ECR storage only) |
+| `runtime` | new (I12-2), never planned or applied; Phase 13 adds the task store environment and `skip_destroy` (section 17) | `network`, `identity`, `base`, `neptune` | no (desired counts 0; ECR storage only) |
 | `workflow` | new (I12-2), never planned or applied | `identity` | no (per transition and request only) |
 | `observability` | new (I12-2), never planned or applied | `network` | no (dashboard and alarms off) |
 
 Order: `base` → (`foundation`, `network`, `identity`, `storage-it`, `data`) → (`neptune-it`,
-`neptune`, `runtime`, `workflow`, `observability`) (`PLANNING.md` sections 1 and 3).
+`neptune`, `workflow`, `observability`) → `runtime` (it also reads `neptune` since Phase 13)
+(`PLANNING.md` sections 1 and 3). Phase 13 changes (work order I13-1) are in section 17; the
+Phases 14-16 cost estimates are in `COSTS.md`. The Phase 12 signed plans of `identity` and `data`
+predate the Phase 13 code and are stale: both roots need a new reviewed plan (section 17.6).
 
 Owner: infra-engineer. Authority: decision register, Phase 6 round 2 ("EMR preparation authorized
 (authoring only)", "EMR path"); background `docs/agent-runs/phase-06/report-I1-infra-engineer.md`.
@@ -1550,7 +1553,8 @@ items 1-6).
 | | WriteLargeEvidenceBundles | s3:PutObject | `reports/evidence-bundles/*` (bundles above 300 KB, STORAGE.md 4.4) | — |
 | | QueryProductionIndexes | s3vectors:QueryVectors, GetVectors | the five index ARNs | — |
 | | NeptuneReadOpenCypher (only with `neptune_cluster_resource_id`) | neptune-db:ReadDataViaQuery | `arn:aws:neptune-db:us-east-2:<acct>:<cluster resource id>/*` | QueryLanguage `opencypher` (IgnoreCase) |
-| | InvokeApprovedModels (only with `model_invoke_enabled`) | bedrock:InvokeModel | `generation_model_arns` + the Titan V2 ARN | — |
+| | InvokeApprovedModels (only with `model_invoke_enabled`) | bedrock:InvokeModel | `generation_model_arns` only (since Phase 13, M5) | — |
+| | InvokeQueryEmbeddingModel (only with `query_embedding_enabled`, Phase 13 M5) | bedrock:InvokeModel | the Titan V2 foundation-model ARN only | — |
 | jobs-api | ReadJobsAndAnswers / ReadBundles / ListRunBucket / ReadLargeEvidenceBundles | GetItem, Query; s3:ListBucket; s3:GetObject | `-query-session` (`JOB#*`, `run1:*`), `-evidence-bundle` (`qp1:*`), the base run bucket, `reports/evidence-bundles/*` | LeadingKeys; ListBucket unconditioned (no graph read) |
 | evidence-api | ReadEvidence / ListRunBucket / ReadLargeEvidenceBundles | GetItem, Query; s3:ListBucket; s3:GetObject | `-evidence-bundle` (`qp1:*`, `EVIDENCE#*`), the base run bucket, `reports/evidence-bundles/*` | LeadingKeys; ListBucket unconditioned |
 | graph-api | ReadArtifactRegistry; NeptuneReadOpenCypher (gated) | GetItem, Query; ReadDataViaQuery | `-artifact-registry`; the cluster | as above |
@@ -1657,7 +1661,7 @@ All human decisions HD-1 to HD-18 are consolidated in section 16.
 | API key hashes in Secrets Manager by ARN (`auth.keys-secret-arn`, `auth.keys-env`) | SERVICES.md 5, 6 | **Addressed** (secret container and execution-role read; the value is a human step, section 13.10) |
 | `/metrics` not public | SERVICES.md 9 (D10-D9), H12-A15 | **Addressed** (no public route) |
 | TTL on `expiresAt` for QuerySession | STORAGE.md 4.3, 18.9 | **Addressed by I12-2** (`data/dynamodb.tf`, section 14.3) |
-| Neptune query-timeout parameter | STORAGE.md 18.9 | **Addressed by I12-2** (`neptune/neptune.tf`, both parameter groups, 15,000 ms; section 14.5) |
+| Neptune query-timeout parameter | STORAGE.md 18.9 | **Addressed by I12-2**, moved to the instance parameter group only in Phase 13 (H13-16; `neptune/neptune.tf`, 15,000 ms; section 14.5) |
 | Neptune in-VPC client choice | section 10.3, H12-A9 | **Human decision** (O12-2): options and a recommendation in section 14.5, not implemented |
 
 ## 14. Phase 12 data, compute, workflow, observability, cost and safety (work order I12-2)
@@ -1727,8 +1731,8 @@ fixed layouts by path (CuratedLayout, the graph load manifests), so a catalog wo
 | `base` | 0 changes | — (no flags; unchanged from `ec051a6`, H12-E4) |
 | `emr-run` | 1 (`aws_emr_cluster.graph_run`), as in Phase 6 | 2 with `managed_scaling_enabled` (`aws_emr_managed_scaling_policy.run`) |
 | `data` | 12: 6 tables, 1 vector bucket, 5 indexes | +2 with `loader_role_enabled`, +2 with `embedding_ingest_enabled` |
-| `neptune` | 5: subnet group, cluster parameter group, instance parameter group, bulk-loader role and policy | +2 with `neptune_enabled` (cluster, instance), +1 when the `data` loader role also exists |
-| `runtime` | 21: ECR repository and lifecycle policy, ECS cluster, 6 log groups, 6 task definitions, 6 services (desired 0) | — (Cloud Map registration is an attribute of the 5 routed services) |
+| `neptune` | 3 since Phase 13 (H13-16): subnet group, bulk-loader role and policy (was 5) | +4 with `neptune_enabled` (cluster, instance, cluster and instance parameter groups), +1 when the `data` loader role also exists |
+| `runtime` | 21: ECR repository and lifecycle policy, ECS cluster, 6 log groups, 6 task definitions (`skip_destroy = true` since Phase 13), 6 services (desired 0) | — (Cloud Map registration is an attribute of the 5 routed services) |
 | `workflow` | 7: log group, state machine, 2 queues, redrive-allow policy, 2 queue policies | — |
 | `observability` | 0 | 1 dashboard; 7 alarms (+1 API with ingress, +1 Neptune with monitoring) |
 
@@ -1744,7 +1748,10 @@ GB-month [U]; every table is rebuilt from S3 or holds per-request records; prote
 the end-of-course destroy). A precondition refuses `cost_guard = persistent` without it (H12-A8).
 
 The `data` loader and ingest roles mirror the `storage-it` ones (sections 9.1, 11.2), scoped to
-these names and off by default. The runtime task roles are in `identity` (section 13.9); since
+these names and off by default. Since Phase 13 (H13-15) the `data` embedding-ingest role also holds
+the SQS actions on the `workflow` embedding queue and DLQ (section 14.6); the `storage-it` role does
+not. Each policy document now carries its role's count (SWO-11 n2), so a disabled role reads no
+document at plan time. The runtime task roles are in `identity` (section 13.9); since
 IR12-3 identity's defaults already name these tables and this vector bucket (`modules/naming`).
 
 ### 14.4 EMR (`emr-run`, category 5)
@@ -1802,17 +1809,42 @@ Smallest suitable configuration: one provisioned `db.t4g.medium` (or `db.t3.medi
 STORAGE.md section 11 item 4. Serverless was not chosen (its minimum bills per NCU-hour while the
 cluster exists; a comparison needs prices not read here [U]). The engine version has no default:
 the human picks an exact version that offers the class (`describe-orderable-db-instance-options`,
-[U]); `parameter_group_family` must match its major line (default `neptune1.4` [U]).
+[U]). Since Phase 13 (H13-16) the parameter-group family is derived from it (`1.N.x.y` ->
+`neptune1.N`); `parameter_group_family` defaults to null and, if set, must equal the derived
+value (precondition).
 
 - Private: the subnet group uses the two `network` data subnets; the cluster joins only the
   `network` `neptune` security group (8182 from `neptune-client` only; egress 443 to the S3 prefix
   list). `publicly_accessible = false`. IAM database authentication on. Storage encrypted (AWS
   managed key).
-- **Query timeout:** `neptune_query_timeout = 15000` ms in both the cluster and the instance
-  parameter group (STORAGE.md sections 3.6, 18.9). Above the adapter's 10 s client timeout, so the
-  client reports its typed error first, and far below the default (120 s [U]). That the parameter
-  exists in both group types is [U]; if an apply rejects it in one, it is removed there in a
-  reviewed change.
+- **Query timeout (H13-16, SWO-11 m4):** `neptune_query_timeout = 15000` ms in the **instance**
+  parameter group only (STORAGE.md sections 3.6, 18.9). Above the adapter's 10 s client timeout,
+  so the client reports its typed error first, and far below the default (120 s [U]). A12-1
+  [EVID] found the parameter absent from the cluster-level defaults of `neptune1.4` and
+  `neptune1.5`, so the cluster group now sets no parameter. Its presence at instance level is [U]
+  until the read-only lookup below. Both groups exist only with `neptune_enabled` and use
+  `name_prefix` with `create_before_destroy`, so a family change (ForceNew) creates the new group
+  and repoints the cluster and instance before the old group is deleted. Change `engine_version`
+  across a major line only while `neptune_enabled = false` (nothing exists then); on a live cluster
+  a major upgrade plus a group swap is a separate reviewed plan.
+- **Read-only lookup before the first `neptune` plan (H13-16; the human runs it under a separate
+  approval; no agent AWS call):**
+
+  ```bash
+  # 1. the family of the chosen engine version (must equal neptune1.N for 1.N.x.y):
+  aws neptune describe-db-engine-versions --engine neptune --engine-version <engine_version> \
+    --region us-east-2 --query 'DBEngineVersions[].[EngineVersion,DBParameterGroupFamily]' --output text
+  # 2. neptune_query_timeout at instance level (expect one row; the CLI pages automatically):
+  aws neptune describe-engine-default-parameters --db-parameter-group-family neptune1.N \
+    --region us-east-2 --query "EngineDefaults.Parameters[?ParameterName=='neptune_query_timeout'].[ParameterName,AllowedValues,IsModifiable]" --output text
+  # 3. and at cluster level (expected empty, A12-1; if present it may be moved back by a reviewed change):
+  aws neptune describe-engine-default-cluster-parameters --db-parameter-group-family neptune1.N \
+    --region us-east-2 --query "EngineDefaults.Parameters[?ParameterName=='neptune_query_timeout'].[ParameterName,AllowedValues]" --output text
+  ```
+
+  Record the three outputs with the plan approval. If lookup 2 is empty, remove the `parameter`
+  block from the instance group in a reviewed change before the plan (the client timeout then is
+  the only bound) and report it to storage-engineer.
 - Backups `backup_retention_days` (default 1). `stateful_protection_enabled` (default false) turns
   on deletion protection and a final snapshot; required for `cost_guard = persistent`.
   `stop_by_utc` is required for an enabled cluster unless persistent.
@@ -1859,12 +1891,25 @@ Alternative not chosen (HD-11): a state machine that launches the cluster itself
 a cluster kept alive between steps, which conflicts with "no keep-alive" and with capacity staying
 in reviewed Terraform.
 
-**SQS:** the embedding queue and its DLQ (STORAGE.md section 16.4, `SqsWorkQueue`, designed, not
-built): visibility timeout 300 s (one batch lease), redrive to the DLQ after `maxReceiveCount = 3`
-(PlanBounds `maxReceives`), retention 4 days (DLQ 14 days), long polling 20 s, SQS-managed SSE,
-TLS-only queue policies, the DLQ accepts only this source queue. **Application integration is SWO-3
-and does not work yet**: no code uses the queues and no role has an SQS grant. No other queue is
-designed (the query worker claims jobs from DynamoDB, STORAGE.md section 18.2). EventBridge: not used.
+**SQS:** the embedding queue and its DLQ (STORAGE.md section 16.4, `SqsWorkQueue`, built in
+Phase 13, St13-1 and SWO-3): queue default visibility 900 s since Phase 13 (was 300 s; the consumer
+sets `VisibilityTimeout` 900 s on every receive and heartbeats every 300 s, so the queue default
+applies only to a receive that sets none), redrive to the DLQ after `maxReceiveCount = 3` (PlanBounds
+`maxReceives`; the consumer itself dead-letters at `receiveCount >= maxReceives`), retention 4 days
+(DLQ 14 days), long polling 20 s, SQS-managed SSE, TLS-only queue policies, the DLQ is the redrive
+target of this source queue only. **Consumer (H13-15):** `RagCorpusMain ingest --queue sqs`, run by
+the human in an approved ingestion window under the `data` embedding-ingest role
+(`embedding_ingest_enabled`), the only role with SQS actions: `SendMessage` (producer batches and
+the consumer's dead-letter send), `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`,
+`GetQueueAttributes`, `GetQueueUrl`, on the queue and DLQ ARNs built from `modules/naming`. No
+`PurgeQueue`, no queue administration and no redrive action (`StartMessageMoveTask` and its
+relatives): a DLQ redrive is a human step under the human's own credentials. The `workflow`
+outputs `embedding_queue_url` and `embedding_dlq_url` are the values of
+`SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_URL` and `..._DLQ_URL`; `embedding_queue_arn` and
+`embedding_dlq_arn` equal the granted ARNs. No SQS interface endpoint (the consumer runs outside
+the VPC). Foreign or malformed messages are left in place and count toward `maxReceiveCount`
+(STORAGE.md section 16.4). No other queue is designed (the query worker keeps its DynamoDB job
+claim, STORAGE.md section 18.2). EventBridge: not used.
 
 ### 14.7 Runtime compute (`runtime`, category 10)
 
@@ -1875,18 +1920,60 @@ designed (the query worker claims jobs from DynamoDB, STORAGE.md section 18.2). 
   required 40-hex Git SHA; `SCHOLARCHAIN_SERVICE_ROLE` per role; `SCHOLARCHAIN_SERVICES_CONFIG` =
   `services_config_path`; secret `SCHOLARCHAIN_API_KEY_HASHES` from the identity secret **by ARN**;
   read-only root file system with a task-local `/tmp`; user 10001; port 8080; awslogs).
+- **Task store environment (Phase 13 M1; SERVICES.md section 6.1).** Every role receives the same
+  non-secret variables, read through `terraform_remote_state` (no `defaults`): `base` gives the run
+  bucket; identity's `data_store_names` output gives the prefixes, the table prefix and the vector
+  bucket, so the task reads exactly what its task-role policy names; `neptune` gives
+  `neptune_enabled`, `port` and the endpoint.
+
+  | Variable | Value |
+  |---|---|
+  | `SCHOLARCHAIN_STORE_CREDENTIALS` | `container` (ECS task role through `ContainerCredentialsProvider`, H13-13) |
+  | `SCHOLARCHAIN_STORE_DYNAMODB_TABLE_PREFIX` | identity `table_prefix` (course: `scholarchain-course`) |
+  | `SCHOLARCHAIN_STORE_GRAPH_ROOT` | `s3://<base bucket>/<graph_root_prefix>` (course: `output/graph`) |
+  | `SCHOLARCHAIN_STORE_NEPTUNE_ENDPOINT` | `neptune` `cluster_endpoint`; **left out while `neptune_enabled = false`** |
+  | `SCHOLARCHAIN_STORE_NEPTUNE_PORT` | `neptune` `port` (8182) |
+  | `SCHOLARCHAIN_STORE_ROOT` | `s3://<base bucket>/<store_root_prefix>` (course: `scholarchain`) |
+  | `SCHOLARCHAIN_STORE_VECTORS_BUCKET` | identity `vector_bucket_name` (course: `scholarchain-course-vectors`) |
+
+  `SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID` and `..._REGION` are never set: the deployed configuration
+  has no `bedrock` block, and either variable fails startup (Sv13-1). Null-safe endpoint: Terraform
+  stores no null output, so `cluster_endpoint` is absent from a disabled `neptune` state; runtime
+  reads it with `try()` only when the strictly read `neptune_enabled` is true. The output
+  `task_store_environment` shows the resolved values in the plan. Order of applies for a live
+  window (M10): `neptune` with `neptune_enabled = true`, then `identity` with
+  `neptune_cluster_resource_id`, then `runtime`.
 - 6 services, **desired count 0**, private application subnets, no public IP, groups `services` and
   `neptune-client`, deployment circuit breaker with rollback, minimum healthy 0 % and maximum 100 %
   (never more tasks than desired). The five routed roles register in their Cloud Map services
   (SRV, container `service`, port 8080) when `network` ingress is enabled; `query-worker` never does.
 - **Preconditions:** a desired count above 0 is refused unless `services_backend_ready = true` (the
-  operator's confirmation that SWO-1 exists: the `aws` backend and a deployed configuration file in
-  the image at `services_config_path`, with `auth.keys-env = "SCHOLARCHAIN_API_KEY_HASHES"`) and the
-  `network` interface endpoints are enabled. Today the `aws` backend refuses startup (SERVICES.md
-  section 12), and the image built by `docker/services/Dockerfile` contains no configuration file.
-  Both are prerequisites outside this root (SWO-1, build-engineer packaging).
+  operator's confirmation for the image of `image_tag`: built with the `aws` backend of SWO-1
+  (Sv13-1) and the deployed configuration at `services_config_path` (B13-2), and the graph run of
+  the environment loaded and ACTIVE), the `network` interface endpoints are enabled, and the
+  Neptune endpoint is known (`neptune_enabled = true` in the `neptune` state). Without the endpoint
+  every role fails its store-section validation at startup.
 - Terraform is authoritative for the task definition and desired count: a later plan shows any
-  change made by `deploy.sh` or `rollback.sh` (HD-5).
+  change made by `deploy.sh` (task definition and desired count) or `rollback.sh` (task definition
+  only; it never changes a desired count) (HD-5).
+- **Revision retention (H13-8, SWO-9): `skip_destroy = true`** on `aws_ecs_task_definition.service`
+  (`track_latest` stays unset, HD-16). A changed container definition (new `image_tag`, new
+  environment) replaces the resource: Terraform registers revision N+1 and, with `skip_destroy`,
+  leaves revision N ACTIVE instead of deregistering it. `rollback.sh` accepts only ACTIVE revisions,
+  so a rollback to an earlier Git SHA works without a new apply, within `--max-lookback` (default
+  30, at most 100) and while the image is still in ECR (`ecr_keep_images`, default 20). Revisions
+  registered before an apply with `skip_destroy = true` follow the old behaviour (deregistered on
+  replacement). Rollback remains drift that the next `runtime` plan reverts to `image_tag` (HD-5).
+  That the argument exists in provider 6.73.0 is shown by `terraform validate`; its exact
+  semantics are [U] (S13-3): the first `runtime` plan must show `skip_destroy = true` on all six,
+  and the first replacement must leave the old revision ACTIVE (read-only check:
+  `aws ecs describe-task-definition --task-definition scholarchain-course-<role>:<N>
+  --query taskDefinition.status`).
+- **Cleanup implications (O13-4).** A `runtime` destroy only forgets the task definitions; every
+  revision stays ACTIVE. Retained revisions have no charge [U] and run nothing, but they keep the
+  image reference and the task and execution role ARNs. `cleanup.sh` counts them per family
+  (read-only, `INVENTORY ecs task-definition family ... active-revisions=N`) and never
+  deregisters them. Deregistration and deletion are the human-only step of section 14.10.
 
 **Sizing (512 MiB not assumed; nothing was measured):** the image runs `java
 -XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=75.0`, so the heap is 75 % of the task memory
@@ -1975,8 +2062,21 @@ lists before it deletes. The order:
    bucket (section 6.2).
 4. Read-only checks: section 6.3 plus `aws ecs list-clusters`, `aws neptune describe-db-clusters`,
    `aws ec2 describe-vpc-endpoints --filters Name=tag:project,Values=scholarchain`, `aws dynamodb
-   list-tables`, `aws s3vectors list-vector-buckets`, `aws ecr describe-repositories`, then Billing a
-   day later.
+   list-tables`, `aws s3vectors list-vector-buckets`, `aws ecr describe-repositories`, `aws ecs
+   list-task-definitions --family-prefix scholarchain-<environment>- --status ACTIVE`, then Billing
+   a day later.
+5. **Retained task-definition revisions (O13-4; human only, after a recorded approval; never an
+   agent, never `cleanup.sh`).** Because `runtime` sets `skip_destroy = true` (section 14.7), the
+   destroy of step 3 leaves every revision of the six `scholarchain-<environment>-<role>` families
+   ACTIVE; `cleanup.sh` prints their count (`INVENTORY ecs ... active-revisions=N`). After the
+   `runtime` destroy has been applied and the services no longer exist, the human, from their own
+   terminal, lists them with the read-only command of step 4, reviews the list, then for each
+   listed ARN runs the ECS deregistration (`aws ecs deregister-task-definition --task-definition
+   <arn>`; the revision becomes INACTIVE) and, once all are INACTIVE, the permanent deletion
+   (`aws ecs delete-task-definitions --task-definitions <arn> ...`, at most 10 per call [U]). Both are
+   irreversible, so a rollback to those revisions is impossible afterwards. Before the end of the
+   course this step is optional: retained revisions have no charge [U]. No script automates it (the
+   guard blocks `deregister-` and `delete-` operations for every agent).
 
 ### 14.11 Human-only steps (after a recorded approval; never by an agent)
 
@@ -2013,7 +2113,9 @@ lists before it deletes. The order:
 | **A forgotten runtime window** (6 tasks + 6 endpoints + Neptune) | | [U] | **about $0.61/h, $14.6/day: past the $25 project budget in under two days** |
 
 No Pricing API was used (work order). Every [U] price is checked by the human on the AWS pricing
-pages before the approval that enables it.
+pages before the approval that enables it. **Phases 14-16:** the per-window estimates (quantities,
+startup, retries, idle time, cleanup, contingency, approval points) and the total against the $25
+project limit are in `COSTS.md` (H13-11).
 
 ### 14.13 Unresolved items and human decisions (I12-2)
 
@@ -2033,12 +2135,17 @@ pages before the approval that enables it.
 | E-4 | Fargate CPU and memory combinations; awslogs, secret injection and image pull through the interface endpoints on platform 1.4.0 [U] |
 | E-5 | SWO-1 prerequisites for any desired count above 0: the `aws` backend, the deployed configuration file in the image, `auth.keys-env` |
 
-## 15. Operational scripts (work order I12-3; decision H12-B)
+## 15. Operational scripts (work orders I12-3, I13-2; decisions H12-B, H13-2..H13-7)
 
-Six scripts and one shared library under `scripts/`. **None of them has been run against AWS or
-Terraform.** The agent ran only `bash -n`, `--help`, `--dry-run` and argument-refusal paths, and
-only for the scripts the guard lets infra-engineer execute. Each script's full contract
-(arguments, steps, exit codes) is in its own `--help`, which prints the header comment.
+Ten scripts, a shared library (`scripts/lib/common.sh`), a stdlib manifest validator
+(`scripts/lib/manifest_validate.py`) and the experiment manifest schema
+(`scripts/schemas/experiment-manifest.schema.json`, examples in `scripts/schemas/examples/`)
+under `scripts/`. **None of them has been run against AWS, Docker or Terraform by an agent.**
+The agent ran only `bash -n`, `--help`, `--dry-run` and argument-refusal paths, and only for the
+scripts the guard lets infra-engineer execute. Each script's full contract (arguments, steps,
+exit codes) is in its own `--help`, which prints the header comment. Section 15.4 is the
+reproduction reference (command lines, environment variables, approval points, evidence,
+rollback) that README Phase 13 asks for; section 15.5 is the approved deployment path.
 
 ### 15.1 Who runs what
 
@@ -2049,7 +2156,11 @@ only for the scripts the guard lets infra-engineer execute. Each script's full c
 | `rollback.sh` | deploy-engineer or incident-responder (guard), or the human | ECS update-service to an existing revision | Terraform; registering or deregistering revisions; deleting images or data; desired-count changes |
 | `smoke-test.sh` | deploy-engineer or the human after a deploy; anyone with `--target local` | HTTP requests to the ingress (or a local server); read-only ECS describes | any infrastructure change; printing the API key |
 | `run-bounded-pipeline.sh` | experiment-engineer or the human, after a recorded approval with a cost cap | Step Functions start, describe and stop of its own watch; read-only EMR and S3; optional download | launching, resizing or terminating EMR (the human's `emr-run` apply and destroy do that) |
-| `cleanup.sh` | **the human only** (guard blocks every agent; the script refuses agent markers itself) | destroy plans, then applying exactly those saved plans | deleting S3 objects or ECR images; deleting without a listing and its checksum |
+| `cleanup.sh` | **the human only** (guard blocks every agent; the script refuses agent markers itself) | destroy plans, then applying exactly those saved plans | deleting S3 objects or ECR images; deleting state files; deleting without a listing and its checksum |
+| `check.sh` | anyone (agents: `--help` and `--dry-run`; a full run is the orchestrator's or the human's) | local gates only: agent files, hook and script syntax, manifest schema, `sbt -batch check`, `terraform fmt` and backend-disabled `init` + `validate` (H13-10) | AWS calls; state; credentials; `plan` |
+| `package.sh` | the human or build-engineer's approved session (Docker prerequisite, H13-5) | `sbt packageJobs`, `SCHOLARCHAIN_IMAGE_TAG=<sha> sbt dockerLocal`, a package manifest | pushing (ECR push stays in deploy.sh); a dirty tree; installing Docker |
+| `run-experiment.sh` | experiment-engineer or the human, `--execute` only with a manifest-bound approval | one allow-listed operation mapped to a fixed command (smoke-test.sh, run-bounded-pipeline.sh, or its bounded query-load function) | any command string from the manifest; capacity changes; running without `--execute` |
+| `archive-evidence.sh` | anyone with the source files | a new, redacted, read-only evidence folder | uploading (prints the S3 command only, H13-3); raw plans, state, credentials, binaries; symbolic links of any name or target, including a symlinked `raw/` under `--experiment-dir` (refused, exit 3; I13-4) |
 
 ### 15.2 Shared conventions (`scripts/lib/common.sh`)
 
@@ -2111,11 +2222,38 @@ only for the scripts the guard lets infra-engineer execute. Each script's full c
   required run variables). Both fail closed. The human then passes the missing values with
   `--var-file` (plan.sh) or `--root-var-file ROOT=FILE` (cleanup.sh), or skips that root. No
   state-reading logic was added.
-- **deploy.sh, SWO-1.** It refuses (exit 4) while `modules/services/src/main` contains "backend aws
-  is not wired". Today it does (`ServiceApp.scala`), so every deploy fails with the named
-  prerequisite. After the build it also requires `/app/config/application.conf` in the image, with
-  `backend = "aws"` and `keys-env = "SCHOLARCHAIN_API_KEY_HASHES"`. Packaging is build-engineer's,
-  and `docker/services/Dockerfile` does not copy that file today.
+- **deploy.sh, SWO-1 (implemented by Sv13-1; gate updated by I13-2).** The Phase 10 refusal is
+  gone, so the gate now checks the new state at three points, each exit 4 when not met:
+  (1) step `prerequisite-swo1`, before any AWS call: "backend aws is not wired" is absent from
+  `modules/services/src/main` (its return would be a regression) and the deployed configuration
+  source `modules/services/src/main/resources/scholarchain/services/application.aws.conf` sets
+  `backend = "aws"`, `keys-env = "SCHOLARCHAIN_API_KEY_HASHES"` and `credentials = "container"`;
+  (2) step `task-definitions` (read-only, before build and push): for every role with a desired
+  count above 0, the Terraform-registered revision carries the docker label
+  `org.scholarchain.services-backend-ready = "true"` and `org.scholarchain.git-sha = <git sha>`;
+  (3) step `prerequisite-image` (after build, before push): the built image's
+  `/app/config/application.conf` sets the same three values (B13-2 stages it there).
+  **Step order (I13-4, review R-P13 m1):** `arguments`, `source-tree`, `prerequisite-swo1`,
+  `tools`, `aws-context`, `prerequisite-endpoints`, `task-definitions`, `build`,
+  `prerequisite-image`, `push`, `update-services`, `wait-stable`, `verify`, `record`. A deployment
+  refused at `task-definitions` has built nothing and pushed nothing to ECR. The architecture
+  lookup stays in `prerequisite-image`, because it needs the built image.
+  `runtime` writes both labels from `services_backend_ready` and `image_tag` (`ecs.tf`; output
+  `services_backend_ready`), so deploy.sh can never start tasks that the human's reviewed apply
+  did not confirm (graph run loaded and ACTIVE), even though deploy.sh sets desired counts
+  itself. The labels are read from `describe-task-definition` (no tag call, no new grant). A
+  change of `services_backend_ready` changes the container definition, so it registers a new
+  revision (the old one stays ACTIVE, `skip_destroy`).
+- **deploy.sh, approval binding (I13-2).** `--runtime-plan-sha256 <64-hex>` is required: the
+  `PLAN-SHA256` of the reviewed `runtime` plan the human applied with `image_tag` = `--git-sha`.
+  The `--approval-ref` file must contain that checksum and the full Git SHA verbatim (searched
+  with fixed strings, never printed); otherwise exit 3. The build sets
+  `SCHOLARCHAIN_IMAGE_TAG=<git sha>` (B13-2), so the local image is
+  `scholarchain-services:<git sha>`. After the push it records `IMAGE-DIGEST <sha> sha256:...`
+  (`ecr describe-images`), and `verify` requires every running task's `imageDigest` to equal it.
+  The record (console and `--record-file`) holds Region, Git SHA, runtime plan checksum, approval,
+  caller (account redacted), image and digest, scan status, and per role the verified
+  task-definition ARN with its revision, desired and running counts.
 - **deploy.sh, HD-16 (decided, H12-E3 item 4; H12-E5).** Task-definition registration is
   **exclusively Terraform-managed**. The `identity` deployment role gets **no**
   `ecs:RegisterTaskDefinition`, `iam:PassRole`, `ecs:TagResource` or `ecs:ListTagsForResource`. It
@@ -2124,15 +2262,40 @@ only for the scripts the guard lets infra-engineer execute. Each script's full c
   - deploy.sh never registers a task definition (review R-P12-2 m-A, H12-E5). In the
     `task-definitions` step, each role's current revision must already run `<repository>:<sha>`,
     registered by the human's reviewed `runtime` plan and apply with `image_tag` = the Git SHA.
-    Otherwise the step refuses with exit 4 (`PREREQUISITE: ...`), naming that apply, after the push
-    and before any service is updated.
+    Otherwise the step refuses with exit 4 (`PREREQUISITE: ...`), naming that apply. The step is
+    read-only (`describe-task-definition` only) and runs before `build` and `push` (I13-4, review
+    R-P13 m1), so a refused deployment has built and pushed nothing and updated no service.
   - **Phase 13 implications.** An automated deploy sequence is: (1) build and push the image by
     Git SHA; (2) a human-reviewed `runtime` plan and apply with that `image_tag` (Terraform stays
     the single registrar of task definitions, so there is no drift between Terraform and ECS);
     (3) deploy.sh to set the desired counts and verify (it finds the tag already pushed and the
     revision already registered). Any CI automation of step 2 needs a separate human decision.
-  - Desired counts changed by deploy.sh or rollback.sh still show up in the next `runtime` plan
-    (HD-5).
+  - Changes made outside Terraform still show up in the next `runtime` plan (HD-5): deploy.sh
+    sets desired counts (and the task definition, which must already be the Terraform-registered
+    one); rollback.sh changes only the task definition of a service, to an existing ACTIVE
+    revision, and never a desired count (SWO-10 n-G).
+- **rollback.sh and retained revisions (H13-8, SWO-9).** With `skip_destroy = true` (section
+  14.7) earlier revisions stay ACTIVE after a `runtime` apply with a new `image_tag`, so
+  `--to-git-sha` finds them by walking back at most `--max-lookback` revisions. Its exit-4 message
+  now says when raising `--max-lookback` can help (revisions below the searched window exist) and
+  when it cannot (the whole history was searched: the revision is INACTIVE, deregistered by the
+  human under section 14.10 step 5, or was never registered; then only a reviewed `runtime` plan
+  and apply with that `image_tag` registers one, HD-16). The image must also still be in ECR.
+- **deploy.sh dry run and jq (SWO-10 n-E).** The dry run parses the placeholder task definition
+  with `jq` (step `task-definitions`), so `--dry-run` now checks that `jq` is on PATH (exit 4
+  without it) and skips only git, sbt, docker and aws.
+- **cleanup.sh inventory (O13-4).** The list run also counts the ACTIVE revisions of the six
+  task-definition families (`aws ecs list-task-definitions --family-prefix ... --status ACTIVE`,
+  read-only) and prints the total; it never deregisters or deletes them (section 14.10 step 5).
+- **Console redaction and checksums (SWO-11 m1, H13-7).** `sc_redact` replaced every run of
+  exactly 12 digits bounded by non-digits, which altered SHA-256 values on the console whose digits
+  happen to form such a run between hex letters (the Phase 12 network plan hash). The boundary is
+  now "not a hexadecimal character", so no checksum, digest or Git SHA is altered; account IDs in
+  ARNs, ECR hosts, JSON and plain text are still redacted. Residual: an account ID written
+  directly against a letter a-f would not be redacted; no AWS identifier is written that way [U].
+  The `.tfplan.sha256` files stay unredacted and authoritative. SWO-11 n1: the A12-1-rerun
+  remark that the storage-it console hash was altered does not hold (its digit run is 14 long,
+  which the old rule never matched); no authoritative value was affected either way.
 - **deploy.sh, unscanned images (review R-P12-1 n3).** A scan status of `FAILED` or `UNSUPPORTED_IMAGE` (the image was not scanned) is refused with exit 3
   unless `--allow-unscanned-image <recorded approval>` is given; the approval is checked like
   `--approval-ref`, printed as `SCAN-UNSCANNED <sha> status=<status> approval=<ref>` and written
@@ -2166,10 +2329,97 @@ only for the scripts the guard lets infra-engineer execute. Each script's full c
   The manifest age check (review R-P12-1 n1) tries GNU `stat -c %Y` first and BSD `stat -f %m`
   second; each result must be an integer, otherwise the script refuses with exit 3 (fail closed on
   any other `stat`).
+- **plan.sh, plan record (I13-2, H13-7).** Step `record` writes `<root>-<UTC>.plan-record.txt`
+  (private, mode 0600, the full target account) and `<root>-<UTC>.plan-record.redacted.txt`
+  (account redacted, for `docs/agent-runs/`) in `--plans-dir`: PLAN-SHA256, commit SHA and tree
+  state, Region, target account (from the caller ARN; no extra AWS call), caller ARN, counts,
+  variable file names, `IAM-CHANGE` per created, updated, destroyed or replaced `aws_iam_*`
+  address with `IAM-ACTIONS` (the `service:Action` strings in that resource's plan block;
+  heuristic, condition keys such as `aws:SourceAccount` can appear), and `STATEFUL-ACTION` per
+  stateful-type address with any action. It is written before the exit-5 review flags, so a
+  flagged plan still has its record. The console shows the redacted record only; the redaction
+  keeps every 64-hex checksum intact (SWO-11 m1).
+- **smoke-test.sh, idempotency (I13-2).** The authenticated query now carries a fresh
+  `Idempotency-Key` (`smoke-<UTC stamp>-<16 random hex>`, not a secret). Step `idempotency`
+  replays it with the same body (the first status, `Idempotent-Replayed: true`, the same queryId
+  or jobId; a retryable `IDEMPOTENCY_IN_PROGRESS` is retried every 3 s within the total bound),
+  then sends the same key with a different body and expects `409 IDEMPOTENCY_CONFLICT` with
+  `retryable: false` (the OpenAPI `IdempotencyKey` parameter, 24 h retention). Health,
+  readiness, 401, bounded query, evidence and revision checks are unchanged.
+- **run-bounded-pipeline.sh, run record (I13-2, HD-12).** Step `record` prints (and with
+  `--record-file <new file>` writes, redacted) the cluster's `scholarchain:*` tags (run IDs, jar
+  key and SHA-256, config key, code version, input count), `ENTRY-POINT` (step jar, artifact jar,
+  Main-Class: the class after `hadoop jar <jar>` or after `--class`) and `ENTRY-ARGS` (the main
+  step's full argument list), the run manifest (`RUN-ID`, `DATASET-SNAPSHOT` per input, parent
+  run IDs, parameters, its SHA-256; read with `aws s3 cp ... -` to standard output) and the
+  `OUTPUT` locations. A missing completion object still gets its record before the exit 1.
+- **cleanup.sh, preservation (I13-2).** New list-run step `preservation` (and the same lines at
+  the start of the delete step) prints `PRESERVE` lines: every root's state file is kept, plans
+  and logs stay in `--plans-dir`, the runtime and workflow log groups are deleted with their roots
+  (export first with archive-evidence.sh), repository reports are never touched, ECS revisions
+  stay ACTIVE; and `ROLLBACK none`. After each destroyed root the delete run prints
+  `STATE-PRESERVED <root>` (or a warning). The O13-4 inventory is unchanged and verified by
+  reading: read-only `ecs list-task-definitions --status ACTIVE` per family, the total printed,
+  nothing deregistered.
 - **Executable bit.** The Write tool creates files with mode 0644. The human runs `chmod +x
   scripts/plan.sh scripts/deploy.sh scripts/rollback.sh scripts/smoke-test.sh
-  scripts/run-bounded-pipeline.sh scripts/cleanup.sh` (Git records the mode). Until then, invoke
-  them as `bash scripts/<name>.sh`.
+  scripts/run-bounded-pipeline.sh scripts/cleanup.sh scripts/check.sh scripts/package.sh
+  scripts/run-experiment.sh scripts/archive-evidence.sh` (Git records the mode). Until then,
+  invoke them as `bash scripts/<name>.sh`. run-experiment.sh invokes the scripts it delegates
+  to as `bash <script>`, so it does not depend on the bit.
+- **No `timeout` command.** macOS has no `timeout(1)`. Every bound uses `sc_with_timeout`
+  (`scripts/lib/common.sh`): the command runs in the background, a watcher sends SIGTERM at the
+  bound and SIGKILL 10 s later, and exit status 143 or 137 maps to exit 6. (The EMR steps' own
+  `timeout` runs on the cluster's Linux nodes, not on the operator's machine.)
+
+### 15.4 Reproduction reference (README Phase 13: commands, variables, approvals, evidence, rollback)
+
+Environment variables are named only; values never go into the repository. Common to all
+scripts: `TMPDIR` (scratch), `PATH` (bash 4+ first). AWS credentials, where used, are the
+caller's own session (the human's, or the approved read-only planning profile for plan.sh);
+`AWS_PROFILE` may select it. Under `--dry-run` no script calls AWS, Docker, sbt or Terraform.
+
+| Script and command line | Environment variables (names) | Human approval points | Evidence generated | Rollback behaviour |
+|---|---|---|---|---|
+| `scripts/check.sh [--skip-sbt] [--skip-terraform]` | none required; AWS credential variables are unset for the Terraform gates | none (local) | console STEP lines; sbt test reports; `.claude/.last-test-run` through markTestRun | nothing to roll back (read-only except build output) |
+| `scripts/package.sh [--jobs-only] [--evidence-dir <new>]` | `SCHOLARCHAIN_IMAGE_TAG` is set by the script itself; `DOCKER_HOST`, `DOCKER_CONTEXT` select the daemon | Docker installation (H13-5) | `target/package-evidence/<sha>-<UTC>/package-manifest.txt` and `SHA256SUMS` (jar SHA-256, size, Main-Class; image tag, ID, architecture) | local only: remove the local image or the target folder; nothing remote changed |
+| `scripts/plan.sh --root <root> --plans-dir <private> [--var-file <private tfvars>]` | `AWS_PROFILE` (read-only planning profile); refuses `TF_CLI_ARGS*`, any `*APPLY*` or `*AUTO_APPROVE*` variable | the human reviews the plan and signs its PLAN-SHA256 (record under `docs/agent-runs/`); applying is human-only (D2) | `.tfplan`, `.plan.log`, `.plan.txt`, `.tfplan.sha256`, `.plan-record.txt` (private), `.plan-record.redacted.txt` (publishable) | a plan changes nothing; discard the plan file |
+| `scripts/deploy.sh --environment course --git-sha <sha> --desired-counts ... --approval-ref <ref> --runtime-plan-sha256 <sha256> [--record-file <file>]` | `AWS_PROFILE` (deployment role); `DOCKER_*` | recorded approval naming the commit and the runtime plan checksum; `--allow-unscanned-image` and `--allow-critical-findings` need their own approval | DEPLOYED, VERIFIED, IMAGE-DIGEST, SCAN-FINDINGS lines; `--record-file` (redacted) | ECS circuit breaker rolls a failed rollout back; otherwise `rollback.sh --to-git-sha <previous sha>` (ACTIVE revision kept by `skip_destroy`) |
+| `scripts/rollback.sh --environment course --approval-ref <ref> --to-git-sha <previous sha> [--record-file <file>]` (or `--to-revision ROLE=N`) | `AWS_PROFILE` | recorded approval (deploy-engineer or incident-responder) | CHANGE and ROLLED-BACK lines, `--record-file` | roll forward again with deploy.sh (same approval rules). It does not check the readiness labels: a target revision registered with `services_backend_ready = false` (or before the labels existed) keeps the current desired counts |
+| `scripts/smoke-test.sh --target aws --base-url <url> --environment course --git-sha <sha>` (or `--target local --base-url http://127.0.0.1:<port>`) | `SCHOLARCHAIN_SMOKE_API_KEY` (or the name given by `--api-key-env`; scopes query and read); `AWS_PROFILE` for the revision check | after a deploy, part of the deployment approval | console lines: HTTP status and trace per request, queryId, evidenceId, idempotency replay and conflict, REVISION lines | none needed (it changes no infrastructure; the query and its records are ordinary API use) |
+| `scripts/run-bounded-pipeline.sh --stage hadoop\|graph --cluster-id <j-...> --environment course --approval-ref <ref> --cost-cap-usd <usd> --max-duration-minutes <n> [--record-file <new>]` | `AWS_PROFILE` (the human's session) | recorded approval with the cost cap; the human's `emr-run` apply launches the cluster | CLUSTER-BOUND, COST-BOUND, WATCH, STEP-STATE, RESULT-* lines; run record (tags, ENTRY-POINT, DATASET-SNAPSHOT, OUTPUT) | stops only its own watch; the human destroys `emr-run`; outputs are versioned by run label, so a failed run is ignored by the next stage |
+| `scripts/run-experiment.sh --manifest <json>` (plan-only), then `--execute --approval-file <ref>` | the API key variable named by the manifest (query-load, smoke); `AWS_PROFILE` for delegated AWS reads | the approval file binds experiment ID, manifest SHA-256, approver, expiry and cost bound | `<outputDir>/<experimentId>-<UTC>/`: `run-record.txt`, `output.log`, `requests.csv` and `summary.txt` (query-load), `pipeline-run-record.txt` (pipeline-watch); read-only after the run | raw results are immutable; a failed run is recorded, never deleted; rerun with a new manifest or approval |
+| `scripts/archive-evidence.sh --dest-root <folder> [sources] [--s3-destination s3://<bucket>/<prefix>/]` | none | an S3 upload would need `--upload-approved --approval-file`; this version still uploads nothing (H13-3) | `evidence-<UTC>-<sha12>[-label]/` with `sources/`, `ARCHIVE.txt`, `MANIFEST.sha256`; account IDs redacted, checksums intact; symbolic links (including a symlinked `raw/` under `--experiment-dir`) are refused with exit 3 (I13-4) | delete the new local folder before committing it |
+| `scripts/cleanup.sh --i-am-the-human --environment course --plans-dir <new private>` then `--confirm-plan-checksum <sha256>` | `AWS_PROFILE` (the human's session) | the human only; interactive terminal; checksum of the listed plans; within 60 minutes | destroy plans and logs in `--plans-dir`, CLEANUP-PLAN-SHA256, INVENTORY, PRESERVE and STATE-PRESERVED lines | none: irreversible for the destroyed data; recovery is new reviewed applies and a reload from preserved evidence |
+
+### 15.5 Approved deployment path (D2, HD-16, I13-2)
+
+1. `scripts/check.sh` passes on the commit (the orchestrator's or the human's run).
+2. The human commits; the tree is clean. `scripts/package.sh` builds the jars and the image
+   `scholarchain-services:<git sha>` and writes the package manifest (Docker required, H13-5).
+   It never pushes.
+3. The human plans `runtime` with `image_tag = "<git sha>"`, **desired counts 0** and
+   `services_backend_ready = true` only when the graph run is loaded and ACTIVE in that
+   environment (`scripts/plan.sh --root runtime --plans-dir <private> --var-file <private>`),
+   reviews the plan and the plan record (IAM and stateful summaries), records the PLAN-SHA256 and
+   the commit SHA in an approval file under `docs/agent-runs/`, recomputes the checksum and runs
+   the reviewed apply of exactly that saved plan from their own terminal (human-only, D2; no
+   script applies it). Registering a revision does not need the image to exist yet; with
+   desired counts 0 no task tries to pull it. (Counts above 0 in this apply would start tasks
+   before the push, which fail to pull and trip the circuit breaker.)
+4. deploy-engineer runs `scripts/deploy.sh --environment course --git-sha <sha> --desired-counts
+   ... --approval-ref <that approval file> --runtime-plan-sha256 <PLAN-SHA256> --record-file
+   <file under releases/>` (`/deploy`): before building anything it finds every role on the
+   Terraform-registered revision and checks the readiness labels for each role it scales up
+   (step `task-definitions`, read-only); then it builds, checks the image configuration, pushes the
+   immutable tag (or finds it), records the digest, sets the desired counts and verifies revision,
+   image tag and image digest of every running task (step order in section 15.3, I13-4).
+5. The next `runtime` plan shows the desired counts deploy.sh set as drift (HD-5). The human
+   either plans them into the variable file (no change) or keeps the documented drift.
+6. `scripts/smoke-test.sh --target aws ...`; on failure `scripts/rollback.sh` (recorded approval)
+   to the previous Git SHA, whose revision `skip_destroy` kept ACTIVE.
+7. `scripts/archive-evidence.sh` collects the plan checksum and redacted record, the package
+   manifest, the deployment record and the smoke output for `docs/agent-runs/`.
 - **Unverified.** `bash -n` of `deploy.sh`, `rollback.sh` and `cleanup.sh` was blocked by the guard
   for infra-engineer (it blocks every agent from running those paths). They were reviewed by
   reading only.
@@ -2187,7 +2437,7 @@ applied.
 | HD-1 | Confirm the ingress design (HTTP API, VPC link, Cloud Map; H12-A5)? | Keep `ingress_enabled = false` until C3, C5, C6, C7 are verified; then confirm | Hosted zone about $0.50/month plus per-request charges [U] (section 13.5) | C3 (`%2F`), C5 (Cloud Map SRV), C6 (`Authorization` forwarded), C7 (logging role), pricing [U] | Decided (H12-E5): ingress stays disabled until compatibility is verified |
 | HD-2 | S3 Vectors endpoint (C1), model ARNs and budget (C2), Voyage fallback without egress (C10)? | C1: confirm at plan time (the lookup fails if absent); C2: approve exact ARNs and a budget before `model_invoke_enabled`; C10: accept Bedrock-only | Endpoint about $0.01/AZ-hour [U]; model use per token [U]; a NAT gateway (rejected) hourly [U] | C1 and C2 [U] | Decided (H12-E5): Bedrock-only for the course; verify endpoint availability and exact model ARNs before enabling model invocation; no paid model invocation authorized |
 | HD-3 | Add the five missing required tags to the live `base` root? | No: leave `base` untouched | none (tags are free); about 20 in-place updates in the drift plan | none | Decided (H12-E5): `base` untouched |
-| HD-4 | Enable the budget (`budget_enabled`) and activate cost-allocation tags? | Enable after checking existing account budgets | AWS Budgets: first budgets free [U] | existing account budgets (human check) | Decided (H12-E5): the $25 total project budget includes AWS and external APIs; check the existing $20 AWS budget before creating another; no budget creation authorized |
+| HD-4 | Enable the budget (`budget_enabled`) and activate cost-allocation tags? | Enable after checking existing account budgets | AWS Budgets: first budgets free [U] | existing account budgets (human check) | Decided (H12-E5, corrected by H12-G1; SWO-11 m3): the existing AWS budget is $25 MONTHLY ("ScholarChain Monthly Cost Budget", observed in A12-1; it alerts and is not a hard cap, H13-11); the total project spending limit is $25 including AWS and external APIs; no additional budget creation authorized |
 | HD-5 | The deployment role can change ECS desired counts (no IAM condition key). Accept? | Accept, with the scripts' 0..2 bound and recorded approvals as the guard | each task about $0.025/h (0.5 vCPU, 1 GiB) to $0.05/h (1 vCPU, 2 GiB) at the section 14.12 Fargate rates [U] | none | Decided (H12-E5): residual accepted with the script bounds and explicit human approvals; the script bound is not an IAM-enforced limit |
 | HD-6 | A `.gitignore` rule for private `*.tfvars` (keep `*.tfvars.example`)? | Yes; build-engineer owns `.gitignore` (today only `run.auto.tfvars` is ignored) | none | none | Decided (H12-E5): the private tfvars `.gitignore` rule goes through build-engineer; example files preserved |
 | HD-7 | P7: plan permissions and remote-state migration (`REMOTE-STATE.md`)? | Keep local backends for the course (H12-A2); decide plan permissions with the read-only planning session | S3 state bucket and lock: cents per month [U] | REMOTE-STATE.md [U] items | Decided (H12-E5): local backends, no state migration |
@@ -2203,11 +2453,97 @@ applied.
 | HD-17 | VPC-wide private DNS of the interface endpoints: document the operating rule, or admit the EMR groups? | Keep the documented rule (endpoints only in runtime windows, never during an EMR run); no new rules | none (endpoints already billed per hour when on) | whether default EMR calls logs, ecr or secretsmanager [U]; VPC-wide DNS behaviour [U] | Decided (H12-E5): separate EMR and runtime operating windows; admitting EMR groups would need separate approval |
 | HD-18 | The `phase` default tag on immutable S3 Vectors indexes | Keep `phase` in `data`'s `default_tags` and do not change it while the indexes exist; `plan.sh` flags any replacement (exit 5) | a replacement would delete and re-embed vectors (Bedrock embedding cost [U]) | whether an index tag change is in place [U] | Decided (H12-E5): existing vector index tags retained; moving the tag would need approval |
 
-Dependency-limited roots: documented expected counts are provisional evidence only, not plans;
-every root needs a real reviewed plan before its eventual apply (H12-E5).
+Dependency-limited roots (H12-E5, H12-G1; SWO-10 n-F): for the six dependency-limited roots
+(`neptune-it`, `emr-run`, `neptune`, `runtime`, `workflow`, `observability`), documented expected
+counts are provisional evidence only and are never represented as actual plans; the professor's
+acceptance gate is not claimed as satisfied; every remaining root gets a real, independently
+reviewed plan before its eventual apply. Since Phase 13 this also holds again for `identity` and
+`data`: their signed Phase 12 plans predate the Phase 13 code (section 17.6).
 
 **Open item from IR12-3 (not an HD number):**
 
 | ID | Item | Recommendation | Approval |
 |---|---|---|---|
 | O-1 | **Resolved (H12-E4, option A; IR12-5).** The IR12-3 M2 repair was a prefix-conditioned `s3:ListBucket`, which is not expected to make S3 return 404 for a missing object, because object requests carry no `s3:prefix` key (section 9.1, review R-P7 m3; STORAGE.md section 14 item 28). Now one unconditioned `s3:ListBucket` on the base run bucket ARN only, for query-api, query-worker, jobs-api and evidence-api (graph-api and explain-api none), as the loader roles hold (section 13.9). Trade-off: these four roles can list every object key name in the run bucket, not read other objects' contents. | Live AWS verification of the 404 behaviour remains required (SWO-4) | Decided (H12-E4; unchanged by H12-E5); final review done; plan and live verification pending |
+
+## 17. Phase 13 changes (work order I13-1)
+
+Authority: work order I13-1; decisions H13-1, H13-7, H13-8, H13-10, H13-11, H13-15, H13-16,
+O13-3, O13-4 (`docs/agent-runs/phase-13/decision-register.md`); basis S13-1 (I1, I2, M1-M10),
+S13-3, Sv13-1, St13-1, B13-2. **Nothing was planned, applied or deployed. No AWS request, no state
+read, no credentials:** only `terraform fmt`, `init -backend=false` and `validate` (H13-10). No
+documentation or registry server was available to the agent, so AWS facts stay `[U]` unless marked
+`[EVID]` (earlier read-only observation) or verified (Phase 6 Pricing API).
+
+### 17.1 What changed
+
+| Item | Root or file | Change |
+|---|---|---|
+| M1 runtime environment | `runtime/main.tf`, `ecs.tf`, `variables.tf`, `outputs.tf` | reads `base` (bucket) and `neptune` (`neptune_enabled`, `port`, endpoint null-safe) besides `network` and `identity`; seven `SCHOLARCHAIN_STORE_*` variables per task (section 14.7); precondition: desired count above 0 needs the Neptune endpoint; outputs `task_store_environment`, `neptune_endpoint_set`; `services_backend_ready` text for SWO-1 |
+| M5 Titan split | `identity` | `model_invoke_enabled` grants `generation_model_arns` only; new `query_embedding_enabled` (default false) grants the Titan V2 ARN only; a precondition stops an empty generation statement |
+| H13-15 SQS | `data/iam.tf`, `data/main.tf`, `workflow` | the course embedding-ingest role gains `sqs:SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes`, `GetQueueUrl` on the queue and DLQ (ARNs from `modules/naming`); `workflow` outputs the queue and DLQ ARNs and the DLQ URL; queue default visibility 900 s |
+| H13-8 / SWO-9 | `runtime/ecs.tf`, `scripts/rollback.sh`, `scripts/cleanup.sh` | `skip_destroy = true`; rollback advice text; read-only ACTIVE-revision inventory; README sections 14.7, 14.10 step 5, 15.3 |
+| H13-16 / SWO-11 m4 | `neptune` | family derived from `engine_version`; `parameter_group_family` default null with a mismatch precondition; timeout in the instance group only; both groups gated by `neptune_enabled`, `name_prefix` and `create_before_destroy`; output `parameter_group_family`; read-only lookup (section 14.5) |
+| SWO-10 n-E | `scripts/deploy.sh` | dry run checks `jq` |
+| SWO-10 n-F | README section 16, `PLANNING.md` sections 3 | full H12-E5 / H12-G1 provisional-evidence wording |
+| SWO-10 n-G | README section 15.3 | rollback.sh changes the task definition only, never a desired count |
+| SWO-11 m1 | `scripts/lib/common.sh` | `sc_redact` keeps hexadecimal tokens intact |
+| SWO-11 m2 | `PLANNING.md` section 3 | foundation's first plan is outputs-only |
+| SWO-11 m3 | README section 16 HD-4 | $25 MONTHLY AWS budget; $25 total project limit including external APIs |
+| SWO-11 n2 | `data/iam.tf` | policy documents carry their role's count |
+| SWO-11 n1, n3, n4 | README sections 15.3, 17.5; `PLANNING.md` section 5 | documented |
+| H13-11 | `COSTS.md` (new) | Phases 14-16 window estimates against the $25 project limit |
+
+### 17.2 Expected plan counts (provisional, from the code; not plans)
+
+| Root | Defaults | Notes |
+|---|---|---|
+| `runtime` | 21 to add (unchanged) | needs `network`, `identity`, `base` and `neptune` state; `skip_destroy = true` on the 6 task definitions; with `neptune_enabled = false` the tasks get no endpoint variable |
+| `identity` | 19 to add (unchanged) | no Bedrock statement with both flags false |
+| `data` | 12 to add (unchanged) | +2 per enabled role; the ingest policy shows statement `EmbeddingQueueAndDeadLetterQueue` |
+| `workflow` | 7 to add (unchanged) | visibility 900 s; 3 new outputs |
+| `neptune` | **3 to add** (was 5) | +4 with `neptune_enabled`; +1 with the `data` loader role |
+
+### 17.3 Validation run by the agent
+
+`terraform fmt -check -recursive infra/terraform` and, for `runtime`, `identity`, `data`,
+`workflow` and `neptune`, `terraform -chdir=<root> init -backend=false -input=false` then
+`validate` (all exit 0, lock files unchanged); `bash -n scripts/lib/common.sh`. `shellcheck` is not
+installed. `bash -n` of `deploy.sh`, `rollback.sh` and `cleanup.sh` is not run by agents (guard):
+those three were reviewed by reading only.
+
+### 17.4 Plan instructions for the human (separate approval; read-only planning session)
+
+1. `identity` and `data` first (their Phase 12 signed plans are stale): `scripts/plan.sh --root
+   identity ...` and `--root data ...` with the private variable files, as in `PLANNING.md`
+   section 3 steps 4 and 6. Expected: identity 19 to add, data 12 to add (more with roles).
+2. `workflow` after `identity` is applied (7 to add); check the three new outputs and
+   `visibility_timeout_seconds = 900`.
+3. Before the first `neptune` plan: the three read-only lookups of section 14.5 and record them.
+   Then plan `neptune` (3 to add with defaults).
+4. `runtime` only after `network`, `identity`, `neptune` (and the live `base`) have state; check
+   `skip_destroy = true` on all six task definitions, the seven `SCHOLARCHAIN_STORE_*` names in
+   `environment`, no `SCHOLARCHAIN_RAG_BEDROCK_*`, `secrets` by ARN only, desired counts 0.
+5. Checksums: `PLANNING.md` section 4. The `.tfplan.sha256` file is authoritative; since SWO-11 m1
+   the console `PLAN-SHA256` line keeps every digit, and both must agree before any apply.
+
+### 17.5 Documented review notes (SWO-11 n1, n3, n4)
+
+- **n1:** see section 15.3 (console redaction): the storage-it remark does not hold; no
+  authoritative value was affected.
+- **n3:** the ECS task trust (`identity/runtime-roles.tf`) scopes `aws:SourceArn` to
+  `arn:aws:ecs:us-east-2:<account>:*`, not to the cluster. Accepted for the course: the roles are
+  assumable only by ECS acting for this account in this Region, and the only cluster is
+  `scholarchain-<environment>`. Narrowing it to `cluster/<name>` or `task/<cluster>/*` would need the
+  exact SourceArn value ECS sends for task roles [U] and a reviewed identity change.
+- **n4:** see `PLANNING.md` section 5.
+
+### 17.6 Human approvals and decisions needed
+
+- New reviewed plans of `identity` and `data` (the H12-G1 signed checksums no longer match the
+  code); then `workflow`, `neptune`, `runtime` as each dependency is applied.
+- The three Neptune lookups before the first `neptune` plan (H13-16).
+- `query_embedding_enabled` and `model_invoke_enabled` stay false until a human budget approval
+  (H13-2, H13-11).
+- Each billable window of `COSTS.md`, separately approved (H13-11).
+- The human-only revision deregistration of section 14.10 step 5 at the end of the course.

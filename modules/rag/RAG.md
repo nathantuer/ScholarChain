@@ -1751,3 +1751,106 @@ the earlier gates admitting them, token-level year accounting, combinations, con
 read but not applied, the unused limit, back-reference clauses, nouns and link verbs after a
 metric, later sentences, symbols), `ContractMessageSuite` (NIT-3), `ReadLogThreadSuite` (NIT-4).
 No existing rag or `tests/**` expectation changed; the 36-question benchmark keeps 36/36.
+
+## 14. Phase 13 live composition, credentials and the SQS ingest option (R13-1)
+
+Decisions H13-1, H13-2, H13-13, H13-15 and O13-3. Built and tested with storage's in-memory fakes
+and a scripted `ModelTransport` only; no AWS call, no model invocation and no SDK client in any
+test. Nothing here has run against AWS.
+
+### 14.1 Live composition (`scholarchain.rag.runtime.LiveRuntime`)
+
+The live counterpart of `OfflineRuntime`. `LiveRuntimeSources` holds what the stages read and write:
+the opened graph run (ID, windows, policy version, `GraphTableReader`), the optional Neptune
+`GraphQuery`, the DynamoDB tables by suffix, the object store, the S3 Vectors store, the retriers,
+the store root, the item threshold and the result bounds. `LiveRuntimeSources.of(stores, run,
+useNeptune)` builds it from storage's `AwsRuntimeStores` and an opened `LiveGraphRun`
+(`useNeptune = false` keeps graph reads on the run's tables and builds no Neptune client).
+
+| Store | Table or location | Used by |
+|---|---|---|
+| entity links | `<prefix>-entity-link-cache` | `ResearcherResolver` |
+| metric cache | `<prefix>-researcher-metric-cache` | `CollaborationMetrics`, `ExactRankings` |
+| audits, sessions, traces | `<prefix>-query-session` | `QueryAudits`, `QuerySessions`, `ExecutionTraces` |
+| bundles and evidence index | `<prefix>-evidence-bundle`; large bundles under `<store root>/reports/evidence-bundles/` | `EvidenceBundles`, `EvidenceIndex` |
+| semantic bindings | `<prefix>-artifact-registry` (`IndexBindings`) | `semanticStage` startup check |
+| graph | the run's tables plus Neptune (when `useNeptune`) | `GraphAnalyticsReads`, `PathFinder`, `CommunityAnalyst` |
+
+`metricPolicyVersions` is `graph-policy -> <manifest policy version>`; windows are the run's
+derived windows (storage `LiveGraphRun.windowsOf`). Item threshold and result bounds come from the
+storage settings (`dynamodb.item-inline-threshold-bytes`, `entity-link-result-bound`,
+`evidence-bundle-result-bound`).
+
+`LiveRuntime.compose(src, settings, factory, storageRegion, clock)` runs, fail closed:
+`startupCheck` (`LLM_PLANNER_DISABLED`, `INVALID_RUNTIME_CONFIG`), the placeholder check
+(`OFFLINE_PLACEHOLDER_STORE`: a table name or the store root equal to `OfflineRuntime` or
+`RuntimeFixture` placeholders, or under `s3://example-fixture-bucket`), the records, the semantic
+stage, the stages, the synthesizer, and `RuntimeWorkflow.create` with the grammar planner only.
+`LiveRuntime.aws(stores, run, settings, useNeptune, clock)` is the production form.
+
+### 14.2 Synthesis and the semantic stage
+
+- `mode = offline`: `DeterministicSynthesizer`; the factory is never asked for a transport.
+- `mode = live`: `ModelSynthesizer(factory.transport(bedrock), bedrock.temperature)`; the
+  structured-output policy, fallback and verification are those of section 13.7.
+- `semantic.enabled = false` (default): no stage, the embedder is never built. `true`: the stage
+  embeds the query with `factory.queryEmbedder(region, timeout)` (Titan V2; Region
+  `bedrock.region` when set, else the storage Region; bound `bedrock.api-call-timeout-seconds`,
+  else 60 s), searches `semantic.indexes` through storage's `SemanticRetrieval` bound to the
+  served graph run and the model version, and is built only when every index's stored binding
+  matches (`SEMANTIC_NOT_READY` with storage's code, for example `INDEX_NOT_BOUND`,
+  `BINDING_MISMATCH`).
+
+### 14.3 Credentials (H13-13)
+
+`LiveRuntimeFactory.aws(credentials)` builds `BedrockConverseTransport(settings, credentials)` and
+`BedrockTitanEmbedder.live(credentials, region, timeout)`; `LiveRuntime.aws` passes
+`AwsClients.credentialsProvider(stores.settings)`, so `scholarchain.store.credentials = container`
+gives the ECS task role's `ContainerCredentialsProvider` and never the SDK default chain. Clients
+are built lazily on first call. The CLIs keep named profiles: `new BedrockConverseTransport(settings,
+profile)`, `BedrockTitanEmbedder.live(profile, region, timeout)` and `AwsLiveFactory` are unchanged.
+
+### 14.4 Configuration additions
+
+- `scholarchain.rag.runtime.semantic { enabled, indexes }` (strict; indexes among storage's index
+  schemas, at least one when enabled, none twice).
+- Environment override (only these two, injected with `RuntimeSettings.load(text, env)`,
+  `parse(text, env)` or `fromConfig(root, env)`): `SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID` overrides
+  `bedrock.model-id` (model or inference-profile ID, characters `A-Z a-z 0-9 : . _ / -`, at most
+  2,048) and `SCHOLARCHAIN_RAG_BEDROCK_REGION` overrides `bedrock.region`. A malformed value is
+  refused without being repeated; a set variable needs a `bedrock` block; empty means unset. The
+  one-argument `load`, `parse` and `fromConfig` read no environment, as before.
+
+### 14.5 `RagCorpusMain ingest --queue manifest|sqs` (H13-15)
+
+`--queue manifest` (default) is the previous behaviour. `--queue sqs` needs
+`queue.embedding-url` and `queue.embedding-dlq-url` in `--config` (both or neither, SQS URLs in
+`region`; optional `queue.visibility-timeout-seconds`, `queue.heartbeat-seconds`), else
+`QUEUE_NOT_CONFIGURED`. When the queue is configured, `api-call-timeout-seconds` (1-600, default
+60), which also bounds the SQS client, must be greater than the `ReceiveMessage` long-poll wait
+(storage's `SqsQueueSettings.waitTimeSeconds`, 20 s), else `CONFIG_INVALID` at configuration time
+(R-P13 m2); without a queue the 1-600 range is unchanged; `--verify` is refused (`SQS_VERIFY_UNSUPPORTED`) and `--skip-enqueue` needs
+`sqs`, all before any adapter is built. Then the manifest header is read and `--confirm-run` must
+name its graph run (`CONFIRM_RUN_MISMATCH`, exit 2) before anything is sent; storage's
+`SqsBatchProducer.enqueue` sends one message per manifest batch (skipped with `--skip-enqueue`, for
+a further consumer), and `EmbeddingCommands.ingest(..., queues = SqsWorkQueue.factory(...))`
+consumes them with visibility heartbeats (`ScheduledHeartbeats`, closed after the run). The report
+adds `queue` and `enqueued`. The SQS client comes from the `LiveFactory` seam (`sqs`; the AWS
+factory builds it lazily with the named profile and Region). Run only by the human, with a profile,
+in an approved ingestion window.
+
+### 14.6 Tests
+
+`LiveRuntimeSuite` (10): offline composition answering over `<prefix>-*` fakes with no placeholder
+table requested and the bundle readable from the live records; placeholder refusals; live mode over
+a scripted transport (3 calls, `MODEL_OUTPUT_INVALID` fallback, audit model ID); startup refusals;
+semantic stage off, unbound (`INDEX_NOT_BOUND`), bound, and bound to another run
+(`BINDING_MISMATCH`); the AWS factory with a provider builds no client; embedder Region and bound;
+semantic keys; the environment override. `SqsIngestSuite` (5): queue configuration; refusals before
+any adapter; a full `--queue sqs` ingest over a test-only `StubSqsClient` (every batch sent once,
+consumed and deleted, 15 vectors, only the configured queue); `--skip-enqueue` and
+`CONFIRM_RUN_MISMATCH` sending nothing; `--queue manifest` asking for no SQS client.
+`LiveSuites` (live, tagged) are unchanged and were not run.
+
+Not covered by a test: `LiveRuntimeSources.of` and `LiveRuntime.aws` (they need an opened
+`LiveGraphRun`, whose constructor is storage-private; built from `AwsRuntimeStores` fields only).

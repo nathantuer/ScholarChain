@@ -4,10 +4,12 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 import com.typesafe.config.{Config, ConfigFactory, ConfigResolveOptions}
+import scholarchain.core.config.{ConfigError, ConfigSource}
 import scholarchain.rag.runtime.RuntimeSettings
 import scholarchain.services.app.{QuerySettings, WorkerSettings}
 import scholarchain.services.auth.ApiKeyEntry
 import scholarchain.services.http.HttpSettings
+import scholarchain.storage.config.{StorageSettings, StorageSettingsLoader}
 import scholarchain.storage.repo.{ApiIdempotency, JobSettings}
 
 /** The service a process runs (one main, selected by role; SERVICES.md section 7). */
@@ -39,9 +41,23 @@ enum Backend(val wire: String) {
   /** The in-memory placeholder graph and storage fakes ([[LocalFixture]]); no AWS, no network. */
   case LocalFixture extends Backend("local-fixture")
 
-  /** The AWS stores: not wired in Phase 10 (AWS integration deferred); startup refuses it. */
+  /**
+   * The live AWS stores (Phase 13, SWO-1): the `scholarchain.store` section through storage's
+   * `StorageSettingsLoader.loadRuntime`, composed per role by [[Backing.aws]]. Never falls back to
+   * the local fakes (H13-1).
+   */
   case Aws extends Backend("aws")
 }
+
+/**
+ * Settings of the `aws` backend (`scholarchain.services.aws`, SERVICES.md section 6).
+ *
+ * @param useNeptune
+ *   query-api and query-worker read graph templates from Neptune (`true`, the default) or only from
+ *   the verified graph run's tables (`false`; no Neptune client is then built for the runtime).
+ *   graph-api always reads Neptune (its only graph store).
+ */
+final case class AwsBackendSettings(useNeptune: Boolean = true)
 
 final case class RateLimitSettings(requestsPerSecond: Double, burst: Int)
 final case class BreakerSettings(failureThreshold: Int, openMillis: Long)
@@ -59,8 +75,15 @@ final case class StoreCallSettings(
  *
  * API keys: only SHA-256 hashes, from `auth.keys` (local and tests) or, when deployed, from the
  * environment variable named by `auth.keys-env`, which the container platform fills from the
- * Secrets Manager secret `auth.keys-secret-arn` (D10-D2). No raw key is ever read from
- * configuration.
+ * Secrets Manager secret (D10-D2; in ECS the task definition's `secrets` entry names the secret by
+ * ARN, so the deployed configuration holds no `auth.keys-secret-arn`, H13-7). No raw key is ever
+ * read from configuration.
+ *
+ * `storage` is set exactly when `backend = aws`: the `scholarchain.store` section of the same text,
+ * loaded by storage's `StorageSettingsLoader.loadRuntime` with the injected environment (the
+ * `SCHOLARCHAIN_STORE_*` variables override the file, SERVICES.md section 6). The rag runtime
+ * settings are read with the same environment (`SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID`,
+ * `SCHOLARCHAIN_RAG_BEDROCK_REGION`).
  */
 final case class ServiceConfig(
     role: ServiceRole,
@@ -76,7 +99,9 @@ final case class ServiceConfig(
     idempotencyRetentionSeconds: Long,
     jobs: JobSettings,
     worker: WorkerSettings,
-    runtime: RuntimeSettings
+    runtime: RuntimeSettings,
+    storage: Option[StorageSettings] = None,
+    aws: AwsBackendSettings = AwsBackendSettings()
 )
 
 object ServiceConfig {
@@ -101,8 +126,17 @@ object ServiceConfig {
       |  worker { poll-ms = 1000, max-poll-ms = 10000, claim-page-size = 10,
       |           job-timeout-ms = 120000, progress-ms = 500, renew-ms = 20000,
       |           final-write-attempts = 3 }
+      |  aws { use-neptune = true }
       |}
       |""".stripMargin
+
+  /**
+   * One storage configuration error as a services error line: the key and its environment variable
+   * only (never the value, which the storage message may repeat).
+   */
+  def storageError(e: ConfigError): String =
+    if (e.key == "(file)") "scholarchain.store: the configuration cannot be read or resolved"
+    else s"${e.key} (environment variable ${e.envVar}) is missing or invalid"
 
   private val ArnPattern =
     "^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$".r
@@ -177,12 +211,25 @@ object ServiceConfig {
       errors += s"$Root.auth.keys-secret-arn must be a Secrets Manager secret ARN"
     }
     val keys = loadKeys(c, env, errors)
-    val runtime = RuntimeSettings.load(text) match {
+    val runtime = RuntimeSettings.load(text, env) match {
       case Right(s) => s
       case Left(e) =>
         errors += s"scholarchain.rag.runtime: ${e.code}: ${e.message}"
         RuntimeSettings()
     }
+    // SWO-1: the store section only for the aws backend (local-fixture never reads it).
+    val storage =
+      if (backend != Backend.Aws) None
+      else
+        StorageSettingsLoader.loadRuntime(env, ConfigSource.Text(text)) match {
+          case Right(s) => Some(s)
+          case Left(es) =>
+            es.map(storageError).distinct.foreach(errors += _)
+            None
+        }
+    val aws = AwsBackendSettings(
+      checked("aws.use-neptune", "must be true or false")(c.getBoolean)(_ => true).getOrElse(true)
+    )
     val jobs = JobSettings(
       int("jobs.buckets", 1, 64),
       long("jobs.lease-ms", 1000L, 900000L),
@@ -243,7 +290,9 @@ object ServiceConfig {
         math.max(w._5, w._6),
         w._7
       ),
-      runtime
+      runtime,
+      storage,
+      aws
     )
     val es = errors.result()
     if (es.isEmpty) Right(cfg) else Left(es)

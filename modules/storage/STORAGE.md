@@ -99,8 +99,11 @@ and no Ohio or other Region selector.
   Parquet type, so nothing in `load` references parquet-mr or Hadoop classes.
 - `scholarchain.storage.parquet`: `ParquetRows` reader (parquet-mr, §8) mapping rows to core
   records by the core JSON field names, implementing `RecordSource`. The only package that
-  references parquet-mr or Hadoop classes; referenced only by `scholarchain.storage.cli`, which
-  wires it into the DynamoDB, entity-link and vector loaders. Its libraries are `Optional` scope
+  references parquet-mr or Hadoop classes. It is referenced by `scholarchain.storage.cli`, which
+  wires it into the DynamoDB, entity-link and vector loaders. Since St13-1 it is also referenced by
+  `runtime.LiveGraphRun` and `aws.AwsRuntimeStores` (default `ParquetGraphTables.sources`, §17.11)
+  through signatures free of Parquet types; services carries the libraries in compile scope
+  (B13-1). Its libraries are `Optional` scope
   (ruling O9, §8), so `rag`, `services` and their assemblies never get them.
 - `scholarchain.storage.cli`: `StorageLoadMain`: `verify`, `load-dynamodb`, `load-neptune`,
   `load-vectors`, `status`, `abandon-load` (§4.5) subcommands. Every subcommand that writes to AWS
@@ -115,6 +118,51 @@ Rules applied everywhere: loaders depend on ports only; core records, codecs (`J
 ID is ever created by storage. Each loader invocation is itself a run: a fresh `run1:` from core
 `RunIds`, a core `RunManifest` with `stage = "storage-load"`, `parentRunIds = [graph run]`, and
 `inputs`/`provenance.sourceRecordIds` copied from the load manifest's `ds1:` provenance.
+
+### 1.1 Credential mode and the live runtime stores (Phase 13, St13-1; decision H13-13)
+
+The `aws` bullet above is refined: clients are no longer built only from a named profile.
+
+- **`scholarchain.store.credentials = profile | container`** (environment variable
+  `SCHOLARCHAIN_STORE_CREDENTIALS`, through `ConfigLoader.envVarFor`; default `profile`).
+  `config.CredentialMode` holds the value. `aws.AwsClients.credentialsProvider(mode, profile)`
+  builds `ProfileCredentialsProvider(profile)` for `profile` (a blank profile is an
+  `IllegalArgumentException`, never a fallback) and `ContainerCredentialsProvider` for
+  `container` (the ECS task role through the container credential endpoint). The SDK default
+  chain is never used. Building a provider or a client sends no request.
+- **Clients take a provider.** `AwsClients.s3`, `dynamoDb`, `s3Vectors`, `sqs` and
+  `NeptuneData.client` each have an overload `(settings, credentials: AwsCredentialsProvider,
+  apiCallTimeout)`. The older overloads without a provider build one from the settings' mode.
+- **Two loaders of the settings.** `StorageSettingsLoader.load` is for CLIs and loaders. It
+  refuses `credentials = container` (an error on `scholarchain.store.credentials`) and requires
+  `profile` and `neptune.loader-role-arn`, as before. `StorageSettingsLoader.loadRuntime` is for
+  the runtime services. With `container` it needs neither `profile` nor `loader-role-arn`, and
+  each is validated when present and is the empty string when absent. With `profile` the profile
+  is required. Every other key and check is shared. Loaders still fail closed on runtime settings:
+  `NeptuneLoaderConfig.from` refuses an empty role ARN, and `credentialsProvider` refuses an
+  empty profile. `StorageLoadMain` and `EmbeddingCommands` keep `--profile`.
+- **Queue keys** (§16.4): `scholarchain.store.queue.embedding-url` and `.embedding-dlq-url`
+  (`SCHOLARCHAIN_STORE_QUEUE_EMBEDDING_URL`, `..._DLQ_URL`). They are optional, and they must be
+  set together or not at all. Each must be `https://sqs.<region>.amazonaws.com/<12 digits>/<name>`
+  in the configured Region, and the two must differ.
+- **`aws.AwsRuntimeStores`** (`AwsRuntimeStores(settings)`, or `new AwsRuntimeStores(settings,
+  RuntimeClientFactory)` with stub clients in tests) provides the following over the real
+  adapters:
+  - `table(suffix)`: `DynamoDbTable` on `<prefix>-<suffix>`.
+  - `objects`: `S3ObjectStore`.
+  - `vectors`: `S3VectorsStore` on `vectors.bucket`.
+  - `graph`: `NeptuneDataQuery`, with the API call bound `neptune.query-timeout-seconds`. No bulk
+    loader is exposed.
+  - `retrier` and `dynamoDbRetrier`.
+  - `registry(now)`, `vectorStore`, `graphRunStores` and `openGraphRun(...)` (§17.11).
+
+  One credentials provider is shared by all clients. Construction builds no client. Each client
+  is built on first use of its store (a role that never queries Neptune builds no Neptune
+  client), and `close()` closes the clients built so far. Tests: `AwsRuntimeStoresSuite`, on
+  stubs of the client interfaces.
+- Not verified: that `ContainerCredentialsProvider` resolves the task role inside the deployed
+  ECS task (no AWS call was made, H13-2). The task environment variables it reads are set by
+  ECS, not by Terraform `[U]`.
 
 ## 2. Ordinary S3
 
@@ -2507,9 +2555,64 @@ trait WorkQueue {
   its units counted `deadLettered`. A new ingest run re-plans it cheaply (completed units skip).
 - **Resume state** lives in the earlier attempts' RunLedger steps and, authoritatively, in the index
   (the `getVectors` check, §16.5). S3 holds only immutable manifests and per-attempt outcome logs.
-- A later `SqsWorkQueue`: lease → `ReceiveMessage` with a visibility timeout, ack →
-  `DeleteMessage`, `receiveCount` → `ApproximateReceiveCount`, dead letter → redrive policy `[U]`;
-  messages carry (manifest URI, header SHA-256, batch number). Not built (Experiment C open).
+- **Queue seam in the runner (St13-1).** The runner takes an `IngestQueueFactory` (constructor
+  parameter `queues`, default `IngestQueueFactory.manifest`; `EmbeddingCommands.ingest(...,
+  queues = ...)`). The factory opens an `IngestQueue` once the header, index checks and
+  earlier-attempt history have been read, and before any write. `IngestQueue` is a `WorkQueue`
+  plus `specs`, `resumed`, `deadLettered`, `remaining`, `counters` and `close()`, which takes the
+  bookkeeping that was hard-coded on `ManifestWorkQueue` out of the runner. Queue counters are
+  added to the attempt's counters with the prefix `queue.` (for SQS, `queue.sqs.*`).
+- **`aws.SqsWorkQueue`** (built in St13-1; tested only on a stub of the SDK `SqsClient`
+  interface, `SqsWorkQueueSuite`).
+  - **Message.** `embedding.BatchMessage` is one canonical JSON object:
+    `{"batch","format":"scholarchain-embedding-batch/v1","headerSha256","manifestUri"}`. It
+    carries no unit text, and the units follow from the header (`ManifestWorkQueue.specs`).
+  - **Producer.** `aws.SqsBatchProducer.enqueue(client, queueUrl, manifest, batches, retrier)`
+    sends `SendMessageBatch` groups of at most 10 (entry ID `b<n>`). Entries reported failed are
+    re-sent, at most 3 sends per group, then `SQS_SEND_FAILED`. A batch that the header does not
+    define is `UNKNOWN_BATCH`.
+  - **Lease** is `ReceiveMessage` (at most 10, `VisibilityTimeout`, long poll up to 20 s,
+    `ApproximateReceiveCount` requested). `receiveCount` is `ApproximateReceiveCount`, and a
+    batch is leased at most once per attempt. **Ack** is `DeleteMessage` of the receipt handle.
+  - **Heartbeat.** While a lease is held, `ChangeMessageVisibility(visibilityTimeout)` runs every
+    `heartbeatSeconds` (default 900 s visibility and a 300 s period) on a daemon scheduler
+    (`ScheduledHeartbeats`; tests use a manual one). It stops on ack, fail, release and
+    `close()`.
+  - **Fail.** If the failure is not retryable, or `receiveCount ≥ maxReceives` (the header
+    bound), the batch is **dead-lettered**: `SendMessage` of the same body to the DLQ URL, with
+    attributes `scholarchain-error`, `-source-message-id`, `-receive-count` and `-retryable`,
+    then `DeleteMessage`, giving `DeadLettered`. Otherwise the result is `Requeued`: the message
+    is left in flight and becomes receivable when its visibility lapses.
+  - **Release** (a fatal provider error) is `ChangeMessageVisibility(0)`. **SQS cannot release
+    without counting a receive.** The receive that leased the batch has already raised
+    `ApproximateReceiveCount`, so a released batch comes back with a count one higher than the
+    manifest queue would give it.
+  - **Duplicates are not processed.** A message for a batch that was acked or dead-lettered in
+    this attempt, or `SUCCEEDED` or dead-lettered in an earlier attempt (the ledger history), is
+    deleted (`duplicatesDeleted`). A second message for a batch leased in this attempt is neither
+    processed nor deleted (`duplicatesSkipped`). Each such receipt counts a receive.
+  - **Foreign and malformed messages** (another manifest URI or header SHA-256, a body that is
+    not v1, or a batch number the header does not define) are neither processed, deleted nor
+    changed. They reappear after the visibility timeout, and each receipt counts toward the
+    queue's redrive policy, if Terraform configures one `[U]`.
+  - **End of an attempt.** An attempt ends when `remaining` is empty, after `maxEmptyReceives`
+    (2) consecutive empty receives, or after `maxReceiveCalls` (100) receives in one `lease`.
+    Batches not received are reported `PENDING`, and the attempt is `UNITS_NOT_COMPLETED`. When
+    every batch is already resumed, no receive is sent at all, so duplicates from a producer
+    rerun stay queued until an attempt receives them or the queue's retention expires them.
+  - **Refusals.** `verify` with SQS is refused (`SQS_VERIFY_UNSUPPORTED`: `--verify` uses the
+    manifest queue), and so are invalid settings (`INVALID_QUEUE_SETTINGS`).
+    `SqsQueueSettings.from(settings)` requires both queue URLs (`QUEUE_NOT_CONFIGURED`).
+  - **Concurrency.** A single consumer is still assumed: the index occupant (§4.5) is the lock.
+    SQS adds delivery, not parallelism.
+- **Decided (H13-15):** `RagCorpusMain ingest --queue sqs` is run by the human in an approved
+  ingestion window, under a course embedding-ingest role with SQS grants on the queue and the
+  DLQ. The query worker stays on the DynamoDB job claim (§18.2), and there is no SQS interface
+  endpoint. The rag CLI flag and the Terraform queue, DLQ and role are other owners' work
+  (rag-engineer, infra-engineer).
+- Unverified `[U]`: SQS behaviour beyond the documented API (receive-count semantics on
+  `ChangeMessageVisibility(0)`, at-least-once duplicates, the long-poll bound). No AWS call was
+  made.
 
 ### 16.5 Runner (`embedding.EmbeddingIngestRunner`; A3-A15, G1-G3)
 
@@ -2997,7 +3100,59 @@ Everything in §17: the templates have run only on `FakeCypher` (its semantics a
 assumptions, §14 items 37-39), the S3 tables only through in-memory `RecordSource`s (no Parquet
 file was read by `ParquetGraphTables`), and `getMany` and `QueryAudits` only on
 `FakeKeyValueTable`. `NeptuneIT` does not yet run E1-E3, N1-N3, A1, W1 or W2; adding them is a
-follow-up before any live use.
+follow-up before any live use. (Since St13-1, `LiveGraphRunSuite` reads real Parquet
+researcher-metrics files through `ParquetGraphTables`, §17.11.)
+
+### 17.11 Opening the live graph run (`runtime.LiveGraphRun`, St13-1)
+
+`LiveGraphRun.open(registry, objects, retrier, graphRoot, stores, checkRunId, downloadParent =
+/tmp, maxRows = 50000, sources = ParquetGraphTables.sources, consistentWith = Vector())` composes
+the existing pieces. It writes no store. It fails closed, in this order:
+
+1. **Active run.** `ACTIVE` of `stores.activeStore`, which is `DYNAMODB#<table prefix>` (the
+   metric cache's `ACTIVE`, §4.2 and §15.2). Absent is `NO_ACTIVE_RUN`. Each store in
+   `consistentWith` must name the same run (`ACTIVE_RUN_MISMATCH`, or `NO_ACTIVE_RUN`), for
+   example `NEPTUNE#<cluster resource ID>`, which the caller passes when it knows the ID. The
+   active store's `RUN#` entry must be `LOADED` (`RUN_NOT_LOADED`).
+2. **Manifest URI.** The `RUN#<run>` registration of `stores.tablesStore`, which is
+   `DYNAMODB#<prefix>-entity-link-cache`. The entity-link loader is the only loader that
+   registers the `S3` load manifest (§4.2), and §4.2 already requires the runtime to check that
+   entry. The entry must exist (`TABLES_NOT_REGISTERED`) and be `LOADED` (`RUN_NOT_LOADED`), and
+   its `contentSha256` must match the registration fields
+   (`ArtifactRegistry.registeredRun`, `CONTENT_HASH_MISMATCH`).
+3. **Manifest.** `ManifestReader` with target `S3`. The SHA-256 of the bytes must be the
+   registered one (`MANIFEST_SHA_MISMATCH`), the manifest's run must be the active one
+   (`GRAPH_RUN_MISMATCH`), and its policy version must be the registered one
+   (`POLICY_VERSION_MISMATCH`).
+4. **Verification.** `S3ManifestVerifier` (marker, sizes and hashes, one streamed `GetObject`
+   per manifest file at startup) must reject nothing (`MANIFEST_VERIFICATION_FAILED`, which names
+   up to 5 reasons). `checkRunId` is the caller's startup run ID; it names the check in rejected
+   records.
+5. **Windows** are derived, not configured. They are the distinct `window=<label>` segments of
+   the manifest's `metrics/type=researcher-collaboration/` files under core `GraphLayout.dir`.
+   Only valid `TimeWindow` labels count (`all` and the windows of other tables do not), ordered
+   by start year, then end year. None is `NO_WINDOWS`. The policy version is
+   `manifest.policyVersion`.
+6. **Download directory.** A new temporary directory under `downloadParent` (`/tmp`, the only
+   writable path of the runtime task; `LOCAL_WRITE_FAILED`). The `GraphTableReader` reads through
+   `sources` (production `ParquetGraphTables.sources`, whose downloader hash-checks every file
+   again). Each downloaded file is deleted as soon as its rows are read, because the reader
+   caches rows per table and window. `close()` deletes the directory.
+
+The result holds `graphRunId`, `manifestRead` (URI, SHA-256, bytes), `manifest`, `windows`,
+`windowLabels`, `policyVersion`, `tables`, `downloadDir` and `verification`. These are the
+provenance of every row: each `TableRow` also names its file and SHA-256. The runtime package
+references `parquet.ParquetGraphTables` and `ParquetRows.downloader`, but no parquet-mr or Hadoop
+type (`ParquetIsolationSuite` still passes). Tests: `LiveGraphRunSuite` (real Parquet
+researcher-metrics files, fakes for S3 and DynamoDB, every refusal above except
+`LOCAL_WRITE_FAILED`, `POLICY_VERSION_MISMATCH` and `GRAPH_RUN_MISMATCH`, which are not tested).
+
+Open points:
+
+- No command sets `ACTIVE` yet (§15.2). Until a human-approved activation, every live
+  `open` returns `NO_ACTIVE_RUN`.
+- Startup verification reads every manifest file once. The cost and time for the real run's file
+  count are not measured `[U]`.
 
 ## 18. Phase 10 persistence and graph reads (S10-1; design as built)
 

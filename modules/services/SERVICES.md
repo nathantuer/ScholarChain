@@ -33,7 +33,7 @@ validators before the first store call.
 | Method and path | Scope | Service role | Success |
 |---|---|---|---|
 | `GET /healthz` | public | every role | 200 `{"status":"ok"}` (process alive; no dependency is called) |
-| `GET /readyz` | public | every role | 200 `{"status":"ready"}` when wired and both breakers are closed; else 503 `NOT_READY` |
+| `GET /readyz` | public | every role | 200 `{"status":"ready"}` when wired and both breakers are ready (`CircuitBreaker.readyNow`: closed, or open with the open window elapsed); else 503 `NOT_READY`; always 503 in a not-ready `aws` process (section 7) |
 | `GET /metrics` | `read` | every role, the worker included | 200 Prometheus text 0.0.4 (section 9) |
 | `POST /v1/query` | `query` | `query-api`, `local` | 200 synchronous answer (abstentions included, L9-3); 202 asynchronous job reference |
 | `GET /v1/jobs/{jobId}` | `query` or `read` | `jobs-api`, `local` | 200 job status |
@@ -193,7 +193,7 @@ codes not listed (store codes from a failed researcher resolution) map to `DOWNS
 | Store calls from the APIs (Jobs, Evidence, Graph, Explain, idempotency) | `store.timeout-ms` 5 s per call on the store-call pool (`store.threads` 16, no queue); `store.retries` 1 extra attempt, `store.backoff-ms` 100, **only** for retryable store error classes (throttling, server error, timeout); storage's retrier already retries inside each call (5 attempts, STORAGE.md §7). A graph page is at most `depth` one-hop queries (storage), each under this deadline as one call |
 | Workflow circuit breaker | opens after `breaker.failure-threshold` 5 consecutive downstream failures (502, 504, throttled 503); 503 `SERVICE_UNAVAILABLE` while open for `breaker.open-ms` 30 s; then one trial |
 | Read circuit breaker (SV10-2) | the same settings, separate state, on the Evidence, Graph and Explain store reads (`GuardedReads`): a 502, 504 or throttled 503 outcome counts, a typed answer (found, 404, 400 or 422 refusal) closes it, pool saturation releases a trial; while open, 503 `SERVICE_UNAVAILABLE` without reaching the store |
-| Readiness | 503 `NOT_READY` while either breaker is open |
+| Readiness | 503 `NOT_READY` while either breaker is open and its open window has not elapsed. `CircuitBreaker.readyNow` (SWO-2 MINOR-1, H13-14) is side-effect free: once the window has elapsed it is true (half open) without admitting or consuming the trial, so readiness recovers on a service that receives no traffic, and a probe never steals the trial from a real call. A not-ready `aws` process (section 7) is never ready |
 | Rate limit | per API key token bucket: `rate-limit.requests-per-second` 20, `burst` 40; 429 `RATE_LIMITED` |
 | HTTP | `http.handler-threads` 16, `http.handler-queue` 64; beyond them 429 `SERVICE_SATURATED` at once; `http.max-body-bytes` 64 KiB |
 | Graph exploration bounds | `depth` 1..3, `limit` 1..200, 1..5 edge types, frontier cap 1,000 nodes per hop (422), cursor at most 4,096 characters: storage's, checked before any query |
@@ -224,8 +224,11 @@ route's scope: 403 `FORBIDDEN`. Scopes: `query` for `POST /v1/query` and jobs; `
 evidence, graph and `/metrics` (D10-D9); `audit` for explain. `/healthz` and `/readyz` are public
 and reveal nothing but `ok`, `ready` or `NOT_READY`. The key ID is the idempotency caller scope and
 the access-log `keyId`. No raw key is configured, stored, logged or returned. Deployed: the hashes
-are a JSON array in the Secrets Manager secret `auth.keys-secret-arn`, injected by the container
-platform into the environment variable named by `auth.keys-env`; the services read only that
+are a JSON array in a Secrets Manager secret, injected by the container platform (the ECS task
+definition's `secrets` entry, which names the secret by ARN) into the environment variable named by
+`auth.keys-env` (`SCHOLARCHAIN_API_KEY_HASHES`). The deployed configuration sets no
+`auth.keys-secret-arn`, so it carries no ARN and no account ID (H13-7); the key stays optional and
+validated for local documentation. The services read only that
 variable (no Secrets Manager SDK, no new dependency). Once `auth.keys-env` is set, `auth.keys` is
 never read: a name that is not an environment variable name, or a variable that is absent from the
 environment, fails startup with a fixed error that names the setting only
@@ -239,7 +242,8 @@ one HTTP bearer security scheme per scope (`queryKey`, `readKey`, `auditKey`).
 
 ## 6. Configuration (`scholarchain.services`, example `scholarchain/services/application.example.conf`)
 
-Keys: `role`, `backend` (`local-fixture`; `aws` refused), `http.{host, port, handler-threads,
+Keys: `role`, `backend` (`local-fixture` or `aws`), `aws.use-neptune` (default `true`),
+`http.{host, port, handler-threads,
 handler-queue, max-body-bytes, backlog}`, `auth.{keys, keys-env, keys-secret-arn}`,
 `rate-limit.{requests-per-second, burst}`, `breaker.{failure-threshold, open-ms}` (both breakers),
 `store.{timeout-ms, retries, backoff-ms, threads}`, `query.{sync-timeout-ms, in-progress-stale-ms,
@@ -257,6 +261,47 @@ give that key's single message (for example `must be an integer in 1..512`). `ht
 non-blank string. In the example file `auth.keys-env` is commented out, because setting it without
 the variable fails startup.
 
+The rag block is read with the injected environment (`RuntimeSettings.load(text, env)`): only
+`SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID` and `SCHOLARCHAIN_RAG_BEDROCK_REGION`, and only onto an existing
+`bedrock` block; a set variable without that block is a startup error. The semantic-context stage
+switch is rag's `scholarchain.rag.runtime.semantic.enabled` (with `semantic.indexes`); the services
+add no second switch.
+
+### 6.1 The `aws` backend store section (SWO-1)
+
+With `backend = aws`, `ServiceConfig.load` also loads the `scholarchain.store` section of the same
+text through storage's `StorageSettingsLoader.loadRuntime(env, text)` (STORAGE.md section 1.1):
+each key `scholarchain.store.<a>.<b>` is overridden by the environment variable
+`SCHOLARCHAIN_STORE_<A>_<B>` (`ConfigLoader.envVarFor`), and `scholarchain.config-version` (1) by
+`SCHOLARCHAIN_CONFIG_VERSION`. Errors name the key and its variable only, never the value. With
+`local-fixture` the section is never read. `credentials` is `profile` (a named profile, local runs)
+or `container` (the ECS task role through `ContainerCredentialsProvider`, never the default chain;
+H13-13); `profile` and `neptune.loader-role-arn` are optional with `container`.
+
+**Deployed configuration** `src/main/resources/scholarchain/services/application.aws.conf`
+(build-engineer stages it in the image at `/app/config/application.conf`): `backend = "aws"`,
+`auth.keys-env = "SCHOLARCHAIN_API_KEY_HASHES"`, no `keys-secret-arn` and no account ID (H13-7),
+`credentials = "container"`, region and bucket Region `us-east-2`, table prefix
+`scholarchain-course`, vector bucket `scholarchain-course-vectors`, Neptune port 8182, rag
+`mode = "offline"`, `semantic.enabled = false`, `planner.llm-enabled = false`. The task must receive:
+
+| Variable | Roles | Meaning |
+|---|---|---|
+| `SCHOLARCHAIN_SERVICE_ROLE` | every role | the role (already set by Terraform) |
+| `SCHOLARCHAIN_SERVICES_CONFIG` | every role | `/app/config/application.conf` (already set) |
+| `SCHOLARCHAIN_API_KEY_HASHES` | every role | the key hashes, from the secret (already set by ARN) |
+| `SCHOLARCHAIN_STORE_ROOT` | every role | `s3://<bucket>/<prefix>` store root |
+| `SCHOLARCHAIN_STORE_GRAPH_ROOT` | every role | `s3://<bucket>/<prefix>` graph-run root |
+| `SCHOLARCHAIN_STORE_NEPTUNE_ENDPOINT` | every role | the Neptune cluster endpoint host |
+
+Every role needs the three store variables, because the store section is validated as a whole;
+only query-api, query-worker (root, graph root, endpoint) and graph-api (endpoint) use them at run
+time. Optional: `SCHOLARCHAIN_STORE_NEPTUNE_PORT`, `SCHOLARCHAIN_STORE_DYNAMODB_TABLE_PREFIX`,
+`SCHOLARCHAIN_STORE_VECTORS_BUCKET`, `SCHOLARCHAIN_STORE_REGION`,
+`SCHOLARCHAIN_STORE_BUCKET_REGION`. `SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID` and
+`SCHOLARCHAIN_RAG_BEDROCK_REGION` must **not** be set with this file (it has no `bedrock` block;
+live synthesis needs a configuration change and a human decision, H13-2).
+
 ## 7. Composition and dependency graph
 
 `Main` is the only main class, so the services jar keeps one `Main-Class` and the image's `java
@@ -267,6 +312,31 @@ first argument or `SCHOLARCHAIN_SERVICES_CONFIG`. Roles: `query-api`, `query-wor
 and the worker in one process, for the local fixture). Startup uses `RuntimeWorkflow.create` with
 the grammar-only `QueryPlanner` (no LLM planner can be passed, L9-7) and fails on any configuration
 error or when no key hash is configured.
+
+**`aws` backing (SWO-1, `Backing.aws`, `compose/AwsBacking.scala`).** Role-scoped, so each role
+calls only what its task role is granted (S13-1 M6). Every role builds the real repositories over
+`<prefix>-query-session` (jobs, idempotency, sessions, audits, traces) and `<prefix>-evidence-bundle`
+(bundles, evidence index; large bundles under the store root); building them sends nothing.
+
+| Role | At startup | Per request |
+|---|---|---|
+| query-api, query-worker | storage `LiveGraphRun.open` (registry `ACTIVE` of `DYNAMODB#<prefix>`, `RUN#` `LOADED`, the entity-link registration, the S3 manifest read and verified, windows), then rag `LiveRuntime.aws` (stages over the caches, the run's tables, Neptune when `aws.use-neptune`) | the workflow; records written to the tables the routes read |
+| graph-api | registry `ACTIVE` of `DYNAMODB#<prefix>` and its `RUN#` entry (`LOADED`); no graph run is opened | Neptune (G1, G2); the Neptune client is built on the first graph request |
+| jobs-api, evidence-api, explain-api | nothing | their tables (and S3 for a large bundle); no query runs (the runner refuses with `QUERY_NOT_SERVED`, unreachable because no query route is served) |
+| local | refused (exit 2): the all-routes role is `local-fixture` only | — |
+
+Refused at startup (exit 2), before any client exists: role `local`, and offline placeholder table
+names or roots (`OFFLINE_PLACEHOLDER_STORE`). **Not ready** (the store or the ACTIVE run is not
+usable now, for example `NO_ACTIVE_RUN` before the human-approved activation, `RUN_NOT_LOADED`, a
+manifest verification failure, a store error): `Main` logs one error line
+`service <role> is not ready: aws backing not composed: <reason> (<CODE>)`, serves only the ops
+endpoints (`ServiceApp.notReadyServer`: `/healthz` 200, `/readyz` 503 `NOT_READY`, `/metrics` with
+`read`; every other path 404 `NOT_FOUND`), runs no worker, and stays not ready until restarted (no
+in-process retry). Never a fallback to the fakes (H13-1): the aws path imports no testkit and
+`Backing.aws` refuses any backend other than `aws`. Tests use a test-only `AwsBackingPort` over the
+fakes (`AwsBackingSuite`); the production port is `AwsBackingPort.live` (storage
+`AwsRuntimeStores`). `Backing.close` (shutdown hook) deletes the graph run's download directory and
+closes the SDK clients.
 
 ```text
 query-api ──► QueryApi ──► QueryRunner ──► rag RuntimeWorkflow.runRequest ──► storage (graph, caches,
@@ -295,7 +365,13 @@ The read APIs read the same repositories the workflow writes (`RuntimeRecords` a
   key)`. Same key and request hash: the stored outcome replays (`Idempotent-Replayed: true`); a
   different hash: 409. Synchronous: the in-progress record is written first, the workflow runs once,
   then `markAnswered` or `markFailed` (every final status, transient ones included: a client
-  retries a replayed error with a new key). A second request while in progress: 409
+  retries a replayed error with a new key). **SWO-2 MINOR-2 (H13-14):** a replayed stored failure
+  whose code is retryable (`SERVICE_SATURATED`, `SERVICE_UNAVAILABLE`, `WORKFLOW_TIMEOUT`, the 502
+  and 504 downstream codes) keeps its code, status and `retryable = true`, but its message is the
+  fixed `ErrorCatalog.ReplayedRetryableMessage` (OpenAPI `x-replayed-retryable-message`): it is a
+  replayed outcome, and the request must be sent again with a new Idempotency-Key, because the same
+  key replays the same failure for the whole retention. `REQUEST_INTERRUPTED` keeps its own text,
+  which already says this. No storage change. A second request while in progress: 409
   `IDEMPOTENCY_IN_PROGRESS`. **Q6:** a record still in progress after `query.in-progress-stale-ms`
   (120 s, above the 30 s deadline) was left by a crash; the next request with that key closes it by
   one conditional `markFailed(500, REQUEST_INTERRUPTED)` and replays that error.
@@ -393,9 +469,14 @@ and codes must be documented for their operation. documentation-engineer only li
 
 - All tests run on storage's `FakeKeyValueTable` and `FakeGraph` with the placeholder
   `LocalFixture`, on `127.0.0.1` ephemeral ports. No AWS store, Secrets Manager injection, container
-  platform or load balancer was exercised. The `aws` backend is not wired (AWS integration deferred,
-  as for storage and rag); it refuses startup. The graph queries' openCypher features are `[U]`
-  against Neptune (STORAGE.md section 18.9).
+  platform or load balancer was exercised. The `aws` backend (Phase 13) is tested only through a
+  test-only port over the fakes; `AwsBackingPort.live`, container credentials, the IAM grants per
+  role and the startup cost of the manifest verification are unverified against AWS. The graph
+  queries' openCypher features are `[U]` against Neptune (STORAGE.md section 18.9).
+- A not-ready `aws` process does not retry its composition; it becomes ready only after a restart
+  (for example a new ECS deployment) once the ACTIVE run is usable. The Neptune `ACTIVE` item is not
+  checked against the DynamoDB one (`consistentWith` is empty; no Neptune cluster resource ID is
+  configured).
 - Deviations from the README contract: `queryId` is `qp1:` and `jobId` is `run1:` (D10-D3), not
   `qry-`/`job-`; no `answer.researchers` table (section 2); 405 and the 400 size cap (section 3);
   `QUERY_BOUND_EXCEEDED` is 422 (section 3); evidence `textS3Uri` and `textHash` are not stored

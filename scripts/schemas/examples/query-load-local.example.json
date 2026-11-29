@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest/v1",
+  "experimentId": "exp-d-query-load-local-c4",
+  "title": "Example: bounded local query load at concurrency 4 (no cloud, no cost)",
+  "hypothesis": "A local services process answers 40 synchronous queries at concurrency 4 with no 5xx and a p95 latency below the 30 s gateway limit.",
+  "environment": "local",
+  "region": "us-east-2",
+  "gitSha": "0000000000000000000000000000000000000000",
+  "datasetSnapshot": "local fixtures (replace with the graph run ID the server loaded, for example run1:<uuid>)",
+  "operation": "query-load",
+  "parameters": {
+    "target": "local",
+    "baseUrl": "http://127.0.0.1:8080",
+    "apiKeyEnv": "SCHOLARCHAIN_SMOKE_API_KEY",
+    "concurrency": 4,
+    "requests": 40,
+    "requestTimeoutSeconds": 35,
+    "questions": [
+      "How many coauthors does Alice Archer have?",
+      "Who are the most frequent collaborators of Alice Archer?"
+    ]
+  },
+  "limits": {
+    "maxDurationMinutes": 10,
+    "costCapUsd": 0,
+    "maxConcurrency": 4,
+    "maxRequests": 40
+  },
+  "metrics": {
+    "outputDir": "load-tests/runs",
+    "cloudwatchNamespaces": [],
+    "logGroups": []
+  }
+}

@@ -44,8 +44,9 @@ cost_guard  = "destroy-after-course"
 # table_prefix                = null            # not needed for course: null follows modules/naming (scholarchain-course, the `data` tables); set e.g. "scholarchain-it" only to scope to storage-it
 # vector_bucket_name          = null            # not needed for course: null follows modules/naming (scholarchain-course-vectors); set e.g. "scholarchain-it-vectors" only for storage-it
 # neptune_cluster_resource_id = null            # set from the `neptune` root output cluster_resource_id after its apply
-# model_invoke_enabled        = false           # true only with a human-approved model budget
+# model_invoke_enabled        = false           # generation only; true only with a human-approved model budget
 # generation_model_arns       = []              # approved model / inference-profile ARNs ([U], README section 13.9)
+# query_embedding_enabled     = false           # Titan V2 query embedding (semantic stage) only; paid per query; human budget approval (M5)
 
 # --- data (I12-2) -------------------------------------------------------------------------------------
 # stateful_protection_enabled = false           # PITR + deletion protection; must be true for cost_guard = "persistent"
@@ -57,7 +58,7 @@ cost_guard  = "destroy-after-course"
 # neptune_enabled             = false           # BILLABLE per hour; only for an approved window
 # stop_by_utc                 = "<YYYY-MM-DDTHH:MM:SSZ, approved stop time>"
 # engine_version              = "<exact version from describe-orderable-db-instance-options>"
-# parameter_group_family      = "neptune1.4"    # [U] must match the engine version
+# parameter_group_family      = null            # null (default) derives neptune<major>.<minor> from engine_version; an explicit value must equal it (H13-16)
 # instance_class              = "db.t4g.medium"
 # query_timeout_ms            = 15000
 # stateful_protection_enabled = false
@@ -66,7 +67,9 @@ cost_guard  = "destroy-after-course"
 # --- runtime (I12-2) ----------------------------------------------------------------------------------
 # image_tag                   = "<40-hex Git SHA of the pushed services image>"   # required
 # desired_counts              = { "query-api" = 0, "query-worker" = 0, "jobs-api" = 0, "evidence-api" = 0, "graph-api" = 0, "explain-api" = 0 }
-# services_backend_ready      = false           # true only after SWO-1 (aws backend + deployed config in the image)
+# services_backend_ready      = false           # true only for an image with the aws backend and deployed config (SWO-1), after the graph run is loaded and ACTIVE
+# base_state_path             = "../base/terraform.tfstate"      # read-only: run bucket (Phase 13 M1)
+# neptune_state_path          = "../neptune/terraform.tfstate"   # read-only: endpoint and port (Phase 13 M1)
 # container_insights          = "disabled"
 
 # --- workflow (I12-2) ---------------------------------------------------------------------------------

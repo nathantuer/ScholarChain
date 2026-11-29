@@ -170,6 +170,8 @@ object InfraSupport {
           |    if [ "$q" = "Account" ]; then echo "$acct"; else echo "arn:aws:sts::$acct:assumed-role/t12-stub-role/t12-session"; fi ;;
           |  "emr describe-cluster")
           |    case "$q" in
+          |      *starts_with*)
+          |        printf 'scholarchain:stage\thadoop\nscholarchain:jar-sha256\t%s\nscholarchain:code-version\tt13stubcode\n' "${STUB_JAR_SHA:-ab987654321098cdef0123456789abcdef0123456789abcdef0123456789abcd}" ;;
           |      *Tags*) printf '%s\t%s\t%s\t%s\n' "${STUB_CLUSTER_STATE:-RUNNING}" "${STUB_CLUSTER_TAG:-scholarchain}" "s3n://scholarchain-emr-run-t12stub/emr-logs/" "scholarchain-hadoop-run-t12" ;;
           |      *) printf 'TERMINATED\tALL_STEPS_COMPLETED\t16\n' ;;
           |    esac ;;
@@ -182,7 +184,17 @@ object InfraSupport {
           |      "Steps[0]"*) printf 's-T12STUBSTEP01\thadoop-run-3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5\tCOMPLETED\n' ;;
           |      *) printf 's-T12STUBSTEP01\thadoop-run-3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5\tCOMPLETED\tNone\n' ;;
           |    esac ;;
-          |  "emr describe-step") echo "COMPLETED" ;;
+          |  "emr describe-step")
+          |    if [ "$q" = "Step.Config" ]; then
+          |      if [ -n "${STUB_STEP_CONFIG:-}" ]; then cat "$STUB_STEP_CONFIG"
+          |      else echo '{"Jar":"command-runner.jar","Args":["hadoop","jar","/mnt/scholarchain/scholarchain-hadoop.jar","scholarchain.hadoop.pipeline.HadoopDriver","--config","s3://scholarchain-emr-run-t12stub/config/hadoop.conf"]}'; fi
+          |    else echo "COMPLETED"; fi ;;
+          |  "s3 cp")
+          |    last=""
+          |    for a in "$@"; do last="$a"; done
+          |    if [ "$last" != "-" ]; then echo "T13 aws stub: s3 cp only to standard output" >&2; exit 96; fi
+          |    if [ -n "${STUB_RUN_MANIFEST:-}" ]; then cat "$STUB_RUN_MANIFEST"
+          |    else printf '%s' '{"runId":"run1:3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5","stage":"hadoop","codeVersion":"t13stubcode","startedAt":"2026-11-27T00:00:00Z","inputs":[{"sourceType":"dblp","snapshot":"dblp-2026-11-01","uri":"s3://scholarchain-emr-run-t12stub/raw/dblp/dblp.xml.gz"}],"parentRunIds":["run1:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"],"parameters":{"blocking.max-group":"500"}}'; fi ;;
           |  "stepfunctions start-execution")
           |    echo "arn:aws:states:us-east-2:$acct:execution:scholarchain-course-bounded-pipeline:hadoop-j-T12STUBCLUSTER" ;;
           |  "stepfunctions describe-execution")
@@ -228,29 +240,36 @@ object InfraSupport {
     stub(
       "curl",
       failHook +
-        """method=GET out="" hdr="" url="" auth=no hdrline=""
+        """method=GET out="" hdr="" url="" auth=no hdrline="" wfmt="" idem="" data=""
           |while [ "$#" -gt 0 ]; do
           |  case "$1" in
           |    -X) method="$2"; shift 2 ;;
           |    -o) out="$2"; shift 2 ;;
           |    -D) hdr="$2"; shift 2 ;;
-          |    -w | --max-time | --data-binary) shift 2 ;;
+          |    -w) wfmt="$2"; shift 2 ;;
+          |    --data-binary) data="${2#@}"; shift 2 ;;
+          |    --max-time) shift 2 ;;
           |    -H)
-          |      if [ "$2" = "@-" ]; then
-          |        auth=yes
-          |        hdrline=$(cat)
-          |        printf '%s\n' "$hdrline" >> "$STUB_LOG_DIR/curl.stdin"
-          |      fi
+          |      case "$2" in
+          |        @-)
+          |          auth=yes
+          |          hdrline=$(cat)
+          |          printf '%s\n' "$hdrline" >> "$STUB_LOG_DIR/curl.stdin" ;;
+          |        Idempotency-Key:*) idem="${2#Idempotency-Key: }" ;;
+          |      esac
           |      shift 2 ;;
           |    -*) shift ;;
           |    *) url="$1"; shift ;;
           |  esac
           |done
+          |# Real curl sends a POST when --data-binary is given without -X (run-experiment.sh query load).
+          |if [ -n "$data" ] && [ "$method" = GET ]; then method=POST; fi
           |if [ -n "${STUB_CURL_EXIT:-}" ]; then echo "curl: ($STUB_CURL_EXIT) T12 stub transport failure" >&2; exit "$STUB_CURL_EXIT"; fi
           |path=$(printf '%s' "$url" | sed -E 's#^https?://[^/]+##')
           |qid="qp1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
           |status=500 body='{"error":"T12 stub: unexpected request"}'
           |ops="${STUB_OPS:-routed}"
+          |replayed=no
           |case "$method $path" in
           |  "GET /healthz") if [ "$ops" = routed ]; then status=200 body='{"status":"ok"}'; else status=404 body='{"message":"Not Found"}'; fi ;;
           |  "GET /readyz") if [ "$ops" = routed ]; then status=200 body='{"status":"ready"}'; else status=404 body='{"message":"Not Found"}'; fi ;;
@@ -258,13 +277,43 @@ object InfraSupport {
           |  "POST /v1/query")
           |    if [ "$auth" = no ]; then status=401 body='{"error":"unauthorized"}'
           |    elif [ "${STUB_CURL_MODE:-ok}" = reflect ]; then status=500 body="{\"error\":\"server echoed: $hdrline\"}"
+          |    elif [ -n "$idem" ]; then
+          |      # T13-1: an in-memory model of the OpenAPI IdempotencyKey contract (state in the log dir).
+          |      printf '%s\n' "$idem" >> "$STUB_LOG_DIR/curl.idempotency-keys"
+          |      bodysum=$(cksum < "$data" | awk '{print $1}')
+          |      st="$STUB_LOG_DIR/idem.$(printf '%s' "$idem" | cksum | awk '{print $1}')"
+          |      if [ ! -f "$st" ]; then
+          |        echo "$bodysum" > "$st"; status=200 body="{\"queryId\":\"$qid\"}"
+          |      elif [ "$(cat "$st")" = "$bodysum" ]; then
+          |        case "${STUB_IDEM:-ok}" in
+          |          noreplay) status=200 body="{\"queryId\":\"$qid\"}" ;;
+          |          otherid) status=200 replayed=yes body='{"queryId":"qp1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34"}' ;;
+          |          inprogress)
+          |            if [ ! -f "$st.busy" ]; then : > "$st.busy"; status=409 body='{"error":"IDEMPOTENCY_IN_PROGRESS","retryable":true}'
+          |            else status=200 replayed=yes body="{\"queryId\":\"$qid\"}"; fi ;;
+          |          *) status=200 replayed=yes body="{\"queryId\":\"$qid\"}" ;;
+          |        esac
+          |      else
+          |        case "${STUB_IDEM:-ok}" in
+          |          conflictretryable) status=409 body='{"error":"IDEMPOTENCY_CONFLICT","retryable":true}' ;;
+          |          conflictaccepted) status=200 body="{\"queryId\":\"$qid\"}" ;;
+          |          *) status=409 body='{"error":"IDEMPOTENCY_CONFLICT","retryable":false}' ;;
+          |        esac
+          |      fi
           |    else status=200 body="{\"queryId\":\"$qid\"}"; fi ;;
           |  "GET /v1/queries/$qid/evidence") status=200 body="{\"queryId\":\"$qid\",\"evidence\":[{\"evidenceId\":\"ev1:t12stub\"}]}" ;;
           |  "GET /v1/evidence/ev1:t12stub") status=200 body='{"evidenceId":"ev1:t12stub"}' ;;
           |esac
-          |if [ -n "$hdr" ]; then printf 'HTTP/1.1 %s T12\r\nX-Trace-Id: run1:0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0\r\nContent-Type: application/json\r\n\r\n' "$status" > "$hdr"; fi
+          |if [ -n "$hdr" ]; then
+          |  { printf 'HTTP/1.1 %s T12\r\nX-Trace-Id: run1:0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0\r\nContent-Type: application/json\r\n' "$status"
+          |    if [ "$replayed" = yes ]; then printf 'Idempotent-Replayed: true\r\n'; fi
+          |    printf '\r\n'; } > "$hdr"
+          |fi
           |if [ -n "$out" ]; then printf '%s' "$body" > "$out"; fi
-          |printf '%s' "$status"
+          |case "$wfmt" in
+          |  *time_total*) printf '%s,0.010,0.005' "$status" ;;
+          |  *) printf '%s' "$status" ;;
+          |esac
           |""".stripMargin
     )
 

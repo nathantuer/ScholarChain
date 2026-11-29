@@ -329,7 +329,8 @@ final class QueryApi(
           case Right(body) => Reply.Json(200, body, trace)
           case Left(x) => err(x, trace)
         }
-      case (Some(_), _, Some(code)) => err(ErrorCatalog(code), trace)
+      // SWO-2 MINOR-2: a stored retryable failure says it is a replay and asks for a new key.
+      case (Some(_), _, Some(code)) => err(ErrorCatalog.replayed(code), trace)
       case _ => err(ErrorCatalog("INTERNAL_ERROR"), trace)
     }
     replayed(reply)

@@ -39,6 +39,10 @@ locals {
 
   embedding_model_arn = "arn:${local.partition}:bedrock:${local.region}::foundation-model/${var.embedding_model_id}"
 
+  # The `workflow` root's queues (H13-15), from modules/naming; this root never reads workflow state.
+  embedding_queue_arn = "arn:${local.partition}:sqs:${local.region}:${local.account_id}:${module.naming.embedding_queue_name}"
+  embedding_dlq_arn   = "arn:${local.partition}:sqs:${local.region}:${local.account_id}:${module.naming.embedding_dlq_name}"
+
   any_role_enabled = var.loader_role_enabled || var.embedding_ingest_enabled
 }
 

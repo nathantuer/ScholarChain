@@ -90,7 +90,8 @@ final class EmbeddingIngestRunner(
     retrier: Retrier,
     embedRetrier: Retrier,
     now: () => String,
-    config: IngestConfig
+    config: IngestConfig,
+    queues: IngestQueueFactory = IngestQueueFactory.manifest
 ) {
 
   import EmbeddingIngestRunner.*
@@ -142,7 +143,7 @@ final class EmbeddingIngestRunner(
     val startedAt = now()
     val dynamo0 = config.dynamoDbRequests.map(_())
     var ledgerStarted = false
-    var queueOpt: Option[ManifestWorkQueue] = None
+    var queueOpt: Option[IngestQueue] = None
     var providerCode: Option[String] = None
     val h = m.header
     c.set("unitsPlanned", h.unitCount.toLong)
@@ -208,7 +209,9 @@ final class EmbeddingIngestRunner(
           Stop("HISTORY_READ_FAILED", s"${IssueCodes.code(e)}: ${IssueCodes.message(e)}")
         )
       )
-      val queue = new ManifestWorkQueue(new ManifestParts(objects, retrier, m), earlier, verify)
+      val queue = ok(
+        store(queues.open(new ManifestParts(objects, retrier, m), earlier, verify))
+      )
       queueOpt = Some(queue)
       c.set(
         "earlierRejected",
@@ -364,6 +367,11 @@ final class EmbeddingIngestRunner(
         leases = ok(store(queue.lease(1)))
       }
       Right(())
+    }
+    // Stop queue background work (SQS heartbeats) and add its counters (section 16.4).
+    queueOpt.foreach { q =>
+      q.close()
+      q.counters.foreach((k, v) => c.set(s"queue.$k", v))
     }
     // Batches never reached in this attempt (after a stop), reported by range, not per unit.
     val unreached = queueOpt.fold(Vector.empty[BatchSpec]) { q =>

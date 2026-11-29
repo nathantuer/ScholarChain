@@ -146,9 +146,23 @@ class BoundedPipelineScriptSuite extends FunSuite {
     Vector("s3api", "list-objects-v2")
   )
 
+  /**
+   * T13-1 (I13-2 record step): `s3 cp` is allowed only as the read of the run manifest to standard
+   * output (`... s3://<run bucket>/output/... -`), never a download to disk or an upload.
+   */
+  private def isManifestRead(c: Vector[String]): Boolean =
+    c.take(2) == Vector("s3", "cp") && c.lastOption.contains("-") &&
+      c.count(_.startsWith("s3://")) == 1 &&
+      c.exists(a =>
+        a.startsWith("s3://scholarchain-emr-run-t12stub/output/") && a.endsWith(".json")
+      )
+
   private def assertOnlyAllowedAws(sb: Sandbox): Unit =
     sb.calls("aws").foreach { c =>
-      assert(allowedAws.contains(c.take(2)), s"aws operation outside the allowed set: ${show(c)}")
+      assert(
+        allowedAws.contains(c.take(2)) || isManifestRead(c),
+        s"aws operation outside the allowed set: ${show(c)}"
+      )
     }
 
   private def assertMarkers(r: Run): Unit = {
@@ -531,5 +545,121 @@ class BoundedPipelineScriptSuite extends FunSuite {
     assertEquals(r.exit, 2, r.describe)
     assert(r.stdout.contains("STEP arguments BEGIN"), r.describe)
     assertMarkers(r)
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // T13-1 items 3 and 7: the record step (I13-2; README Phase 13 item 6)
+  // ----------------------------------------------------------------------------------------------
+
+  /** The step configurations emr-run/main.tf builds (timeout wrapper, then the entry point). */
+  private val hadoopStep =
+    """{"Jar":"command-runner.jar","Args":["timeout","--kill-after=120","2700","hadoop","jar","/tmp/scholarchain-hadoop-run-x.jar","scholarchain.hadoop.pipeline.HadoopDriver","--config","/tmp/scholarchain-hadoop-run-x.conf","--input","dblp:dblp-2026-11-01:s3a://scholarchain-emr-run-t12stub/raw/dblp.xml.gz","--run-id","run1:3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5"]}"""
+  private val sparkStep =
+    """{"Jar":"command-runner.jar","Args":["timeout","--kill-after=120","2700","spark-submit","--master","yarn","--deploy-mode","client","--class","scholarchain.spark.GraphRun","s3://scholarchain-emr-run-t12stub/jars/scholarchain-spark-abc.jar","--config","s3://scholarchain-emr-run-t12stub/config/graph.conf"]}"""
+  private val erStep =
+    """{"Jar":"command-runner.jar","Args":["spark-submit","--class","scholarchain.er.ResolveRun","s3://scholarchain-emr-run-t12stub/jars/scholarchain-entity-resolution-abc.jar"]}"""
+
+  private def recordRun(stepJson: String, name: String): (Sandbox, Run, String) = {
+    val sb = newSandbox(s"rbp-record-$name")
+    val step = write(sb.root.resolve("fixtures/step.json"), stepJson)
+    val rec = sb.root.resolve("records/run-record.txt")
+    Files.createDirectories(rec.getParent)
+    val r = run(
+      sb,
+      args(extra = Seq("--record-file", rec.toString)),
+      Map("STUB_STEP_CONFIG" -> step.toString)
+    )
+    (sb, r, if (Files.exists(rec)) read(rec) else "")
+  }
+
+  test("run-bounded-pipeline.sh record: snapshot, run IDs, configuration, entry point, outputs") {
+    assume(realJq.nonEmpty, "no jq on this machine")
+    val (sb, r, rec) = recordRun(hadoopStep, "hadoop")
+    assertEquals(r.exit, 0, r.describe)
+    assertMarkers(r)
+    assertOnlyAllowedAws(sb)
+    assert(r.stdout.contains("STEP record OK"), r.describe)
+    Vector(
+      "format=scholarchain-pipeline-run-record/v1",
+      "stage=hadoop environment=course region=us-east-2 cluster=j-T12STUBCLUSTER",
+      s"approval=$Approval cost-cap-usd=3.00",
+      "main-step=s-T12STUBSTEP01 name=hadoop-run-3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5",
+      "run-id=run1:3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5",
+      // The jar SHA-256 tag keeps every digit (a 12-digit run between hex letters).
+      "CONFIG tag scholarchain:jar-sha256=ab987654321098cdef0123456789abcdef0123456789abcdef0123456789abcd",
+      "ENTRY-POINT step-jar=command-runner.jar artifact=/tmp/scholarchain-hadoop-run-x.jar main-class=scholarchain.hadoop.pipeline.HadoopDriver",
+      "ENTRY-ARGS [\"timeout\",",
+      "RUN-ID run1:3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5 stage=hadoop code-version=t13stubcode",
+      "DATASET-SNAPSHOT source=dblp snapshot=dblp-2026-11-01 uri=s3://scholarchain-emr-run-t12stub/raw/dblp/dblp.xml.gz",
+      "PARENT-RUN-ID run1:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "CONFIG parameter blocking.max-group=500",
+      "OUTPUT s3://scholarchain-emr-run-t12stub/output/hadoop/ run=run-3f2a8c1e-5b7d-4e9f-a1c3-d5e7f9b1c3a5 objects=7",
+      "OUTPUT completion s3://scholarchain-emr-run-t12stub/output/hadoop/",
+      "present=1",
+      "recorded-at="
+    ).foreach(f => assert(rec.contains(f), s"record lacks '$f'\n$rec"))
+    // RUN-MANIFEST: the manifest URI and the SHA-256 of exactly the bytes read.
+    val manifestCall =
+      sb.calls("aws").find(_.take(2) == Vector("s3", "cp")).getOrElse(fail("no read"))
+    val uri = manifestCall.find(_.startsWith("s3://")).get
+    assert(rec.contains(s"RUN-MANIFEST $uri sha256="), rec)
+    assert("""RUN-MANIFEST \S+ sha256=[0-9a-f]{64}\n""".r.findFirstIn(rec).nonEmpty, rec)
+    // The record is the printed one (redacted), and no account digits are in it.
+    assert(!rec.contains(FakeAccount), rec)
+    rec.linesIterator.filter(_.startsWith("ENTRY-POINT")).foreach(l => assert(r.stdout.contains(l)))
+  }
+
+  test(
+    "run-bounded-pipeline.sh record: spark --class and the ER jar's named class (no Main-Class)"
+  ) {
+    assume(realJq.nonEmpty, "no jq on this machine")
+    val (_, r1, rec1) = recordRun(sparkStep, "spark")
+    assertEquals(r1.exit, 0, r1.describe)
+    assert(
+      rec1.contains(
+        "ENTRY-POINT step-jar=command-runner.jar artifact=s3://scholarchain-emr-run-t12stub/jars/scholarchain-spark-abc.jar main-class=scholarchain.spark.GraphRun"
+      ),
+      rec1
+    )
+    val (_, r2, rec2) = recordRun(erStep, "er")
+    assertEquals(r2.exit, 0, r2.describe)
+    assert(rec2.contains("main-class=scholarchain.er.ResolveRun"), rec2)
+    assert(
+      rec2.contains(
+        "artifact=s3://scholarchain-emr-run-t12stub/jars/scholarchain-entity-resolution-abc.jar"
+      ),
+      rec2
+    )
+  }
+
+  test("run-bounded-pipeline.sh refuses an existing --record-file or a missing folder (exit 2)") {
+    val sb = newSandbox("rbp-record-exists")
+    val existing = write(sb.root.resolve("records/old.txt"), "an earlier record\n")
+    val r = run(sb, args(extra = Seq("--record-file", existing.toString)))
+    assertEquals(r.exit, 2, r.describe)
+    assert(r.stderr.contains("exists; records are never overwritten"), r.describe)
+    assertEquals(read(existing), "an earlier record\n")
+    val r2 = run(sb, args(extra = Seq("--record-file", sb.root.resolve("no-dir/x.txt").toString)))
+    assertEquals(r2.exit, 2, r2.describe)
+    assertMarkers(r2)
+    assertEquals(sb.calls("aws"), Vector.empty)
+  }
+
+  test(
+    "run-bounded-pipeline.sh: a missing completion object still writes the record, then exit 1"
+  ) {
+    assume(realJq.nonEmpty, "no jq on this machine")
+    val sb = newSandbox("rbp-record-nomarker")
+    val rec = sb.root.resolve("records/r.txt")
+    Files.createDirectories(rec.getParent)
+    val r = run(
+      sb,
+      args(extra = Seq("--record-file", rec.toString)),
+      Map("STUB_FAIL" -> "aws s3api head-object", "STUB_FAIL_EXIT" -> "254")
+    )
+    assertEquals(r.exit, 1, r.describe)
+    assertMarkers(r)
+    assert(Files.exists(rec), s"no record for a failed run\n${r.describe}")
+    assert(read(rec).contains("present=0"), read(rec))
   }
 }

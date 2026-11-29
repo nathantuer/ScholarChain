@@ -55,8 +55,9 @@ locals {
   vector_bucket_arn = "arn:${local.partition}:s3vectors:${local.region}:${local.account_id}:bucket/${local.vector_bucket_name}"
   index_arns        = [for n in var.production_index_names : "${local.vector_bucket_arn}/index/${n}"]
 
+  # Two separate grants since Phase 13 M5 (runtime-roles.tf): generation_model_arns behind
+  # model_invoke_enabled, this ARN behind query_embedding_enabled.
   embedding_model_arn = "arn:${local.partition}:bedrock:${local.region}::foundation-model/${var.embedding_model_id}"
-  model_arns          = concat(var.generation_model_arns, [local.embedding_model_arn])
 
   neptune_db_arn = var.neptune_cluster_resource_id == null ? null : "arn:${local.partition}:neptune-db:${local.region}:${local.account_id}:${var.neptune_cluster_resource_id}/*"
 

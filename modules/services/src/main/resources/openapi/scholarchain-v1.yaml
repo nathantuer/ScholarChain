@@ -77,6 +77,7 @@
     "WINDOW_NOT_COMPUTED": {"status": 422, "retryable": false, "message": "No computed graph window covers the requested years."},
     "WORKFLOW_TIMEOUT": {"status": 504, "retryable": true, "message": "The query workflow did not finish within its time limit."}
   },
+  "x-replayed-retryable-message": "This is the replayed outcome of an earlier request with this Idempotency-Key, which failed with a retryable error; send the request again with a new Idempotency-Key.",
   "paths": {
     "/healthz": {
       "get": {
@@ -100,7 +101,7 @@
       "get": {
         "tags": ["ops"],
         "operationId": "readyz",
-        "summary": "Readiness: dependencies wired at startup and every circuit breaker closed. Reveals no configuration, key, version or dependency name.",
+        "summary": "Readiness: dependencies wired at startup and every circuit breaker ready (closed, or open with its open window elapsed, so the next call is the half-open trial; the probe itself admits no trial). A process whose aws backing could not be composed at startup (for example no ACTIVE graph run) serves only the ops endpoints and is never ready. Reveals no configuration, key, version or dependency name.",
         "security": [],
         "x-error-codes": ["NOT_READY", "SERVICE_SATURATED", "INTERNAL_ERROR"],
         "responses": {
@@ -406,7 +407,7 @@
       "auditKey": {"type": "http", "scheme": "bearer", "description": "A static API key with scope audit (explain)."}
     },
     "parameters": {
-      "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": false, "description": "1..255 visible ASCII characters, sent at most once (a second Idempotency-Key header is 400 DUPLICATE_HEADER); the same key with the same request replays the stored outcome (24 h retention), with another request 409.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}},
+      "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": false, "description": "1..255 visible ASCII characters, sent at most once (a second Idempotency-Key header is 400 DUPLICATE_HEADER); the same key with the same request replays the stored outcome (24 h retention), with another request 409. A replayed synchronous failure whose code is retryable (for example SERVICE_SATURATED, SERVICE_UNAVAILABLE, WORKFLOW_TIMEOUT) keeps its code, status and retryable = true but carries the fixed text x-replayed-retryable-message instead of the catalog text: resending with the same key replays the same failure, so the client must send the request again with a new Idempotency-Key (REQUEST_INTERRUPTED keeps its own catalog text, which says the same).", "schema": {"type": "string", "minLength": 1, "maxLength": 255}},
       "JobId": {"name": "jobId", "in": "path", "required": true, "description": "A run1: request run ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^run1:[0-9a-f-]{36}$"}},
       "EvidenceId": {"name": "evidenceId", "in": "path", "required": true, "description": "An ev1: evidence ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^ev1:[0-9a-f]{64}$"}},
       "QueryId": {"name": "queryId", "in": "path", "required": true, "description": "A qp1: query ID, as one percent-encoded path segment (the pattern applies to the decoded value).", "schema": {"type": "string", "pattern": "^qp1:[0-9a-f]{64}$"}},

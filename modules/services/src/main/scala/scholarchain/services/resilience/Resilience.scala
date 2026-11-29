@@ -66,8 +66,22 @@ final class CircuitBreaker(failureThreshold: Int, openMillis: Long, now: () => I
   /** Releases an admitted call that never reached the dependency (for example saturation). */
   def release(): Unit = synchronized { trialInFlight = false }
 
-  /** True when the breaker is closed (readiness). */
+  /** True when the breaker is closed. */
   def isClosed: Boolean = synchronized(openedAt.isEmpty)
+
+  /**
+   * Readiness (`/readyz`, review SWO-2 MINOR-1, H13-14): true when the breaker is closed, or when
+   * it is open and its open window has elapsed (half open: the next call would be admitted as the
+   * trial). Side-effect free: it admits no trial and changes no state, so a readiness probe never
+   * consumes the half-open trial, and readiness no longer stays latched false on a service that
+   * receives no traffic after the window (the previous `isClosed` latch).
+   */
+  def readyNow: Boolean = synchronized {
+    openedAt match {
+      case None => true
+      case Some(t) => !now().isBefore(t.plusMillis(openMillis))
+    }
+  }
 }
 
 /**

@@ -21,7 +21,7 @@
 #     --cost-cap-usd <dollars, e.g. 3.00> --max-duration-minutes <10..240> \
 #     [--cluster-bound-minutes <10..240>] \
 #     [--poll-seconds 60] [--termination-timeout-minutes 20] [--output-prefix output/hadoop] \
-#     [--fetch-dest <new local folder>] [--state-machine-arn <arn>] [--dry-run]
+#     [--fetch-dest <new local folder>] [--state-machine-arn <arn>] [--record-file <new file>] [--dry-run]
 #
 # --approval-ref names an existing file under docs/agent-runs/ (scripts/lib/common.sh).
 #
@@ -64,6 +64,17 @@
 #                 <output-prefix>/curated/run-manifests/...; graph: graph/run=<label>/
 #                 _RUN_COMPLETE.json) and the object count of the run; with --fetch-dest a
 #                 download into a new local folder (graph: scripts/emr-fetch-results.sh).
+#                 A missing completion object prints the FAIL marker here; the record step
+#                 still runs, then the script exits 1.
+#   record        (work order I13-2; HD-12) read-only: the cluster's scholarchain:* tags (run
+#                 IDs, jar key and SHA-256, config key, code version, input count), the main
+#                 step's configuration (ENTRY-POINT: step jar, artifact jar, Main-Class, i.e. the
+#                 class after `hadoop jar <jar>` or after `--class`; ENTRY-ARGS: the full argument
+#                 list), the run manifest (core RunManifest: RUN-ID, DATASET-SNAPSHOT per input
+#                 with source, snapshot and URI, PARENT-RUN-ID, CONFIG parameters, and its
+#                 SHA-256; hadoop: the completion object itself; graph: graph/run=<label>/
+#                 run-manifest.json), and the OUTPUT locations. Printed redacted; with
+#                 --record-file (a new file) also written, redacted.
 #
 # --dry-run prints every AWS command and runs none.
 #
@@ -85,7 +96,7 @@ readonly HADOOP_STEPS_BOUND_S=$((2 * (300 + 30) + (120 + 10) + (2700 + 120)))
 readonly GRAPH_STEPS_BOUND_S=$((2700 + 120))
 
 stage="" cluster_id="" environment="" approval="" cost_cap="" max_minutes="" fetch_dest=""
-poll_s=60 term_minutes=20 output_prefix="" sm_arn="" cluster_bound_arg=""
+poll_s=60 term_minutes=20 output_prefix="" sm_arn="" cluster_bound_arg="" record_file=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --stage) sc_need_value "$@"; stage="$2"; shift 2 ;;
@@ -100,6 +111,7 @@ while [ "$#" -gt 0 ]; do
     --output-prefix) sc_need_value "$@"; output_prefix="$2"; shift 2 ;;
     --fetch-dest) sc_need_value "$@"; fetch_dest="$2"; shift 2 ;;
     --state-machine-arn) sc_need_value "$@"; sm_arn="$2"; shift 2 ;;
+    --record-file) sc_need_value "$@"; record_file="$2"; shift 2 ;;
     --dry-run) SC_DRY_RUN=1; shift ;;
     -h | --help) sc_usage; exit 0 ;;
     *) sc_usage_error "unknown argument: $1" ;;
@@ -129,6 +141,10 @@ fi
 printf '%s' "$output_prefix" | grep -Eq '^output/[A-Za-z0-9._/-]*[A-Za-z0-9_-]$' || sc_usage_error "--output-prefix must start with output/ and not end with /"
 case "/$output_prefix/" in *//* | */../* | */./*) sc_usage_error "'..', '.' and '//' segments are not allowed in --output-prefix" ;; esac
 if [ -n "$fetch_dest" ] && [ -e "$fetch_dest" ]; then sc_usage_error "--fetch-dest $fetch_dest exists; choose a new folder"; fi
+if [ -n "$record_file" ]; then
+  [ ! -e "$record_file" ] || sc_usage_error "--record-file $record_file exists; records are never overwritten"
+  [ -d "$(dirname "$record_file")" ] || sc_usage_error "--record-file: folder $(dirname "$record_file") does not exist"
+fi
 if [ -n "$sm_arn" ]; then
   printf '%s' "$sm_arn" | grep -Eq "^arn:aws:states:$SC_REGION:[0-9]{12}:stateMachine:$(sc_state_machine_name "$environment")$" \
     || sc_usage_error "--state-machine-arn must be the $(sc_state_machine_name "$environment") state machine in $SC_REGION"
@@ -325,8 +341,77 @@ if [ -n "$fetch_dest" ]; then
       --exclude '*' --include "*run=$label/*"
   fi
 fi
-if [ "$marker_ok" -eq 0 ]; then sc_fail 1 "completion object s3://$bucket/$marker_key is missing: the stage did not publish (see the step logs)"; fi
+if [ "$marker_ok" -eq 0 ]; then
+  # Reported now; the run record below is still written, then the script fails (exit 1).
+  printf 'STEP results FAIL exit=1 completion object s3://%s/%s is missing (the record follows)\n' "$bucket" "$marker_key" | sc_redact
+else
+  sc_ok
+fi
+
+# --- record -----------------------------------------------------------------------------------
+# I13-2 (README Phase 13 item 6; HD-12): dataset snapshot, run IDs, configuration, artifact entry
+# point (jar, Main-Class and arguments of the main step) and output locations. Read-only: cluster
+# tags and the main step (describe-cluster, describe-step), the run manifest (s3 cp to standard
+# output, never to disk). Printed redacted; with --record-file also written (redacted).
+sc_step record "run record (read-only)"
+if [ "$stage" = "hadoop" ]; then manifest_key="$marker_key"; else manifest_key="$output_prefix/graph/run=$label/run-manifest.json"; fi
+sc_capture ctags "scholarchain:stage"$'\t'"$stage"$'\n'"scholarchain:jar-key"$'\t'"<jar key>"$'\n'"scholarchain:jar-sha256"$'\t'"<64-hex>" \
+  aws emr describe-cluster --region "$SC_REGION" --cluster-id "$cluster_id" \
+  --query 'Cluster.Tags[?starts_with(Key, `scholarchain:`)].[Key, Value]' --output text
+sc_capture step_cfg '{"Jar":"command-runner.jar","Args":["<dry-run>"]}' \
+  aws emr describe-step --region "$SC_REGION" --cluster-id "$cluster_id" --step-id "$step_id" \
+  --query 'Step.Config' --output json
+manifest_json=""
+if [ "$marker_ok" -eq 1 ] || [ "$stage" = "graph" ]; then
+  sc_try_capture manifest_json '{"runId":"<dry-run>","stage":"<stage>","codeVersion":"<v>","startedAt":"<t>","inputs":[],"parentRunIds":[],"parameters":{}}' \
+    aws s3 cp --region "$SC_REGION" "s3://$bucket/$manifest_key" - || sc_warn "run manifest s3://$bucket/$manifest_key not readable: $SC_LAST_ERR"
+fi
+{
+  echo "format=scholarchain-pipeline-run-record/v1"
+  echo "stage=$stage environment=$environment region=$SC_REGION cluster=$cluster_id cluster-name=$cname"
+  echo "approval=$approval cost-cap-usd=$cost_cap worst-case-usd=$worst cluster-bound-minutes=$cluster_bound_minutes"
+  echo "execution=$exec_arn status=$exec_status"
+  echo "main-step=$step_id name=$step_name label=$label run-id=run1:${label#run-}"
+  while IFS=$'\t' read -r tk tv; do
+    [ -n "$tk" ] || continue
+    echo "CONFIG tag $tk=$tv"
+  done <<< "$ctags"
+  step_jar=$(printf '%s' "$step_cfg" | jq -r '.Jar // "unknown"' 2> /dev/null || echo unknown)
+  step_args=$(printf '%s' "$step_cfg" | jq -c '.Args // []' 2> /dev/null || echo '[]')
+  # Entry point: `hadoop jar <jar> <class>` (HadoopDriver) or `spark-submit --class <class> ... <jar>`.
+  entry_class=$(printf '%s' "$step_args" | jq -r '(index("jar")) as $j | (index("--class")) as $c | if $c != null then .[$c + 1] elif $j != null then .[$j + 2] else "unknown" end' 2> /dev/null || echo unknown)
+  entry_jar=$(printf '%s' "$step_args" | jq -r '(index("jar")) as $j | if $j != null then .[$j + 1] else ([.[] | select(endswith(".jar"))] | last // "unknown") end' 2> /dev/null || echo unknown)
+  echo "ENTRY-POINT step-jar=$step_jar artifact=$entry_jar main-class=$entry_class"
+  echo "ENTRY-ARGS $step_args"
+  if [ -n "$manifest_json" ]; then
+    echo "RUN-MANIFEST s3://$bucket/$manifest_key sha256=$(printf '%s' "$manifest_json" | { shasum -a 256 2> /dev/null || sha256sum; } | awk '{print $1}')"
+    printf '%s' "$manifest_json" | jq -r '"RUN-ID \(.runId // "unknown") stage=\(.stage // "unknown") code-version=\(.codeVersion // "unknown") started-at=\(.startedAt // "unknown")",
+      (.inputs // [] | .[] | "DATASET-SNAPSHOT source=\(.sourceType | tostring) snapshot=\(.snapshot) uri=\(.uri)"),
+      (.parentRunIds // [] | .[] | "PARENT-RUN-ID \(.)"),
+      (.parameters // {} | to_entries[] | "CONFIG parameter \(.key)=\(.value)")' 2> /dev/null \
+      || echo "RUN-MANIFEST not parseable as a core RunManifest"
+  else
+    echo "RUN-MANIFEST missing s3://$bucket/$manifest_key"
+  fi
+  echo "OUTPUT s3://$bucket/$output_prefix/ run=$label objects=$n_objects"
+  echo "OUTPUT completion s3://$bucket/$marker_key present=$marker_ok"
+  if [ -n "$fetch_dest" ]; then echo "OUTPUT local $fetch_dest"; fi
+  echo "recorded-at=$(sc_now)"
+} | sc_redact > "$SC_TMP/run-record.txt"
+cat "$SC_TMP/run-record.txt"
+if [ -n "$record_file" ]; then
+  if [ "$SC_DRY_RUN" -eq 1 ]; then
+    sc_info "would write the record to $record_file"
+  else
+    cp "$SC_TMP/run-record.txt" "$record_file"
+    sc_info "record written to $record_file"
+  fi
+fi
 sc_ok
+if [ "$marker_ok" -eq 0 ]; then
+  SC_STEP=results
+  sc_fail 1 "completion object s3://$bucket/$marker_key is missing: the stage did not publish (see the step logs)"
+fi
 if [ "$exec_status" != "SUCCEEDED" ]; then
   SC_STEP=watch
   sc_fail 1 "the state machine execution ended $exec_status"

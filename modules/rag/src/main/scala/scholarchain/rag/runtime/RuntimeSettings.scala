@@ -136,14 +136,56 @@ final case class RuntimeSettings(
     mode: SynthesisMode = SynthesisMode.Offline,
     bedrock: Option[BedrockSettings] = None,
     budgets: RuntimeBudgets = RuntimeBudgets(),
-    llmPlannerEnabled: Boolean = false
+    llmPlannerEnabled: Boolean = false,
+    semantic: SemanticSettings = SemanticSettings()
 ) {
   def errors: Vector[String] =
     budgets.errors ++ (mode match {
       case SynthesisMode.Offline => Vector.empty
       case SynthesisMode.Live =>
         bedrock.fold(Vector("mode = live requires the bedrock block"))(_.errors)
-    }) ++ Option.when(llmPlannerEnabled)(RuntimeSettings.LlmPlannerDisabledMessage).toVector
+    }) ++ semantic.errors ++
+      Option.when(llmPlannerEnabled)(RuntimeSettings.LlmPlannerDisabledMessage).toVector
+}
+
+/**
+ * The semantic-context stage of the live composition (R13-1, `LiveRuntime.semanticStage`): off by
+ * default (`semantic.enabled = false`, the stage is absent and answers carry no descriptive
+ * context). When on, `semantic.indexes` names one or more of storage's S3 Vectors index schemas,
+ * each at most once; the stage embeds the query with Titan V2 and searches those indexes.
+ */
+final case class SemanticSettings(
+    enabled: Boolean = false,
+    indexes: Vector[String] = Vector.empty
+) {
+
+  def errors: Vector[String] =
+    if (!enabled) Vector.empty
+    else {
+      val known = SemanticSettings.knownIndexes
+      Vector(
+        Option.when(indexes.isEmpty)(
+          "semantic.indexes must name at least one index when semantic.enabled = true"
+        ),
+        Option.when(indexes.distinct.size != indexes.size)("semantic.indexes lists an index twice"),
+        Option.when(indexes.exists(i => !known.contains(i)))(
+          s"semantic.indexes must be among ${known.toVector.sorted.mkString(", ")}"
+        )
+      ).flatten
+    }
+}
+
+object SemanticSettings {
+
+  /** Storage's index schema names at the Titan V2 dimension. */
+  def knownIndexes: Set[String] =
+    scholarchain.storage.vectors.IndexSchemas
+      .all(scholarchain.rag.embed.Descriptors.Dimension)
+      .toOption
+      .toVector
+      .flatten
+      .map(_.name)
+      .toSet
 }
 
 object RuntimeSettings {
@@ -175,7 +217,14 @@ object RuntimeSettings {
    * configuration sets `planner.llm-enabled = true`, whatever else it holds; otherwise
    * `INVALID_RUNTIME_CONFIG` with the parse error.
    */
-  def load(text: String): Either[RuntimeConfigError, RuntimeSettings] = {
+  def load(text: String): Either[RuntimeConfigError, RuntimeSettings] = load(text, Map.empty)
+
+  /**
+   * [[load]] with the narrow environment override (R13-1, [[BedrockModelIdEnv]] and
+   * [[BedrockRegionEnv]] only; see [[withEnvironment]]). `env` is injected: the process environment
+   * is never read here (the caller passes `sys.env` in production).
+   */
+  def load(text: String, env: Map[String, String]): Either[RuntimeConfigError, RuntimeSettings] = {
     val llmEnabled =
       Try(ConfigFactory.parseString(text).resolve(ConfigResolveOptions.noSystem())).toOption
         .exists { c =>
@@ -183,7 +232,45 @@ object RuntimeSettings {
           Try(c.hasPath(k) && c.getBoolean(k)).getOrElse(false)
         }
     if (llmEnabled) Left(RuntimeConfigError(LlmPlannerDisabledCode, LlmPlannerDisabledMessage))
-    else parse(text).left.map(RuntimeConfigError(InvalidConfigCode, _))
+    else parse(text, env).left.map(RuntimeConfigError(InvalidConfigCode, _))
+  }
+
+  /**
+   * The environment variable that overrides `bedrock.model-id` (R13-1): the deployment passes the
+   * Bedrock model or inference-profile ID here (Terraform task environment), so no account-specific
+   * ID is written into the image's configuration. Non-secret.
+   */
+  val BedrockModelIdEnv: String = "SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID"
+
+  /** The environment variable that overrides `bedrock.region` (R13-1). Non-secret. */
+  val BedrockRegionEnv: String = "SCHOLARCHAIN_RAG_BEDROCK_REGION"
+
+  private val ModelIdPattern = "^[A-Za-z0-9][A-Za-z0-9:._/-]{0,2047}$".r
+  private val RegionPattern = "^[a-z]{2}(-[a-z]+)+-[0-9]$".r
+
+  /**
+   * Applies the environment override (R13-1) to a parsed configuration: only [[BedrockModelIdEnv]]
+   * (onto `bedrock.model-id`) and [[BedrockRegionEnv]] (onto `bedrock.region`) are read; every
+   * other variable is ignored and every other key keeps the strict parsing. A set variable must be
+   * well formed (model or inference-profile ID characters `A-Z a-z 0-9 : . _ / -`, at most 2,048; a
+   * lower-case Region name), and it needs a `bedrock` block to override; errors never repeat the
+   * value. An unset or empty variable changes nothing.
+   */
+  def withEnvironment(root: Config, env: Map[String, String]): Either[String, Config] = {
+    val block = "scholarchain.rag.runtime.bedrock"
+    val set = Vector(
+      (BedrockModelIdEnv, "model-id", ModelIdPattern),
+      (BedrockRegionEnv, "region", RegionPattern)
+    ).flatMap((name, key, rx) => env.get(name).filter(_.nonEmpty).map(v => (name, key, rx, v)))
+    set.find((_, _, rx, v) => !rx.matches(v)) match {
+      case Some((name, _, _, _)) => Left(s"$name is malformed")
+      case None if set.nonEmpty && !Try(root.hasPath(block)).getOrElse(false) =>
+        Left(s"${set.head._1} is set but the configuration has no bedrock block")
+      case None =>
+        Right(set.foldLeft(root) { case (c, (_, key, _, v)) =>
+          c.withValue(s"$block.$key", com.typesafe.config.ConfigValueFactory.fromAnyRef(v))
+        })
+    }
   }
 
   /** A `<...>` placeholder value of the example file. */
@@ -216,17 +303,26 @@ object RuntimeSettings {
     "budgets.max-supporting-works",
     "budgets.max-cross-community-edges",
     "budgets.semantic-top-k",
-    "budgets.semantic-char-budget"
+    "budgets.semantic-char-budget",
+    "semantic.enabled",
+    "semantic.indexes"
   )
 
   /**
    * Parses the `scholarchain.rag.runtime` block (strict: unknown keys, secret-like keys and, in
    * live mode, placeholders are refused; no system or environment substitution).
    */
-  def parse(text: String): Either[String, RuntimeSettings] =
+  def parse(text: String): Either[String, RuntimeSettings] = parse(text, Map.empty)
+
+  /** [[parse]] with the environment override of [[withEnvironment]] (R13-1). */
+  def parse(text: String, env: Map[String, String]): Either[String, RuntimeSettings] =
     Try(ConfigFactory.parseString(text).resolve(ConfigResolveOptions.noSystem())).toEither.left
       .map(e => s"configuration does not parse: ${e.getClass.getSimpleName}")
-      .flatMap(fromConfig)
+      .flatMap(fromConfig(_, env))
+
+  /** [[fromConfig]] after [[withEnvironment]] (R13-1). */
+  def fromConfig(root: Config, env: Map[String, String]): Either[String, RuntimeSettings] =
+    withEnvironment(root, env).flatMap(fromConfig)
 
   def fromConfig(root: Config): Either[String, RuntimeSettings] = {
     val path = "scholarchain.rag.runtime"
@@ -277,14 +373,19 @@ object RuntimeSettings {
                 )
               )
           val llm = c.hasPath("planner.llm-enabled") && c.getBoolean("planner.llm-enabled")
-          (mode, budgets, bedrock, llm)
+          val semantic = SemanticSettings(
+            c.hasPath("semantic.enabled") && c.getBoolean("semantic.enabled"),
+            if (c.hasPath("semantic.indexes")) c.getStringList("semantic.indexes").asScala.toVector
+            else Vector.empty
+          )
+          (mode, budgets, bedrock, llm, semantic)
         }.toEither.left
           .map(e => s"configuration value error: ${e.getClass.getSimpleName}")
-          .flatMap { (mode, budgets, bedrock, llm) =>
+          .flatMap { (mode, budgets, bedrock, llm, semantic) =>
             SynthesisMode.values.find(_.wire == mode) match {
               case None => Left(s"mode must be offline or live, got '$mode'")
               case Some(m) =>
-                val s = RuntimeSettings(m, bedrock, budgets, llm)
+                val s = RuntimeSettings(m, bedrock, budgets, llm, semantic)
                 val es = s.errors
                 if (es.isEmpty) Right(s) else Left(es.mkString("; "))
             }

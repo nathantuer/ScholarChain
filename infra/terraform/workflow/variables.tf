@@ -66,9 +66,9 @@ variable "log_retention_days" {
 }
 
 variable "embedding_queue_visibility_timeout_seconds" {
-  description = "Visibility timeout of the embedding queue: the lease of one batch (SqsWorkQueue lease, STORAGE.md section 16.4). 300 s by default [design value; the batch duration is not measured]."
+  description = "Default visibility timeout of the embedding queue. SqsWorkQueue sets its own VisibilityTimeout on every ReceiveMessage (SqsQueueSettings default 900 s, heartbeat every 300 s; STORAGE.md section 16.4, St13-1), so this value applies only to a receive that sets none; 900 s by default to match (Phase 13; was 300 s) [the batch duration is not measured]."
   type        = number
-  default     = 300
+  default     = 900
 
   validation {
     condition     = var.embedding_queue_visibility_timeout_seconds >= 30 && var.embedding_queue_visibility_timeout_seconds <= 3600

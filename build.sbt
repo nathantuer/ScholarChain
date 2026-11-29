@@ -1,11 +1,14 @@
 // ScholarChain sbt multi-project build (build-engineer).
 //
 // Environment input surface. No setting or task in this build reads an environment variable or
-// a system property itself (no sys.env, sys.props, or getenv). The single exception is the opt-in
-// command awsIntegrationTest (project/AwsIntegrationTest.scala), which reads SCHOLARCHAIN_AWS_IT,
-// SCHOLARCHAIN_AWS_IT_PROFILE and SCHOLARCHAIN_AWS_IT_REGION only when it is invoked; no default
-// task depends on them. These inputs still affect what the build does, through the tools and
-// launcher it runs:
+// a system property itself (no sys.env, sys.props, or getenv), with two exceptions, each read only
+// when it is invoked and depended on by no default task (check never reads them):
+//   - the opt-in command awsIntegrationTest (project/AwsIntegrationTest.scala) reads
+//     SCHOLARCHAIN_AWS_IT, SCHOLARCHAIN_AWS_IT_PROFILE and SCHOLARCHAIN_AWS_IT_REGION;
+//   - dockerLocal and dockerStage (project/DockerLocal.scala) read SCHOLARCHAIN_IMAGE_TAG, the
+//     optional local image tag; when set and non-empty it must be a 40-character lowercase hex
+//     Git SHA (scripts/package.sh), otherwise the tag is the build version.
+// These inputs still affect what the build does, through the tools and launcher it runs:
 //   - git (markTestRun's inputs-sha256 file set): GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, and
 //     git's global and per-repository excludes (core.excludesFile, .git/info/exclude). The Stop
 //     hook (.claude/hooks/verify-tests-ran.sh) runs the same `git ls-files` and shares these
@@ -45,7 +48,10 @@
 //             (datasetManifestValidation, datasetPythonTests; human decision D4), so
 //             `sbt markTestRun` alone writes a marker only when `check` would pass.
 // packageJobs assemble batch job jars (Hadoop and Spark are Provided, so excluded).
-// dockerLocal assemble the services jar and build a local image from docker/services.
+// dockerLocal assemble the services jar and build a local image from docker/services, tagged
+//             scholarchain-services:<SCHOLARCHAIN_IMAGE_TAG, or the build version when unset>.
+// dockerStage assemble and stage the same build context (app.jar, application.conf, Dockerfile)
+//             in target/docker/services without running docker.
 // awsIntegrationTest [--dry-run] [storage|rag] [Suite ...]
 //             opt-in live RequiresAws run (see RequiresAwsTag below); not part of check.
 addCommandAlias("fmt", "; scalafmtSbt ; scalafmtAll")
@@ -58,6 +64,7 @@ addCommandAlias(
   "; hadoop/assembly ; entityResolution/assembly ; sparkAnalytics/assembly"
 )
 addCommandAlias("dockerLocal", "; dockerBuildLocal")
+addCommandAlias("dockerStage", "; dockerStageLocal")
 
 // verifyBuildPolicy is declared in project/BuildPolicy.scala and implemented below. markTestRun is
 // declared and defined only in project/TestMarker.scala (TestMarker.rootSettings), whose marker
@@ -66,6 +73,8 @@ import BuildPolicy.verifyBuildPolicy
 
 lazy val dockerBuildLocal =
   taskKey[String]("Builds the local services image from docker/services (no push).")
+lazy val dockerStageLocal =
+  taskKey[File]("Stages the services image build context in target/docker/services (no docker).")
 
 // ---------------------------------------------------------------------------------------------
 // Shared settings
@@ -212,11 +221,13 @@ lazy val sparkSql =
 // AWS SDK for Java 2.x synchronous service clients and the one synchronous HTTP client (storage).
 // Every module at Versions.awsSdkV2. Only synchronous clients are used, so the Netty async HTTP
 // client is excluded wherever a service module pulls it in.
-lazy val awsSdkStorage = Seq("s3", "dynamodb", "s3vectors", "neptunedata", "apache-client").map {
-  artifact =>
+// sqs (work order B13-1, decision H13-1, SWO-3): the SQS client for the embedding-ingest work
+// queue, at the same Versions.awsSdkV2 literal.
+lazy val awsSdkStorage =
+  Seq("s3", "dynamodb", "s3vectors", "neptunedata", "sqs", "apache-client").map { artifact =>
     ("software.amazon.awssdk" % artifact % Versions.awsSdkV2)
       .exclude("software.amazon.awssdk", "netty-nio-client")
-}
+  }
 // rag (work order B8-1): the Bedrock runtime client (InvokeModel for Amazon Titan Text Embeddings
 // V2, RAG.md section 5.1) and the same synchronous Apache HTTP client as storage, both at
 // Versions.awsSdkV2 (one literal for every SDK module), Netty excluded as for storage. No Secrets
@@ -234,6 +245,11 @@ lazy val parquetOptional = Seq(
   hadoopClientApi % Optional,
   hadoopClientRuntime % Optional
 )
+// services' Parquet/Hadoop set (work order B13-1, decisions O13-5 and M4): the same three modules
+// and versions in the default (compile) scope, so they are on services' Compile and Runtime
+// classpaths and in its assembly. The live backend runs storage's ParquetGraphTables reader.
+// Batch modules (hadoop, entityResolution, sparkAnalytics) stay out of services.
+lazy val parquetRuntime = Seq(parquetHadoop, hadoopClientApi, hadoopClientRuntime)
 
 // ---------------------------------------------------------------------------------------------
 // Packaging
@@ -243,6 +259,22 @@ lazy val assemblySettings = Seq(
   assembly / assemblyMergeStrategy := {
     case PathList("module-info.class") => MergeStrategy.discard
     case PathList("META-INF", "versions", _, "module-info.class") => MergeStrategy.discard
+    // GraalVM native-image metadata is unused on the JVM. The AWS SDK's apache-client and
+    // apache5-client jars ship different files at the same path, which Deduplicate rejects.
+    case PathList("META-INF", "native-image", _*) => MergeStrategy.discard
+    // Kotlin module metadata (work order B13-2): okio-jvm and the okio multiplatform jar, both
+    // pulled in by the Anthropic SDK's OkHttp client (entityResolution), ship different
+    // META-INF/okio.kotlin_module files. They serve the Kotlin compiler and kotlin-reflect only;
+    // compiled bytecode does not read them, and nothing on these classpaths uses kotlin-reflect.
+    case PathList("META-INF", f) if f.endsWith(".kotlin_module") => MergeStrategy.discard
+    // Bundled third-party licence notices (for example META-INF/FastDoubleParser-LICENSE in both
+    // parquet-jackson and the AWS SDK's third-party-jackson-core) differ in content; keep every
+    // copy by concatenation rather than dropping one.
+    case PathList("META-INF", f) if f.endsWith("-LICENSE") || f.endsWith("-NOTICE") =>
+      MergeStrategy.concat
+    // META-INF/services/** (for example org.apache.hadoop.fs.FileSystem and Parquet's codec and
+    // provider registrations) falls through to sbt-assembly's default, filterDistinctLines, which
+    // concatenates the entries of every jar instead of keeping one.
     case x =>
       val previous = (assembly / assemblyMergeStrategy).value
       previous(x)
@@ -334,9 +366,11 @@ lazy val storage = project
     // (CompileInternal, RuntimeInternal, TestInternal), but dependsOn(storage) maps compile->compile
     // only, so these jars do not flow to dependants. rag declares the same set itself, in the same
     // Optional scope (work order B8-1), because it reads Phase 6 Parquet through storage's
-    // ParquetRows; services and every assembly still never receive them (Optional does not flow
-    // through rag either). Only scholarchain.storage.parquet may reference their classes
-    // (STORAGE.md section 1).
+    // ParquetRows. Optional does not flow through rag either, so services declares the same set
+    // itself in compile scope (parquetRuntime, work order B13-1): the services classpath and the
+    // services assembly carry them for the live ParquetGraphTables reader. The batch job
+    // assemblies still never receive them from storage. Only scholarchain.storage.parquet may
+    // reference their classes (STORAGE.md section 1).
     libraryDependencies ++= Seq(slf4jApi) ++ awsSdkStorage ++ Seq(
       parquetHadoop % Optional,
       hadoopClientApi % Optional,
@@ -367,10 +401,12 @@ lazy val services = project
     commonSettings,
     assemblySettings,
     name := "scholarchain-services",
+    // parquetRuntime: the live backend's Parquet graph reader (work order B13-1). Its transitive
+    // slf4j-api 1.7.x is evicted by slf4jApi at Versions.slf4j; logback stays the one provider.
     libraryDependencies ++= Seq(
       slf4jApi,
       logbackClassic % Runtime
-    )
+    ) ++ parquetRuntime
   )
 
 // Cross-module and AWS-free contract tests (tests/**, owned by test-engineer; human decision
@@ -465,12 +501,28 @@ lazy val scholarchain = project
     TestMarker.rootSettings,
     // Python dataset checks required by markTestRun (project/DatasetChecks.scala).
     DatasetChecks.rootSettings,
-    dockerBuildLocal := DockerLocal.build(
-      baseDirectory.value.toPath,
-      "services",
-      version.value,
-      (services / assembly).value.toPath,
-      Versions.javaRuntimeImage,
-      streams.value.log
-    )
+    // DockerLocal.tag validates SCHOLARCHAIN_IMAGE_TAG before anything is staged or built. (sbt
+    // runs the services/assembly dependency first.)
+    dockerBuildLocal := {
+      val tag = DockerLocal.tag(version.value)
+      DockerLocal.build(
+        baseDirectory.value.toPath,
+        "services",
+        tag,
+        (services / assembly).value.toPath,
+        Versions.javaRuntimeImage,
+        streams.value.log
+      )
+    },
+    dockerStageLocal := {
+      val tag = DockerLocal.tag(version.value)
+      val context = DockerLocal.stage(
+        baseDirectory.value.toPath,
+        "services",
+        (services / assembly).value.toPath,
+        streams.value.log
+      )
+      streams.value.log.info(s"dockerStage: image reference would be scholarchain-services:$tag")
+      context.toFile
+    }
   )

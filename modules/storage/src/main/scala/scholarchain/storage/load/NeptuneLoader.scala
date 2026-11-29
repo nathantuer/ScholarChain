@@ -55,12 +55,20 @@ final case class NeptuneLoaderConfig(
 
 object NeptuneLoaderConfig {
 
-  /** From the validated settings: poll 5 s doubling to 60 s, at most 3 submissions per file. */
+  /**
+   * From the validated settings: poll 5 s doubling to 60 s, at most 3 submissions per file. Fails
+   * closed (`IllegalArgumentException`) on settings without a loader role ARN, which only
+   * `StorageSettingsLoader.loadRuntime` produces (the runtime never loads).
+   */
   def from(
       s: StorageSettings,
       clusterResourceId: String,
       codeVersion: String
-  ): NeptuneLoaderConfig =
+  ): NeptuneLoaderConfig = {
+    require(
+      s.loaderRoleArn.nonEmpty,
+      "the Neptune loader needs scholarchain.store.neptune.loader-role-arn (StorageSettingsLoader.load)"
+    )
     NeptuneLoaderConfig(
       storeRoot = s.storeRoot,
       graphRoot = s.graphRoot,
@@ -76,6 +84,7 @@ object NeptuneLoaderConfig {
       maxSubmissions = 3,
       codeVersion = codeVersion
     )
+  }
 }
 
 /**

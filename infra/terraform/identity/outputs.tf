@@ -37,8 +37,13 @@ output "neptune_grant_enabled" {
 }
 
 output "model_invoke_enabled" {
-  description = "Whether the query-api and query-worker task roles may invoke the approved models."
+  description = "Whether the query-api and query-worker task roles may invoke the approved generation models (generation_model_arns only)."
   value       = var.model_invoke_enabled
+}
+
+output "query_embedding_enabled" {
+  description = "Whether the query-api and query-worker task roles may invoke the Titan V2 query-embedding model (M5)."
+  value       = var.query_embedding_enabled
 }
 
 output "data_store_names" {

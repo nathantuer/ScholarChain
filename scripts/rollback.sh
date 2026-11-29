@@ -18,8 +18,14 @@
 #   six) the script walks back from the service's current revision (at most --max-lookback
 #   revisions, default 30, max 100) and takes the newest ACTIVE revision of the role's family whose
 #   `service` container image is <repository>:<sha>. A role already on that image is left as is.
-#   No such revision: exit 4 (a new revision comes only from the human's reviewed `runtime` plan
-#   and apply with image_tag = the sha, HD-16; neither a rollback nor deploy.sh registers one).
+#   Earlier revisions stay ACTIVE because `runtime` sets skip_destroy = true on its task
+#   definitions (H13-8, SWO-9): an apply with a new image_tag registers revision N+1 and leaves N
+#   registered. Revisions registered before that setting was applied, or deregistered later by
+#   the human (README section 14.10), are INACTIVE and never chosen.
+#   No such revision: exit 4. If the revision is older than --max-lookback, raise it (at most
+#   100); if it is INACTIVE or was never registered, a new revision comes only from the human's
+#   reviewed `runtime` plan and apply with image_tag = the sha (HD-16; neither a rollback nor
+#   deploy.sh registers one). The image must also still be in ECR (lifecycle: newest 20 kept).
 # --to-revision ROLE=N: that exact revision of the role's family (scholarchain-<env>-<role>:N); it
 #   must be ACTIVE and its image must be a Git SHA tag of the repository that still exists in ECR.
 #   Only the named roles change.
@@ -169,7 +175,14 @@ if [ -n "$to_sha" ]; then
       fi
       rev=$((rev - 1))
     done
-    [ -n "$found" ] || sc_fail 4 "$role: no ACTIVE revision of $family between $lowest and $((cur - 1)) runs $target_image (raise --max-lookback; a new revision comes only from a reviewed runtime plan and apply with image_tag=$to_sha, HD-16)"
+    if [ -z "$found" ]; then
+      if [ "$lowest" -gt 1 ]; then
+        lookback_hint="revisions below $lowest were not searched: raise --max-lookback (now $max_lookback, at most 100)"
+      else
+        lookback_hint="every earlier revision was searched"
+      fi
+      sc_fail 4 "$role: no ACTIVE revision of $family between $lowest and $((cur - 1)) runs $target_image ($lookback_hint). A revision deregistered by the human, or registered before skip_destroy = true was applied, is INACTIVE and cannot be used; a new revision comes only from a reviewed runtime plan and apply with image_tag=$to_sha (HD-16)."
+    fi
     new_td[$role]="$found"
     sc_info "$role -> $found"
   done

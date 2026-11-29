@@ -150,10 +150,19 @@ class CompositionSuite extends FunSuite {
     }
   }
 
-  test("the aws backend is refused at startup (AWS integration deferred)") {
+  test("the aws backend needs its store section and never falls back to the local fixture") {
+    // SWO-1: backend aws is wired (AwsBackingSuite); without scholarchain.store the configuration
+    // is refused, so no aws process can start on the placeholder graph (H13-1).
     val c = ServiceConfig.load(withKeys("scholarchain.services.backend = \"aws\"\n"), Map.empty)
-    val b = Backing.of(c.toOption.get, RuntimeClock.System)
-    assert(b.left.toOption.get.contains("deferred"))
+    val errors = c.left.toOption.get
+    assert(errors.exists(_.contains("SCHOLARCHAIN_STORE_ROOT")), errors)
+    val local = ServiceConfig.load(withKeys(""), Map.empty).toOption.get
+    assert(Backing.aws(local, RuntimeClock.System).isLeft, "Backing.aws needs backend = aws")
+    val awsRole = ServiceConfig
+      .load(withKeys(AwsBackingSuite.awsText(ServiceRole.Local)), Map.empty)
+      .toOption
+      .get
+    assert(Backing.of(awsRole, RuntimeClock.System).left.toOption.get.contains("local-fixture"))
   }
 
   test("roles: each service serves its own routes and every service the ops endpoints") {

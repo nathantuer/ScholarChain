@@ -7,7 +7,7 @@ import scala.util.control.NonFatal
 import scholarchain.core.json.RankingEvidence
 import scholarchain.core.model.*
 import scholarchain.rag.context.SemanticContextItem
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider
+import software.amazon.awssdk.auth.credentials.{AwsCredentialsProvider, ProfileCredentialsProvider}
 import software.amazon.awssdk.http.apache.ApacheHttpClient
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClient
@@ -74,20 +74,28 @@ object StructuredOutputPolicy {
 
 /**
  * Bedrock Converse transport for the configured Claude Haiku 4.5 model (human decision H9-1). Model
- * ID, Region, timeout and the AWS profile come only from configuration and the command line; it is
- * never constructed by tests or by default (`mode = live` only, and no live run is authorized in
- * Phase 9). The client is built lazily on first use with SDK retries off (the structured-output
- * policy is the only retry loop). Extended thinking is not enabled; no reasoning content is read.
+ * ID, Region and timeout come only from configuration (and the narrow environment override of
+ * `RuntimeSettings`, R13-1); the credentials provider is given by the wiring (H13-13: the ECS task
+ * role's container provider in the services, `LiveRuntimeFactory.aws`; a named profile for the
+ * CLIs, the auxiliary constructor), never the SDK default chain. It is built only by the live
+ * composition (`mode = live`); tests never invoke it. The client is built lazily on first use with
+ * SDK retries off (the structured-output policy is the only retry loop), so constructing the
+ * transport sends nothing and builds no client. Extended thinking is not enabled; no reasoning
+ * content is read.
  */
-final class BedrockConverseTransport(settings: BedrockSettings, profile: String)
+final class BedrockConverseTransport(settings: BedrockSettings, credentials: AwsCredentialsProvider)
     extends ModelTransport {
+
+  /** The CLIs' form: the named profile's credentials provider (H13-13). */
+  def this(settings: BedrockSettings, profile: String) =
+    this(settings, ProfileCredentialsProvider.create(profile))
 
   def modelId: String = settings.modelId
 
   private lazy val client = BedrockRuntimeClient
     .builder()
     .region(Region.of(settings.region))
-    .credentialsProvider(ProfileCredentialsProvider.create(profile))
+    .credentialsProvider(credentials)
     .httpClientBuilder(ApacheHttpClient.builder())
     .overrideConfiguration(
       AwsClients.overrideConfiguration(Duration.ofSeconds(settings.apiCallTimeoutSeconds.toLong))

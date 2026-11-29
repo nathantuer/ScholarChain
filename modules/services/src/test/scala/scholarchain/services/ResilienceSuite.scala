@@ -121,6 +121,48 @@ class ResilienceSuite extends FunSuite {
     } finally s.close()
   }
 
+  test("SWO-2 MINOR-1: readyNow is side-effect free and true once the open window has elapsed") {
+    val clock = new ManualClock(Instant.parse("2026-11-26T12:00:00Z"))
+    val b = new CircuitBreaker(1, 1000L, () => clock.now())
+    assert(b.readyNow)
+    b.recordFailure()
+    assert(!b.readyNow && !b.isClosed)
+    clock.advanceMillis(999L)
+    assert(!b.readyNow)
+    clock.advanceMillis(1L)
+    // Half open: ready, but the probe neither closes it nor consumes the single trial.
+    (1 to 5).foreach(_ => assert(b.readyNow))
+    assert(!b.isClosed)
+    assert(b.allow(), "the trial is still available after readiness probes")
+    assert(!b.allow(), "one trial at a time")
+    assert(b.readyNow)
+    b.recordFailure()
+    assert(!b.readyNow, "a failed trial opens it again")
+    clock.advanceMillis(1000L)
+    assert(b.allow())
+    b.recordSuccess()
+    assert(b.readyNow && b.isClosed)
+  }
+
+  test("SWO-2 MINOR-1: /readyz recovers after the open window without any traffic") {
+    val clock = new ManualClock(Instant.parse("2026-11-26T12:00:00Z"))
+    val s = new Harness(
+      extra = "scholarchain.services.breaker { failure-threshold = 1, open-ms = 1000 }",
+      wrap = failingWith("ANSWER_NOT_PERSISTED"),
+      clock = Some(clock)
+    )
+    try {
+      assertEquals(s.query(q(RankingQuestion)).status, 502)
+      assertEquals(s.get("/readyz", key = None).status, 503)
+      clock.advanceMillis(1000L)
+      (1 to 3).foreach(_ => assertEquals(s.get("/readyz", key = None).status, 200))
+      assert(!s.app.breaker.isClosed, "readiness probes do not close the breaker")
+      // The trial was not consumed by the probes: the next query reaches the runtime.
+      assertEquals(s.query(q(RankingQuestion)).status, 502)
+      assertEquals(s.get("/readyz", key = None).status, 503)
+    } finally s.close()
+  }
+
   test("store failures on the Jobs API: bounded retries of retryable errors, then 503 or 502") {
     val s = new Harness()
     try {

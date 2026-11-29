@@ -20,7 +20,8 @@ resource "aws_cloudwatch_log_group" "service" {
 }
 
 # One task definition per role: the same image and command, the role from
-# SCHOLARCHAIN_SERVICE_ROLE, the per-role task role (identity), sizing per README section 14.7.
+# SCHOLARCHAIN_SERVICE_ROLE, the store variables of the aws backend (main.tf), the per-role task
+# role (identity), sizing per README section 14.7.
 #
 # Hardening: read-only root file system with a writable task-local /tmp (the JVM writes
 # hsperfdata and temporary files there); non-root user 10001 (docker/services/Dockerfile);
@@ -64,10 +65,15 @@ resource "aws_ecs_task_definition" "service" {
         },
       ]
 
-      environment = [
-        { name = "SCHOLARCHAIN_SERVICE_ROLE", value = each.key },
-        { name = "SCHOLARCHAIN_SERVICES_CONFIG", value = var.services_config_path },
-      ]
+      # Role and configuration path, then the store variables of the aws backend (main.tf,
+      # local.store_environment; non-secret: names, URIs and an endpoint host only).
+      environment = concat(
+        [
+          { name = "SCHOLARCHAIN_SERVICE_ROLE", value = each.key },
+          { name = "SCHOLARCHAIN_SERVICES_CONFIG", value = var.services_config_path },
+        ],
+        local.store_environment,
+      )
 
       # By ARN only (H12-A7). The value is set by the human outside Terraform (README 13.10).
       secrets = [
@@ -82,6 +88,16 @@ resource "aws_ecs_task_definition" "service" {
         initProcessEnabled = true
       }
 
+      # Deploy gate (work order I13-2, SWO-1 implemented by Sv13-1): deploy.sh reads these labels
+      # from the Terraform-registered revision (describe-task-definition, no tag call) and refuses
+      # a desired count above 0 unless services-backend-ready is "true", the human's reviewed
+      # confirmation (variable services_backend_ready) for this image_tag. Non-secret values only.
+      # A change of services_backend_ready registers a new revision (skip_destroy keeps the old).
+      dockerLabels = {
+        "org.scholarchain.services-backend-ready" = tostring(var.services_backend_ready)
+        "org.scholarchain.git-sha"                = var.image_tag
+      }
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -92,6 +108,17 @@ resource "aws_ecs_task_definition" "service" {
       }
     },
   ])
+
+  # H13-8 / SWO-9: keep the previous revision ACTIVE when an apply with a new image_tag replaces
+  # this resource (a changed container definition forces a new revision), and on a destroy of the
+  # root: Terraform then only forgets the revision instead of deregistering it [U: provider 6.73.0
+  # argument as remembered, S13-3; confirm in the first runtime plan, which must show
+  # skip_destroy = true]. rollback.sh accepts only ACTIVE revisions, so this is what makes a
+  # rollback to an earlier Git SHA possible without a new apply. `track_latest` stays unset
+  # (HD-16: Terraform is the only registrar; the next plan shows any rollback as drift, HD-5).
+  # Retained revisions cost nothing, but they outlive a runtime destroy: the cleanup inventory
+  # counts them and README section 14.10 gives the human-only deregister and delete step (O13-4).
+  skip_destroy = true
 
   tags = {
     "service-role" = each.key
@@ -157,6 +184,13 @@ resource "aws_ecs_service" "service" {
     precondition {
       condition     = var.desired_counts[each.key] == 0 || local.network.interface_endpoints_enabled
       error_message = "A desired count above 0 needs the network interface endpoints (interface_endpoints_enabled = true): without them no task can pull its image, write logs or read its secret."
+    }
+
+    # Every role validates the whole store section at startup, so no role starts without the
+    # Neptune endpoint (SERVICES.md section 6.1).
+    precondition {
+      condition     = var.desired_counts[each.key] == 0 || local.neptune_endpoint != null
+      error_message = "A desired count above 0 needs the Neptune cluster endpoint: apply `neptune` with neptune_enabled = true (approved window), then identity with neptune_cluster_resource_id, then plan runtime again. Without SCHOLARCHAIN_STORE_NEPTUNE_ENDPOINT every role fails startup."
     }
   }
 }
