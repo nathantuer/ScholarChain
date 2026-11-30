@@ -29,10 +29,12 @@ agent**. Companion documents: `PLANNING.md` (plan order for unapplied roots) and
 | `runtime` | new (I12-2), never planned or applied; Phase 13 adds the task store environment and `skip_destroy` (section 17) | `network`, `identity`, `base`, `neptune` | no (desired counts 0; ECR storage only) |
 | `workflow` | new (I12-2), never planned or applied | `identity` | no (per transition and request only) |
 | `observability` | new (I12-2), never planned or applied | `network` | no (dashboard and alarms off) |
+| `loader-host` | new (Phase 14, IN14-4), never planned or applied; one window only (section 14.5, option D) | `network` | **yes while it exists** (one t4g.micro; it terminates itself 2 h after boot) |
 
 Order: `base` → (`foundation`, `network`, `identity`, `storage-it`, `data`) → (`neptune-it`,
 `neptune`, `workflow`, `observability`) → `runtime` (it also reads `neptune` since Phase 13)
-(`PLANNING.md` sections 1 and 3). Phase 13 changes (work order I13-1) are in section 17; the
+(`PLANNING.md` sections 1 and 3). Phase 14 (IN14-4): `loader-host` reads only `network` and is
+planned after `network` is applied with `loader_host_enabled` (section 14.5, option D). Phase 13 changes (work order I13-1) are in section 17; the
 Phases 14-16 cost estimates are in `COSTS.md`. The Phase 12 signed plans of `identity` and `data`
 predate the Phase 13 code and are stale: both roots need a new reviewed plan (section 17.6).
 
@@ -1868,6 +1870,117 @@ human runs `StorageLoadMain` (bulk load start and status) and `NeptuneIT`.
 and reuses the reviewed network path), with **A** as a time-boxed fallback for the first approved
 load window if the loader image is not ready. `NeptuneIT` stays a human-run suite on option A or
 on a developer machine with a VPN, which this project does not have. The choice is HD-10.
+
+**Phase 14 decision (H14-25, H14-27): option D of assessment S14-5a, "SSM port forwarding",
+replaces the table above for the course window.** The letter is S14-5a's, not the O12-2 table's;
+it is closest to O12-2 option B, without Java or a checkout on the instance. It needs no
+application code change.
+
+#### Option D: SSM port forwarding (IN14-4)
+
+What exists (all applied and destroyed by the human, D2):
+
+- `network`, with `loader_host_enabled = true`, `interface_endpoints_enabled = true`, and
+  `interface_endpoint_services` = the six defaults plus `ssm`, `ssmmessages`, `ec2messages`
+  (nine services; a precondition refuses the loader-host group without the three SSM services).
+  This adds the `loader_host` security group (**no inbound rule**; its only egress is TCP 443 to
+  the `endpoints` group) and an inbound 443 rule on `endpoints` from `loader_host`. With the
+  defaults nothing changes.
+- Root `loader-host`: one AL2023 instance (`t4g.micro`) in the first `network` application subnet
+  (the AZ of the interface endpoints), with no public IP, IMDSv2 only, an encrypted root volume, no
+  key pair, and security groups `loader_host` and `neptune_client`. Its role and instance profile
+  carry **only** `AmazonSSMManagedInstanceCore`. Nothing runs on it except the stock SSM agent.
+  The laptop makes every S3, DynamoDB and Neptune data-plane call, with the human's temporary
+  loader credentials (option F plan, "Credentials without the STS module").
+- **Real self-stop:** `instance_initiated_shutdown_behavior = "terminate"`, plus user data that
+  runs `shutdown -h +120` at first boot (`self_stop_minutes`, 15-120), re-armed against the same
+  deadline after a reboot. The instance terminates itself 2 h after boot, whatever happens. The
+  state still lists it until the next refresh, which shows it as gone. The role, the instance
+  profile and the attachment remain, so **a reviewed destroy plan of `loader-host` is still
+  required**. Never run a normal plan and apply of the root after a self-stop: that launches a new
+  instance with a new 2 h timer.
+- **`stop_by_utc` (required, no default):** carried as the `cost-guard-stop-by` tag. A
+  precondition refuses a plan when the stop time is past or more than 6 h after the plan time.
+  **The precondition does not stop anything.** It only refuses a plan. Whether a destroy plan
+  evaluates it is [U]; if it refuses the teardown plan, set any valid future time for that plan.
+- **Neptune, the interface endpoints and the ECS tasks have no automatic stop.** Neptune's
+  `stop_by_utc` is also only a tag and a precondition (`neptune/neptune.tf`; COSTS.md section 2).
+  The only real stop for them is the human teardown below.
+
+Human prerequisites (before any billable resource; G-F4):
+
+1. `session-manager-plugin --version` works on the laptop (install it if missing).
+2. The operator principal that starts the session holds `ssm:StartSession` on the instance
+   (`arn:aws:ec2:us-east-2:<account>:instance/<id>`) **and** on the document
+   `arn:aws:ssm:us-east-2::document/AWS-StartPortForwardingSessionToRemoteHost`, plus
+   `ssm:TerminateSession` and `ssm:ResumeSession` on its own sessions. Whether the human's
+   principal holds them is [U]. This repository does not grant them: an operator policy would be
+   a separate reviewed `identity` change and a human security decision. The operator must also be
+   trusted by the `data` loader role.
+3. If the account has Session Manager preferences that require KMS encryption or S3 or CloudWatch
+   session logging, the instance also needs `kms` or `logs` reachability and permissions it does
+   not have [U]. Check the preferences (read-only) first; if any is set, stop and ask.
+
+Sequence (all human; every apply from a reviewed, checksummed plan, PLANNING.md section 4):
+
+```bash
+# 0. No EMR run may be active: the interface endpoints use VPC-wide private DNS (section 13.3).
+# 1. network: loader_host_enabled = true, interface_endpoints_enabled = true, nine services.
+# 2. loader-host (stop_by_utc required; optional neptune_cluster_endpoint fills the output):
+terraform -chdir=infra/terraform/loader-host init
+terraform -chdir=infra/terraform/loader-host plan -var 'stop_by_utc=<ISO-8601 UTC>' -out="$PLANS/loader-host.tfplan"
+# 3. neptune with neptune_enabled = true (section above), if not already applied.
+# 4. Wait until the instance is Online in Fleet Manager (read-only):
+aws ssm describe-instance-information --region us-east-2 \
+  --filters "Key=InstanceIds,Values=<instance_id>" --query 'InstanceInformationList[].PingStatus'
+# 5. Port forward (keep this terminal open); the exact command is the port_forward_command output:
+terraform -chdir=infra/terraform/loader-host output -raw port_forward_command
+#   aws ssm start-session --region us-east-2 --target <id> \
+#     --document-name AWS-StartPortForwardingSessionToRemoteHost \
+#     --parameters host=<neptune endpoint>,portNumber=8182,localPortNumber=8182
+```
+
+**`/etc/hosts`: map the real cluster hostname, never use `localhost`.** Add one line to the
+laptop's `/etc/hosts` for the window:
+
+```text
+127.0.0.1   <cluster>.cluster-<id>.us-east-2.neptune.amazonaws.com
+```
+
+The storage configuration keeps the **real** writer endpoint as the Neptune endpoint. Reasons:
+
+- TLS: the Neptune certificate names the cluster hostname. A client that connects to `localhost`
+  fails the hostname check. Turning the check off is not allowed (H14-27 keeps TLS verification).
+- SigV4: IAM database authentication is on. The signed request includes the `Host` header, which
+  must be the cluster hostname that Neptune expects. A request signed for `localhost` is refused.
+- With the mapping, the hostname resolves to 127.0.0.1, the forward carries the bytes to the
+  cluster, and both checks see the real name. This is inferred (S14-5a), so it is probed first.
+
+**First probe, no side effects:** with the forward open, a ListLoaderJobs call (HTTP GET
+`/loader` on port 8182, SigV4-signed with the temporary loader credentials) only lists jobs.
+`awscurl` or the AWS CLI `neptunedata list-loader-jobs` with
+`--endpoint-url https://<cluster hostname>:8182` both work [U: tool choice is the human's]. A JSON
+answer proves DNS, TLS, SigV4 and the forward together. A TLS or 403 error stops the load
+(option F stop F-S4). Only after that is `load-neptune` run.
+
+**Teardown order (inside the window, by 21:15 CST at the latest; each a reviewed plan):**
+
+1. Close the port-forward session (Ctrl-C), and remove the `/etc/hosts` line.
+2. `loader-host`: destroy plan, then apply (even if the instance already terminated itself).
+3. `network`: `loader_host_enabled = false` and the three SSM services removed (endpoints stay
+   only if the runtime window still needs them; otherwise `interface_endpoints_enabled = false`).
+   The `endpoints_from_loader_host` rule references the loader-host group, so both go in one plan.
+4. `neptune`: `neptune_enabled = false` (or follow the option F teardown, G-F8).
+5. Delete the temporary loader profile from `~/.aws/credentials`.
+6. Read-only check that no instance with tag `stack = loader-host` remains:
+   `aws ec2 describe-instances --region us-east-2 --filters Name=tag:stack,Values=loader-host --query 'Reservations[].Instances[].[InstanceId,State.Name]'`.
+
+Residual risks: `AmazonSSMManagedInstanceCore` allows `ssm:GetParameter(s)` on every parameter
+of the account (the project keeps no secret in Parameter Store) [U: managed policy text not re-read].
+The `endpoints` group admits the loader host to **every** interface endpoint, but its role
+allows only the SSM agent. Endpoint policies stay at the default (section 13.8). The SSM endpoints'
+private DNS is VPC-wide, so an EMR node's SSM agent would also be redirected and dropped. That is
+one more reason not to overlap with an EMR run.
 
 ### 14.6 Workflow and messaging (`workflow`, category 11)
 

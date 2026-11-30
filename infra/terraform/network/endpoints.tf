@@ -7,6 +7,12 @@
 #   Manager, S3 Vectors,      services security group on TCP 443
 #   Bedrock runtime
 #   Neptune                   inside the VPC (data subnets, I12-2); no endpoint needed
+#   SSM, SSM messages,        interface endpoints for the Session Manager loader host only
+#   EC2 messages              (IN14-4): allowed in interface_endpoint_services, not in the
+#                             default set; with loader_host_enabled the endpoints group also
+#                             admits the loader-host group on TCP 443 (security-groups.tf). The
+#                             endpoints group's description is deliberately unchanged (a new
+#                             description would replace the group).
 #
 # A data source looks up each interface endpoint service at plan time. If a service does not
 # offer an endpoint in us-east-2 (for example S3 Vectors, [U] in README section 13.3), the plan

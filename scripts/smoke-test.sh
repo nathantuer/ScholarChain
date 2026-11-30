@@ -85,22 +85,38 @@ while [ "$#" -gt 0 ]; do
 done
 
 # --- arguments --------------------------------------------------------------------------------
+# Every check below is on the whole string (R-P14-2 mi2): a bash [[ =~ ]] match, whose ^ and $
+# anchor the whole value (no REG_NEWLINE), after an explicit-character-set `case` and a length
+# bound. A line-based `printf | grep` would accept `<valid url>\n<other host>`, and that whole
+# string would reach curl with the Bearer key. A refused value is never echoed.
+readonly SMOKE_AWS_URL_RE='^https://[a-z0-9]{6,16}\.execute-api\.us-east-2\.amazonaws\.com$'
+readonly SMOKE_LOCAL_URL_RE='^http://(127\.0\.0\.1|localhost):[0-9]{2,5}$'
+readonly SMOKE_KEY_ENV_RE='^[A-Z_][A-Z0-9_]{0,127}$'
+# smoke_url_ok <value> <regex>: 0 when the value is 1..512 characters, all of A-Z a-z 0-9 . _ ~ / : -
+# (no query string, fragment, userinfo, whitespace or control character), and the whole value
+# matches <regex>.
+smoke_url_ok() {
+  local v="$1" re="$2"
+  [ "${#v}" -ge 1 ] && [ "${#v}" -le 512 ] || return 1
+  case "$v" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~/:-]*) return 1 ;; esac
+  [[ $v =~ $re ]]
+}
 sc_step arguments
 case "$target" in
   aws)
-    printf '%s' "$base_url" | grep -Eq '^https://[a-z0-9]{6,16}\.execute-api\.us-east-2\.amazonaws\.com$' \
+    smoke_url_ok "$base_url" "$SMOKE_AWS_URL_RE" \
       || sc_usage_error "--base-url for target aws must be https://<api-id>.execute-api.us-east-2.amazonaws.com (network output http_api_endpoint, no trailing slash)"
     [ -n "$environment" ] || sc_usage_error "missing --environment (target aws)"
     sc_check_environment "$environment"
-    printf '%s' "$git_sha" | grep -Eq "$SC_SHA40_RE" || sc_usage_error "--git-sha must be the full 40-hex deployed Git SHA (target aws)"
+    sc_is_lower_hex "$git_sha" 40 || sc_usage_error "--git-sha must be the full 40-hex deployed Git SHA (target aws)"
     ;;
   local)
-    printf '%s' "$base_url" | grep -Eq '^http://(127\.0\.0\.1|localhost):[0-9]{2,5}$' \
+    smoke_url_ok "$base_url" "$SMOKE_LOCAL_URL_RE" \
       || sc_usage_error "--base-url for target local must be http://127.0.0.1:<port> or http://localhost:<port>"
     ;;
   *) sc_usage_error "--target must be aws or local" ;;
 esac
-printf '%s' "$key_env" | grep -Eq '^[A-Z_][A-Z0-9_]{0,63}$' || sc_usage_error "--api-key-env must be an environment variable name"
+[[ $key_env =~ $SMOKE_KEY_ENV_RE ]] || sc_usage_error "--api-key-env must be an environment variable name"
 sc_is_int "$total_s" && [ "$total_s" -ge 10 ] && [ "$total_s" -le 600 ] || sc_usage_error "--total-timeout-seconds must be 10..600"
 sc_is_int "$request_s" && [ "$request_s" -ge 1 ] && [ "$request_s" -le 60 ] || sc_usage_error "--request-timeout-seconds must be 1..60"
 [ "${#question}" -ge 1 ] && [ "${#question}" -le 1000 ] || sc_usage_error "--question must be 1..1000 characters"

@@ -37,6 +37,8 @@ Explorer, all services, project start to today) before the first approval below.
 | ECR storage | $0.10/GB-month | [U] |
 | Bedrock Titan Text Embeddings V2 | $0.02 per million input tokens | [U] |
 | Bedrock Claude Haiku 4.5 (inference profile) | $1 per million input, $5 per million output tokens | [U] |
+| EC2 t4g.micro on demand (loader host, IN14-4) / gp3 storage | about $0.0084/h / $0.08/GB-month | [U] |
+| Session Manager sessions and port forwarding | no charge of its own (the SSM endpoints bill as interface endpoints) | [U] |
 
 ## 2. Hourly building blocks
 
@@ -47,6 +49,8 @@ Explorer, all services, project start to today) before the first approval below.
 | Interface endpoints | 6 services x 1 AZ (HD-8) | **$0.06** [U] |
 | Neptune | 1 x db.t4g.medium | **at most $0.35** [U] |
 | One-off loader task (HD-10 option D) | 1 vCPU, 2 GB | **$0.05** [U] |
+| SSM loader host (Phase 14, IN14-4; README section 14.5, option D): EC2 + 8 GB gp3 | 1 x t4g.micro | **about $0.01** [U]; at most 2 h (self-terminates), so **at most $0.02** per window |
+| SSM interface endpoints for the loader host | 3 services (ssm, ssmmessages, ec2messages) x 1 AZ | **$0.03** [U] (about $0.10 for a 3 h load slot, plus per-GB data, negligible for a port forward) |
 | EMR, primary + 1 core | 2 x m5.xlarge | **$0.51** verified |
 | EMR, managed-scaling maximum | 1 + 3 x m5.xlarge | **$1.02** verified |
 
@@ -54,6 +58,9 @@ A **forgotten runtime window** (6 tasks, 6 endpoints, Neptune) costs about **$0.
 it alone exceeds the remaining project limit in under two days. Every window below therefore ends
 with its teardown step inside the window's time bound. EMR clusters are bounded by their own idle
 auto-termination (900 s) and step timeouts; Neptune, endpoints and tasks have no automatic stop.
+The loader host is the only Phase 14 resource with a real self-stop (it terminates itself 2 h
+after boot). Its SSM endpoints do not stop with it, and neither does anything else. Neptune's
+`stop_by_utc` is a tag and a plan precondition only and stops nothing.
 
 ## 3. Billable windows
 

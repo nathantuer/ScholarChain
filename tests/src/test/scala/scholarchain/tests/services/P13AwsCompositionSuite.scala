@@ -5,7 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import munit.FunSuite
 
 import scholarchain.core.ids.RunIdGenerator
-import scholarchain.rag.runtime.{RuntimeClock, RuntimeSettings}
+import scholarchain.rag.runtime.{RuntimeClock, RuntimeSettings, SynthesisMode}
 import scholarchain.services.Main
 import scholarchain.services.auth.ApiKeys
 import scholarchain.services.compose.{
@@ -143,16 +143,42 @@ class P13AwsCompositionSuite extends FunSuite {
   }
 
   test(
-    "setting SCHOLARCHAIN_RAG_BEDROCK_* with the deployed config fails startup (Terraform never does)"
+    "deployed config (live, Sv14-1): a well-formed SCHOLARCHAIN_RAG_BEDROCK_* override applies; a malformed one fails without echo"
   ) {
+    // Without any override, every role loads live with the image's model and Region.
+    roles.foreach { role =>
+      val c = load(role, terraformEnv()).fold(es => fail(es.mkString("; ")), identity)
+      assertEquals(c.runtime.mode, SynthesisMode.Live, role.wire)
+      assertEquals(
+        c.runtime.bedrock.map(_.modelId),
+        Some("us.anthropic.claude-haiku-4-5-20251001-v1:0")
+      )
+      assertEquals(c.runtime.bedrock.map(_.region), Some("us-east-2"))
+      assertEquals(c.runtime.llmPlannerEnabled, false)
+    }
+    val model = load(
+      ServiceRole.QueryApi,
+      terraformEnv() + ("SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID" -> "anthropic.t14-override-v1:0")
+    ).fold(es => fail(es.mkString("; ")), identity)
+    assertEquals(model.runtime.bedrock.map(_.modelId), Some("anthropic.t14-override-v1:0"))
+    val region = load(
+      ServiceRole.QueryApi,
+      terraformEnv() + ("SCHOLARCHAIN_RAG_BEDROCK_REGION" -> "us-west-2")
+    ).fold(es => fail(es.mkString("; ")), identity)
+    assertEquals(region.runtime.bedrock.map(_.region), Some("us-west-2"))
+    // Malformed values: each fails startup, and no error repeats the value.
     Vector(
-      "SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID" -> "anthropic.t13-not-a-model",
-      "SCHOLARCHAIN_RAG_BEDROCK_REGION" -> "us-east-2"
-    )
-      .foreach { kv =>
-        val r = load(ServiceRole.QueryApi, terraformEnv() + kv)
-        assert(r.isLeft, s"${kv._1} was accepted with the offline deployed configuration")
-      }
+      "SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID" -> "t14 bad model",
+      "SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID" -> "-t14leadingdash",
+      "SCHOLARCHAIN_RAG_BEDROCK_MODEL_ID" -> "t14model\ninjected",
+      "SCHOLARCHAIN_RAG_BEDROCK_REGION" -> "US-EAST-2",
+      "SCHOLARCHAIN_RAG_BEDROCK_REGION" -> "us-east-2\nx",
+      "SCHOLARCHAIN_RAG_BEDROCK_REGION" -> "Bad!t14"
+    ).foreach { kv =>
+      val r = load(ServiceRole.QueryApi, terraformEnv() + kv)
+      assert(r.isLeft, s"${kv._1} malformed value was accepted")
+      r.left.toOption.get.foreach(e => assert(!e.contains(kv._2), s"error echoes the value: $e"))
+    }
   }
 
   test("the deployed configuration holds no ARN, no 12-digit number and no 64-hex value") {

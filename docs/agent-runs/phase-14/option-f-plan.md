@@ -1,5 +1,74 @@
 # Option F plan: bounded end-to-end deployment (H14-25). PROPOSED, not approved
 
+> **REVISED CRITICAL PATH at 17:45 CST (H14-30: the original IN14-4 SSM loader is reinstated).**
+> This supersedes the 17:25 table below. Implemented locally: IN14-3, IN14-4 (SSM design, R-P14-3a
+> APPROVE), Sv14-1, Sv14-2 (MA1 and m1), T14-3. T14-4 is running: the MA1 pin plus the SSM pins
+> T14-3 skipped. Full check 3 PASSED (`42b9cf1e…`).
+>
+> | Time | Agents (one editor at a time) | Human (every AWS action, each behind its gate) |
+> |---|---|---|
+> | 17:45-18:15 | T14-4 (test-engineer) | Neptune engine lookups (H13-16, read-only). Set-1 plans: base, foundation, identity, data. Network plan (from the reviewed tree, H14-27 rule). Neptune plan |
+> | 18:15-19:00 | Full check 4 + R-P14-3c (read-only) | **G-F2:** sign and apply base, foundation, identity, data (no hourly cost) |
+> | 18:25-19:00 | " | Load gate, then temporary loader-role credentials; `verify`, `load-dynamodb`, `load-entity-links` |
+> | **18:30** | " | **G-F4, W4 opens, billing starts:** apply network (endpoints + SSM + ingress + loader_host) and neptune (about 20-25 min) |
+> | 19:00-19:15 | documentation-engineer may start (no other editor) | Commit B (after full check 4 and R-P14-3c), fresh clone, `package.sh` (about 30 min, runs alongside the next rows). Loader-host plan + apply |
+> | 19:00-19:40 | " | **G-F3:** `build-corpus` + Titan `ingest` (writes the index binding) + `ingest --verify` |
+> | 19:40-20:05 | " | SSM tunnel, `/etc/hosts`, ListLoaderJobs probe; `load-neptune`; `activate --neptune-cluster-id` |
+> | 20:05-20:30 | " | Identity re-plan (`neptune_cluster_resource_id`); loader-host teardown; runtime plan (image = commit B, counts 0, `services_backend_ready`) + apply; image push to ECR; API-key-hash secret value |
+> | 20:30-20:55 | " | **G-F5:** approval file + `deploy.sh` |
+> | 20:55-21:15 | " | **G-F6:** repaired smoke test, then live queries, evidence and explain, an unsupported-claim test, a latency sample (for example 10 sequential queries), **recording** |
+> | **21:15** | " | **Hard teardown start**, unchanged: archive, inventory, counts 0, teardown of runtime, neptune and network endpoints, then data, identity and foundation per G-F8; inventory after |
+> | 21:15-22:30 | documentation-engineer continues; experiment-engineer packages the measurements | Verified cleanup |
+> | 22:30-23:15 | deploy-engineer release record; code-reviewer final review | Narrated demo video (from the recordings) |
+> | 23:15-00:45 | — | Commit C (docs + evidence), `sbt clean check` in a fresh clone, tag, push, submit |
+>
+> - **Slack before 21:15: about 0-10 min. Odds of a complete query: about 35-45 %.** Elasticity does
+>   not fit.
+> - **Biggest risks:**
+>   - first-time live behaviour: Neptune creation time, the SigV4 and `/etc/hosts` tunnel, loader CSV
+>     acceptance, Bedrock routing and IAM, SEMANTIC_NOT_READY at startup;
+>   - the image build;
+>   - the serial human workload.
+> - **Stops:**
+>   - F-S3 19:00: full check 4 or R-P14-3c fails → no commit B; tear down Neptune and endpoints.
+>   - F-S4 20:05: the probe or the load fails after one diagnosis of ≤ 15 min → teardown, keeping
+>     option P evidence.
+>   - F-S5 20:55: services unhealthy after one diagnosis of ≤ 10 min → archive and teardown.
+>   - F-S6: a live synthesis failure → record it, no code change.
+>   - F-S8 21:15: hard.
+>   - S7 (budget or unexpected destroy): any time.
+> - **The option P steps are the first half of this path.** If option F stops anywhere, the live data
+>   plane evidence is already captured.
+
+> **Recalculated at 17:25 CST (H14-28), from actual progress.**
+> - Done: commit A; IN14-3; IN14-4 (SSM design); Sv14-1; T14-3; full check 3 PASSED (`42b9cf1e…`);
+>   R-P14-3a APPROVE; R-P14-3b REQUEST-CHANGES (MA1).
+> - The organisation denies `ssm:StartSession`, so loader access waits on the human's simulation and
+>   approval.
+>
+> | Time | Agents (one editor at a time) | Human |
+> |---|---|---|
+> | 17:25-17:40 | Sv14-2 (MA1/m1, service-engineer) | set-1 plans (base, foundation, identity, data); simulation results |
+> | 17:40-18:25 | IN14-5 (EICE rework, infra-engineer), **if approved** | G-F2: sign and apply set 1 (no hourly cost) |
+> | 18:25-18:50 | T14-4 (MA1 pin + EICE pins, test-engineer); R-P14-3c of IN14-5 in parallel | temporary loader profile (after the data apply and the load gate); `verify`, `load-dynamodb`, `load-entity-links` |
+> | 18:50-19:35 | Full check 4 + R-P14-3d in parallel | G-F3: `build-corpus` + Titan `ingest` (writes the index binding); network, EICE and loader-host, and neptune plans from the reviewed tree (H14-27 binding rule) |
+> | 19:00-19:30 | — | **G-F4: billing starts.** Network endpoints, EICE, loader host, Neptune applies (Neptune about 20-25 min) |
+> | 19:35-20:10 | documentation-engineer may start | Commit B, clone, `package.sh`, image push. 19:30-20:00: tunnel probe, `load-neptune`, `activate` |
+> | 20:10-20:35 | " | Identity re-plan; runtime plan + apply (counts 0) |
+> | 20:35-20:55 | " | G-F5: `deploy.sh` |
+> | 20:55-21:15 | " | Smoke test; one live query; evidence and explain; unsupported-claim test; recording |
+> | **21:15** | " | **Hard teardown start** (unchanged). Verified cleanup by midnight |
+>
+> - **Slack: about 0 min.** Any single slip loses the live query before 21:15. These are the image
+>   build, Neptune creation, a load error, a startup failure (SEMANTIC_NOT_READY, Bedrock access) or a
+>   full-check failure.
+> - **Estimated chance of a successful end-to-end query before 21:15: about 25-35 %.** Elasticity
+>   does not fit.
+> - Without IN14-5 (loader denied, or not approved), the full runtime path is not possible today.
+> - Option P (set 1, the DynamoDB loads, Titan ingest with live S3 Vectors queries) runs in the human
+>   track anyway and finishes by about 19:30 with verified cleanup.
+> - Stops F-S3..F-S7 shift with this table. **F-S8 (21:15) does not move.**
+
 > **Corrections at 14:21 CST (human clarifications, decision register H14-26).**
 > 1. **Hard teardown start is 21:15**, not 21:25.
 > 2. **No automatic shutdown exists for Neptune.** Verified at `neptune/main.tf:54` and

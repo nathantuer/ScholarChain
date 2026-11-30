@@ -62,7 +62,8 @@ class P13ScriptsSuite extends FunSuite {
     "neptune",
     "runtime",
     "workflow",
-    "observability"
+    "observability",
+    "loader-host"
   )
 
   test(
@@ -82,7 +83,8 @@ class P13ScriptsSuite extends FunSuite {
     Vector("scalafmtCheckAll", "scalafmtSbtCheck", "Test/compile", "markTestRun").foreach { t =>
       assert(alias.contains(t), s"the check alias lost $t: $alias")
     }
-    // The TF roots of check.sh are exactly the twelve roots on disk (TerraformSourceSuite).
+    // The TF roots of check.sh are exactly the thirteen roots on disk (TerraformSourceSuite),
+    // in this order (IN14-4 appended loader-host).
     assert(text.contains(s"readonly TF_ROOTS=(${tfRoots.mkString(" ")})"), "TF_ROOTS changed")
     assertEquals(tfRoots.sorted, InfraSupport.tfRoots.filterNot(_ == "modules").sorted)
     // Terraform runs with every credential variable unset and metadata disabled (H13-10).
@@ -93,7 +95,7 @@ class P13ScriptsSuite extends FunSuite {
     )
   }
 
-  /** A check.sh sandbox: the copy, a fake agent validator and hooks, the twelve root folders. */
+  /** A check.sh sandbox: the copy, a fake agent validator and hooks, the thirteen root folders. */
   private def checkRepo(sb: Sandbox): Path = {
     val repo = repoCopy(sb, Seq("check.sh"))
     write(
@@ -134,15 +136,23 @@ class P13ScriptsSuite extends FunSuite {
     assertEquals(sb.calls("sbt"), Vector(Vector("-batch", "check")))
     val tf = sb.calls("terraform").map(_.filterNot(_.startsWith("-chdir=")))
     assertEquals(tf.count(_.headOption.contains("fmt")), 1, tf.toString)
-    assertEquals(tf.count(_.headOption.contains("init")), 12, tf.toString)
-    assertEquals(tf.count(_.headOption.contains("validate")), 12, tf.toString)
+    assertEquals(tf.count(_.headOption.contains("init")), tfRoots.size, tf.toString)
+    assertEquals(tf.count(_.headOption.contains("validate")), tfRoots.size, tf.toString)
+    assertEquals(tfRoots.size, 13)
+    // Every root is initialised and validated, by its own -chdir (none skipped, none twice).
+    val chdirs = sb
+      .calls("terraform")
+      .filter(_.exists(a => a == "init" || a == "validate"))
+      .flatMap(_.find(_.startsWith("-chdir=")))
+      .map(_.stripPrefix("-chdir=").split('/').last)
+    assertEquals(chdirs.groupBy(identity).view.mapValues(_.size).toMap, tfRoots.map(_ -> 2).toMap)
     sb.calls("terraform").filter(_.exists(_ == "init")).foreach { c =>
       assert(c.contains("-backend=false") && c.contains("-lockfile=readonly"), show(c))
     }
     // H13-10: fmt, init and validate run with every credential variable unset (the version probe
     // of the tools step configures nothing and is not under that rule).
     val tfEnv = stubAwsEnv(sb, "terraform").filterNot(_._1.startsWith("version"))
-    assertEquals(tfEnv.size, 25, tfEnv.toString)
+    assertEquals(tfEnv.size, 1 + 2 * tfRoots.size, tfEnv.toString)
     tfEnv.foreach { case (args, names) =>
       assert((names intersect awsCredentialVars.keySet).isEmpty, s"terraform $args saw $names")
       assert(names.contains("AWS_EC2_METADATA_DISABLED"), s"terraform $args: metadata not disabled")

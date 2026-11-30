@@ -28,6 +28,10 @@
 | H14-25 | 2026-11-29 | **Revised schedule and deployment decision.** The development window is extended to about **23:00 CST**, with verified cleanup by **midnight**; submission preparation runs overnight; Monday daytime is unavailable. **Option P is not selected yet; option F's feasibility is investigated first.** An expedited read-only assessment covers: reuse of existing ECS task definitions or infrastructure; a bounded one-off ECS loader task in the VPC; a temporary EC2 loader with secure access; SSM port forwarding. It gives the minimum code, Terraform, IAM, network and authentication changes for each, and checks whether the 2.5-3 h estimate is real. It also covers the minimum changes for live semantic retrieval and live LLM synthesis. The goal is one end-to-end query with real graph data, real vector retrieval and evidence-backed LLM synthesis. A revised critical path is required: ownership, safe parallelism, consolidated validation and review, time and cost, gates and stops, the option P fallback, cleanup and evidence, and documentation work in parallel. (Supersedes the 19:00 target of H14-23 and the S6 18:15 stop of H14-24; the new stop times follow in the revised plan.) |
 | H14-26 | 2026-11-29 | **Clarifications.**<br>(a) The hard teardown start stays at **21:15 CST**.<br>(b) The real automatic shutdown mechanisms must be verified; a Terraform stop-time precondition does not terminate an existing resource.<br>(c) Reconcile the staged-file count: it is 13, not 14.<br>(d) Verify the Session Manager plugin locally before any billable resource.<br>(e) No temporary loader credentials until the IAM role exists and the gate is approved.<br>(f) Proceed with the approved implementation sequence immediately after the human confirms commit A. |
 | H14-27 | 2026-11-29 | **G-F0 decisions.**<br>• **APPROVED:** option F with the SSM port-forwarding loader; IN14-4, Sv14-1, the extended T14-3, full check 3, and both independent reviews (R-P14-3a, R-P14-3b).<br>• **APPROVED:** a narrow §8.3 exception. R-P14-3a, read-only, may run while service-engineer edits unrelated files. No overlapping editing agents. Reviewed inputs are revalidated if they change.<br>• **APPROVED WITH CONDITIONS:** preliminary network and loader-host plans before commit B. Before the apply, all relevant inputs, dependencies, variables, state assumptions and checksums are verified against the accepted commit. Plans are regenerated if binding cannot be established.<br>• **APPROVED:** L9-7 does not block live synthesis with the grammar planner, subject to reviewer confirmation and explicit disclosure.<br>• **No** optional EventBridge Scheduler. The supervised teardown starts at 21:15 CST.<br>• TLS verification, private networking, least privilege and secure handling of temporary credentials are kept.<br>• Begin evidence indexing now.<br>The $25 budget and the separate human execution gates remain; W4 stays closed. The human is completing commit A and the prerequisite checks. |
+| H14-27 (checks) | 2026-11-29 | **Human-reported read-only prerequisite results, recorded under H14-27:**<br>• **Tools and identity:** Session Manager plugin 1.2.896.0 installed. AWS authentication succeeded in the expected project account.<br>• **Graph bucket:** the S3 bucket is accessible in us-east-2. The graph output holds **984 objects** (983 historically), 70,677,599 bytes (matches). **The extra object is unexplained.** The completion marker SHA-256 matches exactly. The Terraform base-bucket binding is a **MATCH**.<br>• **Spend:** Cost Explorer shows about **$0.00** net unblended for October and November; billing lag and credits are caveats.<br>• **Inventory:** no Neptune, ECS, active EMR or running EC2. Only the expected S3 gateway endpoint exists.<br>• **Bedrock:** Titan V2 agreement, authorisation, entitlement and Regional availability all passed. The Haiku 4.5 US inference profile is `us.anthropic.claude-haiku-4-5-20251001-v1:0`.<br>• **Session Manager:** `ssm:StartSession` simulation gives **explicitDeny**, with AllowedByOrganizations=false, no matched statements, no missing context and no boundary result. This is **an organisation-level (SCP) denial: a potential blocker for option F's SSM loader.**<br>The human authorises continued local implementation, but **no billable deployment**. No bypassing of organisation controls and no IAM or SCP change. W4 stays closed. |
+| H14-28 | 2026-11-29 | (about 17:23 CST) **APPROVED:** the MA1 and m1 repair (R-P14-3b), with the matching regression pins, separate agent ownership and an independent review. Begin immediately. Recalculate the critical path from the actual time. **Neither option P nor IN14-5** until the human provides the organisation simulation results and approves the loader approach. Keep all successful validation evidence. Disclose the hook timeouts, the overlaps and the marker-relevance finding (R-P14-3a F1). Hooks are not disabled or weakened. $25 budget, 21:15 hard teardown start, separate human gates, and verified cleanup by midnight are unchanged. No billable deployment; W4 stays closed. |
+| H14-29 | 2026-11-29 | **Organisation simulation results (human-run):** **explicitDeny** (AllowedByOrganizations=false) for `ec2-instance-connect:OpenTunnel`, `ec2-instance-connect:SendSSHPublicKey`, `ec2:CreateInstanceConnectEndpoint`, `ec2:DeleteInstanceConnectEndpoint`, `ecs:RunTask`, `ecs:RegisterTaskDefinition`, `neptune-db:connect` and `rds:CreateDBCluster`; `iam:PassRole` allowed. **Decisions:**<br>(1) MA1 and m1 repair still approved, with regression tests and an independent review.<br>(2) **No** IN14-5 and **no** ECS loader alternative.<br>(3) **Option P is the revised deployment target**, subject to permission verification and separate human gates.<br>(4) The option F implementation and evidence are kept, and implemented infrastructure is clearly distinguished from deployed infrastructure.<br>(5) A consolidated read-only permission check for option P is provided.<br>(6) The exact next human commands for the graph-object discrepancy and the set-1 plans are provided.<br>(7) Tonight's schedule is recalculated through Phases 15-17 and submission.<br>The organisation restrictions are documented as **external deployment blockers.** **Option P is not claimed to satisfy the complete end-to-end requirement.** No bypass and no IAM or SCP change. $25 budget, 21:15 hard teardown start, verified cleanup by midnight. W4 stays closed. |
+| H14-30 | 2026-11-29 | (about 17:45 CST) **Corrected simulation; supersedes H14-29's blocker conclusion, and both result sets are kept.**<br>• **The human inspected the Organizations policies** from the management account:<br>&nbsp;&nbsp;– BudgetsSpendLimitDenyNewWorkloads has no attached targets;<br>&nbsp;&nbsp;– ManagedAccountSecurityControlPolicy (attached at Root) does not deny the required operations;<br>&nbsp;&nbsp;– AdvancedModeRegionRestrictionSecurityControlPolicy (attached at Root) permits ordinary regional operations in us-east-2.<br>• **The earlier simulation omitted `aws:RequestedRegion`.** With `ContextKeyName=aws:RequestedRegion, ContextKeyValues=us-east-2, ContextKeyType=string`, **all 11 actions are allowed, with AllowedByOrganizations=true:** `ssm:StartSession`, `ec2-instance-connect:OpenTunnel`, `ec2-instance-connect:SendSSHPublicKey`, `ec2:CreateInstanceConnectEndpoint`, `ec2:DeleteInstanceConnectEndpoint`, `ecs:RunTask`, `ecs:RegisterTaskDefinition`, `iam:PassRole`, `neptune-db:connect`, `rds:CreateDBCluster`, `dynamodb:CreateTable`.<br>• **Why the first result was wrong:** the policy simulator evaluates a missing condition key as absent. A Region-restriction Deny written with a negated condition on `aws:RequestedRegion` (for example StringNotEquals over an allowed list) therefore matches when the key is absent, which produced explicitDeny. Real requests always carry the Region, so the first result was a simulation artefact. This explanation is inferred from the human's policy inspection; the policy text is not in the repository.<br>• No AWS policy was modified. Resource-specific permissions and live connectivity remain **unverified**.<br>**Decisions:**<br>(1) **Option F is reassessed with the ORIGINAL IN14-4 SSM loader.** No IN14-5 and no ECS loader alternative.<br>(2) Continue the MA1 and m1 repair and the regression tests.<br>(3) Provide a revised critical path immediately.<br>(4) Priority: one complete evidence-backed collaboration query.<br>$25, the separate human gates and the 21:15 hard teardown start are unchanged. No billable deployment yet; W4 stays closed. |
 | H14-14 | 2026-11-28 | **Scheduling:** W4 is not moved to Sunday morning automatically, because the human has limited availability on Sunday. Both deployment-critical repairs are prioritised tonight. W4 timing is reassessed after validation, packaging, cost verification and plan approval. No billable window starts unless the human can supervise it through verified cleanup. The ER v2 repair remains outstanding and is not represented as complete. |
 
 Orchestrator events:
@@ -144,6 +148,74 @@ Orchestrator events:
   forwarding through an SSM-only EC2 host (no application code change). Live synthesis and semantic
   retrieval need a config change and an image rebuild, and have never run live. The orchestrator
   wrote option-f-plan.md (PROPOSED).
+- 2026-11-29, 14:37 CST: **commit A** `58399dc` committed and pushed by the human. The orchestrator
+  checked it read-only: HEAD = origin/main, 52 files, 0 trailers (commit-A.txt). IN14-4 was
+  dispatched to infra-engineer (70 min), the only editing agent. The orchestrator wrote
+  evidence-index.md and human-commands-set1.md (the set-1 plan commands).
+- 2026-11-29, about 14:49 CST: IN14-4 returned **BLOCKED-ON test-engineer**
+  (agent-reports/IN14-4.md). fmt and validate pass. Four focused failures, all caused by the 13th
+  root: TerraformSourceSuite:39 and P13ScriptsSuite:86, :119, :199.
+- 2026-11-29, 14:51 CST: R-P14-3a (code-reviewer, read-only security review of IN14-4) was
+  dispatched. No editing agent is running, and the test marker is current: none of the IN14-4
+  files is §8.1-relevant. The Sv14-1 work order is written and waits for the model ID (G-F1).
+- 2026-11-29, 14:51 CST: the IN14-4 focused run finished: 188 total, 4 failed (the four 13th-root
+  pins), 184 passed. No sbt process is left running.
+- 2026-11-29, about 14:53 CST: Sv14-1 dispatched to service-engineer (30 min), the only editing
+  agent. R-P14-3a runs at the same time under the H14-27 exception. The orchestrator wrote
+  ssm-blocker-assessment.md, recommending approach E (EC2 Instance Connect Endpoint, Terraform only)
+  if the organisation permits it, with B (an ECS loader task) as the alternative.
+- 2026-11-29, about 15:00 CST: R-P14-3a returned **APPROVE (security scope of IN14-4)**
+  (reviews/R-P14-3a.md). The SSM-access parts are moot under the SCP denial. F1 (process: the
+  marker relevance gap) and M1-M3 are recorded.
+- 2026-11-29, about 15:25 CST: Sv14-1 returned COMPLETE as agent-reported (agent-reports/Sv14-1.md).
+  services/test passed 154 of 154; it overran its budget by a few minutes. Two `tests/**` pins are
+  routed to T14-3.
+- 2026-11-29, 15:28 CST: T14-3 (extended) dispatched to test-engineer (45 min), the only editing
+  agent. Its scope excludes the SSM-specific pins, pending the loader-access decision.
+- 2026-11-29, about 16:00 CST: T14-3 returned **with a full report**, BLOCKED-ON orchestrator
+  (agent-reports/T14-3.md). The focused run passed 252 of 252.
+- 2026-11-29, 16:06 CST: **full check 3** was started by the orchestrator (scratchpad
+  `full-check-3.log`). It covers IN14-3, IN14-4, Sv14-1 and T14-3. R-P14-3b (code-reviewer,
+  read-only) runs in parallel. No editing agent is running.
+  - If the loader access moves to an EICE (IN14-5), the infra and test delta will need its own
+    focused run, review and one more full check. That is disclosed; nothing else can be accepted
+    without a full check anyway.
+- 2026-11-29, about 16:19 CST: a Stop-hook `sbt check` overlapped full check 3 and was stopped at its
+  budget. Disclosed. At 16:19 full check 3 was still running, with no error lines yet.
+- 2026-11-29, about 16:20 CST: R-P14-3b returned **REQUEST-CHANGES** (reviews/R-P14-3b.md).
+  - MA1: `bedrock.max-tokens` has no effect; the effective output bound is 2000. The fix is
+    `budgets.max-output-tokens = 1024`.
+  - m1 is about the timeout comments; m2 and n1-n4 are minor.
+  - **L9-7 ruling confirmed on the code.** It must be disclosed as superseding
+    `phase-09/acceptance-gate.md:147-148` and `R-P9-5.md:96`.
+  - The Sv14-1 changes are not accepted until MA1 is resolved or explicitly accepted by the human.
+- 2026-11-29, 16:45 CST: **full check 3 PASSED, EXIT=0.** 2407 s; 4,578 tests (4,576 passed, 2
+  skipped, 8 ignored, 0 failed); inputs `42b9cf1e…`, 802 files; marker written
+  (verification/full-check-3.md). Sv14-1 is held on R-P14-3b MA1.
+- 2026-11-29, about 17:25 CST: Sv14-2 dispatched to service-engineer (15 min), the only editing
+  agent. The critical path was recalculated in option-f-plan.md: about 0 min of slack, and an
+  estimated 25-35 % chance of a live query before 21:15 if IN14-5 is approved at about 17:40.
+- Disclosures kept, as H14-28 requires: the Stop-hook timeouts and the overlaps with full checks 2
+  and 3; R-P14-3a F1 (the §8.1 marker-relevance gap, not yet repaired; it needs factory-engineer and
+  build-engineer with ratification). Hooks unchanged.
+- 2026-11-29, about 17:27 CST: Sv14-2 returned COMPLETE as agent-reported (agent-reports/Sv14-2.md):
+  services/test passed 154 of 154. T14-4 was dispatched, and its scope was extended under H14-30 to
+  the SSM pins.
+- 2026-11-29, about 18:06 CST: T14-4 returned BLOCKED-ON orchestrator. Its focused run passed 73 of
+  73 (log `t144.log`, verified). It added LoaderHostSsmSuite. Another "stalled 600 s" notice followed
+  the hand-back and is harmless.
+- 2026-11-29, 18:08 CST: **full check 4** started (scratchpad `full-check-4.log`), covering Sv14-2
+  and T14-4 together with every earlier uncommitted change. R-P14-3c (read-only) runs in parallel.
+  No editing agent is running.
+- 2026-11-29, about 18:25 CST: R-P14-3c returned **APPROVE, conditional on full check 4 EXIT=0**
+  (reviews/R-P14-3c.md). MA1 is closed. m1-r, m2, n1, n3 and n4 are open as minors or nits. The
+  T14-4 report is now archived (agent-reports/T14-4.md), which closes the reviewer's evidence-gap
+  finding.
+- 2026-11-29, 18:46 CST: **full check 4 PASSED, EXIT=0.** 2323 s; 4,585 tests (4,583 passed, 2
+  skipped, 8 ignored, 0 failed); inputs `f7d4cf21…`, 803 files; marker written
+  (verification/full-check-4.md). R-P14-3c's condition is met. Commit B can now be prepared. The
+  human's set-1 plans had not arrived by the 18:45 stop, so the orchestrator recommended finishing
+  option P only and asked the human to decide.
 - Time correction: the earlier "about 00:05" and "about 23:50" stamps were orchestrator estimates
   and were wrong. The system clock read 23:14 CST at the St14-1 return, and the stamps above have
   been corrected.

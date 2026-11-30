@@ -17,6 +17,7 @@ class TerraformSourceSuite extends FunSuite {
     "emr-run",
     "foundation",
     "identity",
+    "loader-host",
     "neptune",
     "neptune-it",
     "network",
@@ -35,8 +36,9 @@ class TerraformSourceSuite extends FunSuite {
   // Pins (H12-A3)
   // ----------------------------------------------------------------------------------------------
 
-  test("the Terraform roots are the twelve known roots") {
+  test("the Terraform roots are exactly the known roots (thirteen with loader-host, IN14-4)") {
     assertEquals(tfRoots, expectedRoots)
+    assertEquals(expectedRoots.size, 13)
   }
 
   expectedRoots.foreach { root =>

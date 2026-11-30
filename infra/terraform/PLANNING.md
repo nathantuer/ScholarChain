@@ -34,6 +34,28 @@ foundation (no dependency)
 Phase 13 (I13-1, M1): `runtime` also reads `base` (run bucket) and `neptune` (`neptune_enabled`,
 `port`, and `cluster_endpoint` null-safe) for the task store environment (README section 14.7).
 
+Phase 14 (IN14-4): `network ──► loader-host` (the Session Manager loader host, README section
+14.5, option D). `loader-host` reads only `network`: the first application subnet, the
+`neptune_client` group, `loader_host_security_group_id` and `interface_endpoint_ids`. It does not
+read `neptune`; the cluster endpoint is an optional variable used only in an output.
+
+**Root order for the option D window (G-F4):**
+
+1. `network` with `loader_host_enabled = true`, `interface_endpoints_enabled = true` and the nine
+   interface services (six defaults plus `ssm`, `ssmmessages`, `ec2messages`). Plan, review,
+   checksum, apply.
+2. `loader-host` with `-var 'stop_by_utc=<ISO-8601 UTC>'`. It is plannable only after step 1 is
+   applied: its preconditions refuse a `network` state without the loader-host group or the three
+   SSM endpoints. Expected first plan: **4 to add** (instance, role, policy attachment, instance
+   profile), counted from the code, not from a plan.
+3. `neptune` with `neptune_enabled = true` (it does not depend on step 2; steps 2 and 3 may be
+   planned in either order once step 1 is applied).
+4. Teardown in reverse: `loader-host` destroy plan (needed even after the self-stop), then
+   `network` with `loader_host_enabled = false`, then `neptune` (README section 14.5, option D).
+
+`scripts/plan.sh` does not list `loader-host` (its `PLAN_ORDER` is unchanged), so this root is
+planned with plain `terraform plan` and the checksum procedure of section 4.
+
 | Root | Reads (terraform_remote_state) | Other plan-time reads | State today |
 |---|---|---|---|
 | `base` | none | caller identity | **live** (local state) |
@@ -48,6 +70,7 @@ Phase 13 (I13-1, M1): `runtime` also reads `base` (run bucket) and `neptune` (`n
 | `runtime` (I12-2) | `network`, `identity`, `base`, `neptune` (Phase 13) | none | none |
 | `workflow` (I12-2) | `identity` | none | none |
 | `observability` (I12-2) | `network` | caller identity | none |
+| `loader-host` (IN14-4) | `network` | the public AL2023 AMI parameter (`ssm:GetParameter`) | none |
 
 `identity` does not read `data`: its policy ARNs are computed from names. Since IR12-3 (I12-4
 items 1-6, H12-E3), identity's `table_prefix` and `vector_bucket_name` default to null, which
@@ -98,6 +121,7 @@ Not plannable until the human applies their dependencies:
 | `runtime` | `network`, `identity` and `neptune` applied (and the live `base`); an `image_tag` (Git SHA) chosen | 21 to add, desired counts 0, `skip_destroy = true` on the six task definitions; the endpoint variable appears only with `neptune_enabled = true` in the `neptune` state |
 | `workflow` | `identity` applied | 7 to add |
 | `observability` | `network` applied | No changes with defaults; up to 10 to add with the flags |
+| `loader-host` | `network` applied with `loader_host_enabled = true` and the three SSM endpoints; `stop_by_utc` chosen | 4 to add (counted from the code). `network` itself: with `loader_host_enabled = true` add 3 (group, two rules) plus 3 SSM endpoints (and 3 endpoint-service lookups); with the defaults **No changes** against its current configuration |
 | `identity` with the `data` names | nothing: since IR12-3 the defaults are the `data` names (names only; no state read), so identity's first plan already names them | none with the defaults; 6 to change only if identity was applied with an explicit `storage-it` override and the override is then removed (every task policy names a table) |
 | `identity` with the Neptune grant | `neptune` applied with `neptune_enabled`, which gives `cluster_resource_id`, then a new plan of `identity` | 3 to change (query-api, query-worker, graph-api policies) |
 

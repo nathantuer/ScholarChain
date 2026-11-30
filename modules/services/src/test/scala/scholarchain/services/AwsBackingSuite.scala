@@ -68,9 +68,36 @@ class AwsBackingSuite extends FunSuite {
     assertEquals(c.keysSecretArn, None)
     assertEquals(c.keys.map(_.id), Vector("svc"))
     assertEquals(c.aws.useNeptune, true)
-    assertEquals(c.runtime.mode, SynthesisMode.Offline)
-    assertEquals(c.runtime.semantic.enabled, false)
+    // Live synthesis and semantic retrieval (Sv14-1; H14-25, H14-27; model ID G-F1).
+    assertEquals(c.runtime.mode, SynthesisMode.Live)
+    val b = c.runtime.bedrock.getOrElse(fail("no bedrock block"))
+    assertEquals(b.modelId, "us.anthropic.claude-haiku-4-5-20251001-v1:0")
+    assertEquals(b.region, "us-east-2")
+    assertEquals(b.maxTokens, 1024) // parsed, not read by ModelSynthesizer (rag follow-up)
+    assertEquals(b.temperature, 0.0)
+    assertEquals(b.apiCallTimeoutSeconds, 9)
+    assertEquals(b.errors, Vector())
+    assertEquals(c.runtime.semantic.enabled, true)
+    assertEquals(c.runtime.semantic.indexes, Vector("researcher-profile-v1"))
     assertEquals(c.runtime.llmPlannerEnabled, false)
+    // The effective output bound: ModelSynthesizer sends budgets.maxOutputTokens, not
+    // bedrock.maxTokens (R-P14-3b MA1; Sv14-2). The default would be 2000.
+    val budgets = c.runtime.budgets
+    assertEquals(budgets.maxOutputTokens, 1024)
+    assertEquals(b.maxTokens, budgets.maxOutputTokens, "the unread bedrock key stays aligned")
+    // Typical-case timing only, not a worst-case guarantee (R-P14-3b m1): the stage budget is
+    // per stage (retries included) and advisory, and the worst case adds the Titan query embed and
+    // store reads, so a synchronous query can still end in 504 WORKFLOW_TIMEOUT.
+    val callMs = b.apiCallTimeoutSeconds * 1000L
+    assertEquals(budgets.stageTimeoutMs, 10000L)
+    assertEquals(budgets.totalTimeoutMs, 60000L)
+    assert(callMs < budgets.stageTimeoutMs, s"one $callMs ms call vs stage budget")
+    val attempts = 1L + budgets.maxRetries
+    assert(attempts * callMs < budgets.totalTimeoutMs, s"typical: $attempts x $callMs ms vs total")
+    assert(
+      attempts * callMs < c.query.syncTimeoutMillis,
+      s"typical: $attempts x $callMs ms vs sync"
+    )
     val s = c.storage.get
     assertEquals(s.credentials, CredentialMode.Container)
     assertEquals(s.profile, "")
@@ -84,6 +111,31 @@ class AwsBackingSuite extends FunSuite {
     assertEquals(s.neptuneEndpoint, deployEnv("SCHOLARCHAIN_STORE_NEPTUNE_ENDPOINT"))
     assertEquals(s.neptunePort, 8182)
     assertEquals(AwsBacking.placeholders(s), Vector())
+  }
+
+  test("the deployed configuration still refuses planner.llm-enabled = true (L9-7)") {
+    assert(deployed.contains("llm-enabled = false"), "the deployed planner switch moved")
+    val enabled = deployed.replace("llm-enabled = false", "llm-enabled = true")
+    assertNotEquals(enabled, deployed)
+    val es = ServiceConfig.load(enabled, deployEnv).left.toOption.getOrElse(fail("accepted"))
+    assert(es.exists(_.contains(RuntimeSettings.LlmPlannerDisabledCode)), es)
+    // Also when appended as an override for every deployed role.
+    ServiceRole.values.toVector.filterNot(_ == ServiceRole.Local).foreach { r =>
+      val text = Main.configText(deployed, Some(r.wire)).toOption.get +
+        "\nscholarchain.rag.runtime.planner.llm-enabled = true\n"
+      val e = ServiceConfig.load(text, deployEnv).left.toOption.getOrElse(fail(r.wire))
+      assert(e.exists(_.contains(RuntimeSettings.LlmPlannerDisabledCode)), s"${r.wire}: $e")
+    }
+  }
+
+  test("the deployed bedrock values: an environment override applies; a malformed one fails") {
+    val over = ServiceConfig
+      .load(deployed, deployEnv + (RuntimeSettings.BedrockModelIdEnv -> "anthropic.other-v1:0"))
+      .fold(es => fail(es.mkString("; ")), identity)
+    assertEquals(over.runtime.bedrock.map(_.modelId), Some("anthropic.other-v1:0"))
+    val bad = ServiceConfig.load(deployed, deployEnv + (RuntimeSettings.BedrockRegionEnv -> "Bad!"))
+    assert(bad.isLeft, bad.toString)
+    bad.left.toOption.get.foreach(e => assert(!e.contains("Bad!"), e))
   }
 
   test("the deployed configuration loads for every deployed role (SCHOLARCHAIN_SERVICE_ROLE)") {

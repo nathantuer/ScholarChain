@@ -72,17 +72,55 @@ class P13TerraformSuite extends FunSuite {
     )
   }
 
-  test("runtime: no SCHOLARCHAIN_RAG_BEDROCK_* variable anywhere (startup fails with it)") {
+  test(
+    "runtime: no SCHOLARCHAIN_RAG_BEDROCK_* variable in Terraform; the deployed config is live (Sv14-1)"
+  ) {
     val runtime = tfFiles.filter(f => tfRel(f).startsWith("infra/terraform/runtime/"))
     runtime.foreach { f =>
       assert(!stripComments(read(f)).contains("SCHOLARCHAIN_RAG_BEDROCK"), tfRel(f))
     }
-    // The deployed configuration indeed has no bedrock block and runs offline (Sv13-1).
+    // Sv14-1: the deployed configuration runs live with the bedrock values in the image, so no
+    // task variable is needed (a task variable would silently replace the model).
     val conf =
       readRel("modules/services/src/main/resources/scholarchain/services/application.aws.conf")
     val code = conf.linesIterator.filterNot(_.trim.startsWith("#")).mkString("\n")
-    assert(!code.contains("bedrock"), "application.aws.conf has a bedrock block")
-    assert(code.contains("mode = \"offline\""), "the deployed runtime is not offline")
+    assert(code.contains("mode = \"live\""), "the deployed runtime is not live")
+    assert(!code.contains("mode = \"offline\""), "the deployed runtime still names offline")
+    Vector(
+      "model-id = \"us.anthropic.claude-haiku-4-5-20251001-v1:0\"",
+      "region = \"us-east-2\"",
+      "max-tokens = 1024",
+      "temperature = 0",
+      "api-call-timeout-seconds = 9",
+      "llm-enabled = false",
+      "indexes = [\"researcher-profile-v1\"]"
+    ).foreach(v => assert(code.contains(v), s"application.aws.conf lacks $v"))
+    assertEquals("""(?m)^\s*bedrock\s*\{""".r.findAllIn(code).size, 1, "one bedrock block")
+    // T14-4 (R-P14-3b MA1): bedrock.max-tokens above is NOT read by ModelSynthesizer; the
+    // effective output bound is scholarchain.rag.runtime.budgets.max-output-tokens. Pin a budgets
+    // block, before the first bedrock block, whose body sets max-output-tokens = 1024 exactly.
+    val firstBedrock = """(?m)^\s*bedrock\s*\{""".r
+      .findFirstMatchIn(code)
+      .map(_.start)
+      .getOrElse(fail("no bedrock block"))
+    val budgetsBlock =
+      """(?m)^\s*budgets\s*\{([^{}]*)\}""".r
+        .findAllMatchIn(code)
+        .find(_.start < firstBedrock)
+        .getOrElse(fail("no budgets { ... } block before the first bedrock { (the output bound)"))
+    assert(
+      """(?m)^\s*max-output-tokens\s*=\s*1024\s*$""".r.findFirstIn(budgetsBlock.group(1)).isDefined,
+      s"the budgets block before bedrock lacks max-output-tokens = 1024, the effective output " +
+        s"bound (bedrock.max-tokens is not read): ${budgetsBlock.matched}"
+    )
+    assert(
+      code.indexOf("max-output-tokens = 1024") < firstBedrock,
+      "max-output-tokens = 1024 must appear before the first bedrock {"
+    )
+    assert(
+      """(?s)semantic\s*\{\s*enabled\s*=\s*true""".r.findFirstIn(code).isDefined,
+      "semantic context is not enabled"
+    )
   }
 
   test("no terraform_remote_state sets defaults (a missing dependency fails the plan)") {

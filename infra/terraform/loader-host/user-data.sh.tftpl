@@ -1,0 +1,45 @@
+#!/bin/bash
+# ScholarChain loader host self-stop (IN14-4). Rendered by Terraform (loader-host/ec2.tf) and run
+# once by cloud-init at first boot, as root. It installs nothing from the network and starts no
+# service except the re-arm unit below.
+#
+# 1. First boot: schedule the power-off FIRST, before anything that could fail. On systemd,
+#    `shutdown -h` powers off; with instance_initiated_shutdown_behavior = "terminate" an
+#    OS-initiated power-off TERMINATES the instance.
+# 2. A reboot cancels a pending shutdown, so the absolute deadline is recorded and a oneshot unit
+#    re-arms it at every later boot (immediately if the deadline has passed).
+shutdown -h +${self_stop_minutes} "ScholarChain loader host self-stop (first boot)"
+
+set -euo pipefail
+readonly state_dir=/var/lib/scholarchain-loader-host
+install -d -m 0700 "$state_dir"
+date -u -d "+${self_stop_minutes} minutes" +%s > "$state_dir/self-stop-deadline-epoch"
+
+cat > /usr/local/sbin/scholarchain-self-stop <<'EOF'
+#!/bin/bash
+set -euo pipefail
+deadline="$(cat /var/lib/scholarchain-loader-host/self-stop-deadline-epoch)"
+now="$(date -u +%s)"
+remaining=$(( (deadline - now + 59) / 60 ))
+if [ "$remaining" -le 0 ]; then
+  shutdown -h now "ScholarChain loader host self-stop (deadline passed)"
+else
+  shutdown -h "+$remaining" "ScholarChain loader host self-stop (re-armed after reboot)"
+fi
+EOF
+chmod 0755 /usr/local/sbin/scholarchain-self-stop
+
+cat > /etc/systemd/system/scholarchain-self-stop.service <<'EOF'
+[Unit]
+Description=ScholarChain loader host self-stop (re-arm the first-boot deadline)
+After=systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/scholarchain-self-stop
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable scholarchain-self-stop.service

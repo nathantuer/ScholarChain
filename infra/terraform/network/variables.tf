@@ -84,16 +84,33 @@ variable "interface_endpoint_services" {
   description = <<-EOT
     Short service names of the interface endpoints (com.amazonaws.us-east-2.<name>). Default: the
     runtime dependencies of the ECS services (README section 13.3). `sts`, `sqs`, `monitoring` and
-    `states` are allowed but not needed by any implemented code today.
+    `states` are allowed but not needed by any implemented code today. `ssm`, `ssmmessages` and
+    `ec2messages` (IN14-4) are allowed for the Session Manager loader host only (README section
+    14.5, option D); they are NOT in the default set. The window's private tfvars lists the full
+    set (the six defaults plus the three SSM services) together with loader_host_enabled = true.
   EOT
   type        = set(string)
   default     = ["ecr.api", "ecr.dkr", "logs", "secretsmanager", "s3vectors", "bedrock-runtime"]
   nullable    = false
 
   validation {
-    condition     = alltrue([for s in var.interface_endpoint_services : contains(["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sts", "s3vectors", "bedrock-runtime", "sqs", "monitoring", "states"], s)])
-    error_message = "interface_endpoint_services entries must be among ecr.api, ecr.dkr, logs, secretsmanager, sts, s3vectors, bedrock-runtime, sqs, monitoring, states."
+    condition     = alltrue([for s in var.interface_endpoint_services : contains(["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sts", "s3vectors", "bedrock-runtime", "sqs", "monitoring", "states", "ssm", "ssmmessages", "ec2messages"], s)])
+    error_message = "interface_endpoint_services entries must be among ecr.api, ecr.dkr, logs, secretsmanager, sts, s3vectors, bedrock-runtime, sqs, monitoring, states, ssm, ssmmessages, ec2messages."
   }
+}
+
+variable "loader_host_enabled" {
+  description = <<-EOT
+    Create the `loader_host` security group (no inbound rule; egress TCP 443 to the `endpoints`
+    group only) and the inbound 443 rule on `endpoints` from it (IN14-4; README section 14.5,
+    option D). No hourly charge of its own. Default false: with the defaults the plan is unchanged.
+    Set true only for an approved Neptune load window, together with interface_endpoints_enabled
+    = true and ssm, ssmmessages and ec2messages in interface_endpoint_services (checked), then
+    back to false after the `loader-host` root is torn down.
+  EOT
+  type        = bool
+  default     = false
+  nullable    = false
 }
 
 variable "interface_endpoint_az_count" {

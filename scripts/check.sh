@@ -36,7 +36,7 @@
 #                      skips it (the result then is not the definition of done).
 #   terraform-fmt      terraform -chdir=infra/terraform fmt -check -recursive -diff.
 #   terraform-validate per root (base foundation network identity storage-it data neptune-it
-#                      emr-run neptune runtime workflow observability): terraform init
+#                      emr-run neptune runtime workflow observability loader-host): terraform init
 #                      -backend=false -input=false -lockfile=readonly (no state, no backend, the
 #                      lock file is never rewritten), then terraform validate. Decision H13-10:
 #                      run with every AWS credential variable unset (AWS_PROFILE,
@@ -59,7 +59,7 @@ set -Eeuo pipefail
 # shellcheck source=lib/common.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib/common.sh"
 
-readonly TF_ROOTS=(base foundation network identity storage-it data neptune-it emr-run neptune runtime workflow observability)
+readonly TF_ROOTS=(base foundation network identity storage-it data neptune-it emr-run neptune runtime workflow observability loader-host)
 readonly TF_VERSION="1.17.0"
 
 skip_sbt=0 skip_tf=0 sbt_timeout=3600 tf_timeout=600

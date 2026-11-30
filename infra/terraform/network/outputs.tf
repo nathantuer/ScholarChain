@@ -51,6 +51,14 @@ output "security_group_ids" {
   }
 }
 
+# Null while loader_host_enabled = false. A null output is not stored in state, so with the
+# defaults this output adds no plan change (IN14-4: "No changes" against the current code) [U: from
+# Terraform's documented handling of null outputs; confirmed only by the human's plan].
+output "loader_host_security_group_id" {
+  description = "Security group of the Session Manager loader host (root loader-host); null while loader_host_enabled = false."
+  value       = one(aws_security_group.loader_host[*].id)
+}
+
 output "ingress_enabled" {
   description = "Whether the HTTP API, VPC link and Cloud Map resources exist."
   value       = var.ingress_enabled

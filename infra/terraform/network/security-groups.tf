@@ -4,9 +4,12 @@
 #                                       --443-->  S3 and DynamoDB gateway prefix lists
 #   neptune-client --8182-->  neptune (production cluster, I12-2)
 #   neptune        --443-->  S3 gateway prefix list (bulk loader)
+#   loader-host    --443-->  endpoints (ssm, ssmmessages, ec2messages; only with
+#                            loader_host_enabled, IN14-4, README section 14.5 option D)
 #
 # The ECS tasks (I12-2) are placed in BOTH `services` and `neptune-client`; any other approved
-# Neptune client joins `neptune-client` only. No rule names a CIDR block, so there is no
+# Neptune client joins `neptune-client` only. The Session Manager loader host (root
+# `loader-host`) joins `loader-host` and `neptune-client`. No rule names a CIDR block, so there is no
 # 0.0.0.0/0 ingress or egress anywhere in this root. Rules are separate resources (no inline
 # blocks), so Terraform removes the default allow-all egress rule of each group at creation and
 # no group has any rule not listed here.
@@ -173,4 +176,56 @@ resource "aws_vpc_security_group_egress_rule" "neptune_to_s3" {
   from_port         = local.https_port
   to_port           = local.https_port
   prefix_list_id    = aws_vpc_endpoint.s3_gateway.prefix_list_id
+}
+
+# --- loader host (IN14-4; README section 14.5, option D) ---------------------------------------
+#
+# The Session Manager loader host of root `loader-host`. NO inbound rule exists on this group: the
+# SSM agent dials out to the ssm, ssmmessages and ec2messages interface endpoints, and the port
+# forward to Neptune leaves through the `neptune-client` group (8182 to `neptune`). Its only egress
+# is TCP 443 to the `endpoints` group: no S3 or DynamoDB prefix list, no CIDR. Everything here
+# exists only with loader_host_enabled (default false), so the default plan is unchanged.
+
+resource "aws_security_group" "loader_host" {
+  count = var.loader_host_enabled ? 1 : 0
+
+  name_prefix            = "${local.name_prefix}-loader-host-"
+  description            = "SSM-only Neptune loader host; no inbound, 443 to the endpoints group only"
+  vpc_id                 = local.vpc_id
+  revoke_rules_on_delete = true
+
+  tags = {
+    Name = "${local.name_prefix}-loader-host"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+
+    precondition {
+      condition     = var.interface_endpoints_enabled && length(setsubtract(toset(["ssm", "ssmmessages", "ec2messages"]), var.interface_endpoint_services)) == 0
+      error_message = "loader_host_enabled = true needs interface_endpoints_enabled = true and ssm, ssmmessages and ec2messages in interface_endpoint_services (README section 14.5, option D)."
+    }
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "loader_host_to_endpoints" {
+  count = var.loader_host_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.loader_host[0].id
+  description                  = "HTTPS to the interface endpoints (Session Manager)"
+  ip_protocol                  = "tcp"
+  from_port                    = local.https_port
+  to_port                      = local.https_port
+  referenced_security_group_id = aws_security_group.endpoints.id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_loader_host" {
+  count = var.loader_host_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.endpoints.id
+  description                  = "HTTPS from the Session Manager loader host only"
+  ip_protocol                  = "tcp"
+  from_port                    = local.https_port
+  to_port                      = local.https_port
+  referenced_security_group_id = aws_security_group.loader_host[0].id
 }

@@ -1,0 +1,12 @@
+Phase 14 commit A: 58399dcec61c496b9a8b445b72749b238e5df97d
+Subject: phase-14 storage-engineer, infra-engineer, test-engineer: activation CLI and deploy approval repair
+Author: Nathan Tueres (the human, sole Git author; CLAUDE.md rule 10). Parent: 985e03ca867842c0152436ea7ac64e7b302a5c64.
+Orchestrator read-only check (2026-11-29 14:37 CST): HEAD = origin/main = 58399dc; 52 files changed,
+5265 insertions, 85 deletions; 0 Co-Authored-By trailers in the message.
+Human-reported: staged security scan matches were reviewed by the human as harmless documentation
+patterns, UUID components and a dummy test email.
+Working tree after the commit: modified scripts/smoke-test.sh (IN14-3, unvalidated, intentionally
+uncommitted); untracked docs/agent-runs/evidence-index.md and docs/autograder-repair-backlog.md.
+Validation covering the committed code: full check 2, EXIT=0, inputs-sha256 d3779240… (the committed
+relevant files equal the full-check-2 inputs; only documentation was added afterwards).
+This file is not part of commit A.
