@@ -1,5 +1,53 @@
 # Option F plan: bounded end-to-end deployment (H14-25). PROPOSED, not approved
 
+> **REVISED CRITICAL PATH at 20:10 CST (H14-31). Supersedes the 17:45 table. PENDING approval.**
+> Done: commit B `a51883b` (pushed), full check 4, R-P14-3c APPROVE. No local validation is repeated.
+> Assumed (unverified): nothing for W1-W4 exists in AWS yet. **Proposed hard teardown start: 00:15
+> CST (06:15Z); verified cleanup by 01:30.**
+>
+> | Time | Human (every AWS action behind its gate) | Parallel, no AWS |
+> |---|---|---|
+> | 20:15-20:40 | §0 lookups; private tfvars; set-1 plans (base, foundation, identity, data); 984th-object check | Fresh clone of `a51883b`, `scripts/package.sh` (local only, never pushes, about 30 min) |
+> | 20:40-20:55 | **G-F2:** sign and apply set 1 (no hourly cost) | documentation-engineer drafts the README, architecture and runbook, if approved |
+> | 20:55-21:05 | network and neptune plans; **G-F4 (W4 opens, billing starts)**; apply both (Neptune about 20-25 min) | " |
+> | 21:05-21:35 | Load gate; temporary loader profile; `verify`, `load-dynamodb`, `load-entity-links`. **G-F3:** `build-corpus`, Titan `ingest`, `ingest --verify` | " |
+> | 21:35-22:05 | Loader-host plan and apply; SSM tunnel, `/etc/hosts`, ListLoaderJobs probe; `load-neptune`; `activate` | " |
+> | 22:05-22:30 | Identity re-plan (`neptune_cluster_resource_id`) and apply; loader-host teardown; runtime plan (image = `a51883b`, counts 0) and apply; API-key-hash secret | " |
+> | 22:30-22:50 | **G-F5:** approval file, `/deploy` (deploy-engineer pushes the image and deploys) | " |
+> | 22:50-23:30 | **G-F6:** smoke test; live queries (graph + vectors + Haiku synthesis), evidence, explain, unsupported claim; latency sample of 20 sequential and 5 concurrent; **screen recording** | " |
+> | 23:30-23:50 | **G-F7 (Phase 15, optional):** one scale-out 1→2 and scale-in for the query service, timed | " |
+> | 23:50-00:15 | `archive-evidence.sh`; inventory before; Cost Explorer | " |
+> | **00:15** | **Hard teardown start (F-S8)**: counts 0, runtime, loader host if left, neptune, network endpoints; then data, identity, foundation per G-F8; inventory after; delete the temporary profile and the `/etc/hosts` line | experiment-engineer packages the raw measurements |
+> | 00:15-01:30 | Verified cleanup | deploy-engineer release record; documentation-engineer fills live results from evidence only |
+> | 01:30-03:30 | Narrated video from the recordings; commit C; `sbt clean check` in a fresh clone (about 40 min); tag; push | code-reviewer final review (read-only) |
+> | by 03:30, or Monday morning | **Submit** (deadline: verify the Monday 20:00 CST extension; README :3006 still says Wed 11-25 23:00) | |
+>
+> - **Slack before the hard teardown: about 25 min.** Estimated chance of a complete live query:
+>   about 55-65 %. Elasticity is the first thing cut.
+> - **Stops:**
+>   - F-S1 20:55: a set-1 plan shows a destroy or replace, or a lookup fails → stop and ask.
+>   - F-S2 21:05: G-F4 not approved, or `package.sh` failed → W4 stays closed; option P only.
+>   - F-S4 22:20: the probe or `load-neptune` fails after one diagnosis of ≤ 15 min → teardown,
+>     keeping option P evidence.
+>   - F-S5 23:10: services unhealthy after one diagnosis of ≤ 15 min → archive and teardown.
+>   - F-S6: a live synthesis failure → record it, no code change.
+>   - F-S7 23:30: elasticity not started → skip it and disclose.
+>   - F-S8 00:15: hard.
+>   - S7 any time: spend plus the remaining bound > $12, or an unexpected destroy or replace.
+> - **Overrun exposure:** nothing stops itself except the loader host. A W4 left running bills
+>   about $0.72/h, about $17 a day, which would breach the $25 budget within about a day.
+>
+> | Cost item (20:10 revision) | Bound |
+> |---|---|
+> | W4 hourly (Neptune, about 9 interface endpoints x 2 AZ, ingress, tasks), ≤ 5 h at about $0.72/h | $3.60 |
+> | Titan ingest (W3 cap) | $0.50 |
+> | Haiku 4.5 synthesis, ≤ 80 queries x (4k in + 0.5k out) at $1 / $5 per M tokens | $0.55 |
+> | Elasticity extra task | $0.30 |
+> | Loader host (≤ 2 h) and SSM | $0.05 |
+> | DynamoDB, S3, S3 Vectors requests and storage; Cost Explorer | $0.20 |
+> | Standing W0, prorated | $1.40 |
+> | **Total** | **about $6.60; $8.25 with 25 % contingency** (spend to date about $0.00) |
+
 > **REVISED CRITICAL PATH at 17:45 CST (H14-30: the original IN14-4 SSM loader is reinstated).**
 > This supersedes the 17:25 table below. Implemented locally: IN14-3, IN14-4 (SSM design, R-P14-3a
 > APPROVE), Sv14-1, Sv14-2 (MA1 and m1), T14-3. T14-4 is running: the MA1 pin plus the SSM pins

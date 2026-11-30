@@ -1,0 +1,18 @@
+Phase 4 commits (author: Nathan Tueres, the human and sole Git author).
+
+commit 4d0db05eb9cf25106a6e80a8f6a92b47769251b8
+  date: 2026-11-08 18:32:51 -0600
+  subject: Phase 4 checkpoint: package A, jobs 1 and 6, ratified G1 (work in progress, not phase acceptance)
+  parent: 0e74d767f1456986593e034a7041bd833286f62b
+
+commit 31be2588dc622b841a223a440caf98258a1e9a15
+  date: 2026-11-15 19:38:40 -0600
+  subject: Phase 4: Hadoop MapReduce ingestion, blocking and candidate generation (accepted)
+  parent: 4d0db05eb9cf25106a6e80a8f6a92b47769251b8
+
+commit 5cb5c5e1d6c3d714d81780cf6e985edda009ca02
+  date: 2026-11-15 21:27:12 -0600
+  subject: docs(phase-04): record local history redaction of unpushed commits
+  parent: 31be2588dc622b841a223a440caf98258a1e9a15
+
+Reconstructed by the orchestrator on 2026-11-30 (Phase 17, F17-11) from a read-only git log. It records history only; it is not a human gate record and not a new approval.

@@ -1,6 +1,11 @@
 # Option F: human plan commands (H14-30). Plans only; every apply is a separate gated human step
 
-Run everything from `~/ScholarChain`. HEAD is 58399dc, plus the reviewed uncommitted changes.
+> **Update at 20:10 CST (H14-31).** HEAD is commit B `a51883b` and the tree is clean, so the H14-27
+> plan-binding rule is met: every root is planned from the committed tree. Proposed Neptune
+> `stop_by_utc = "2026-11-30T07:30:00Z"` (01:30 CST, after the proposed 00:15 hard teardown); it is a
+> label only and stops nothing.
+
+Run everything from `~/ScholarChain`. (Original text: HEAD is 58399dc, plus the reviewed uncommitted changes.)
 
 Under the H14-27 rule, **network** and **neptune** are planned from the reviewed working tree. After
 commit B, `git diff <commit B> -- infra/terraform` must be empty before any apply; otherwise plan

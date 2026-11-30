@@ -1,0 +1,18 @@
+Phase 1 commits (author: Nathan Tueres, the human and sole Git author).
+
+commit 31c49613a593a0b84e66202a3aa893c0147aa06e
+  date: 2026-11-01 16:22:09 -0600
+  subject: Phase 1: ratify authority matrix v1 and add course specification
+  parent: 56a8fb9426de0f2c5b730646a20a37a753ecfbc5
+
+commit 9b6cd5f9dd61368ea7be94fa9f7098548c2c82c0
+  date: 2026-11-02 19:40:44 -0600
+  subject: Phase 1: ratify the ScholarChain factory control plane
+  parent: abdd256e0294222dfb324b88175931dcf21580a1
+
+commit 158b4a69481c3d39eb90ca210c684af6d0e738be
+  date: 2026-11-03 12:43:28 -0600
+  subject: Phase 1: record post-restart probe results and close the human gate
+  parent: 9b6cd5f9dd61368ea7be94fa9f7098548c2c82c0
+
+Reconstructed by the orchestrator on 2026-11-30 (Phase 17, F17-11) from a read-only git log. It records history only; it is not a human gate record and not a new approval.

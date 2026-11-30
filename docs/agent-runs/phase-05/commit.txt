@@ -1,0 +1,13 @@
+Phase 5 commits (author: Nathan Tueres, the human and sole Git author).
+
+commit 1d1db94caf66cfaec7db792ea9e0b8807f41eebd
+  date: 2026-11-20 03:19:43 -0600
+  subject: Phase 5: entity resolution and gold-set evaluation (offline accepted)
+  parent: 5cb5c5e1d6c3d714d81780cf6e985edda009ca02
+
+commit ec0466d0ee88fd953f464b875c61a4f67b0ba92a
+  date: 2026-11-21 00:00:26 -0600
+  subject: Phase 5: live LLM adjudication evidence (partial, 11 of 17) and fence fix
+  parent: 1d1db94caf66cfaec7db792ea9e0b8807f41eebd
+
+Reconstructed by the orchestrator on 2026-11-30 (Phase 17, F17-11) from a read-only git log. It records history only; it is not a human gate record and not a new approval. The Phase 5 gate record remains phase-05-gate-record-DRAFT.md.

@@ -262,3 +262,27 @@ No Git mutations, AWS calls, Terraform apply/destroy or paid API calls are autho
 
 Prioritize a viable, reproducible and accurately documented submission today.
 ```
+
+> Gap, disclosed by the orchestrator at 20:10 CST on 2026-11-29: the human messages H14-22..H14-30
+> are not transcribed verbatim here. They are summarised in decision-register.md, and the session
+> transcript holds the exact text. The message below (H14-31) is verbatim.
+
+```text
+Commit B has been committed and pushed to origin/main at a51883b.
+
+Both credential-pattern and email-pattern matches were verified as harmless documentation and regression-test content. The autograder repair backlog remains untracked intentionally.
+
+We are proceeding toward full Option F deployment.
+
+Given the current time, immediately provide an updated critical path for completing Phase 14 tonight, followed by Phases 15–17 and submission.
+
+Prioritize the live evidence-backed collaboration query, Neptune, DynamoDB, S3 Vectors, live LLM synthesis, microservices and recording the required demonstration evidence.
+
+Provide revised cost estimates, a proposed new hard teardown time, and the exact next human terminal commands for the first deployment gate.
+
+Do not repeat completed local validation unnecessarily.
+
+The $25 total project budget remains unchanged. No billable provisioning or Terraform apply is authorized until the revised schedule, cost bounds and relevant plans are explicitly approved.
+
+W4 remains closed pending human approval.
+```
