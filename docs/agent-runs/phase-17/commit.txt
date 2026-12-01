@@ -1,0 +1,17 @@
+Phase 17 commit C: b7e10bd952759f8d77ff9b6dfc5befe97b2edc18
+Subject: phase-17 documentation-engineer, incident-responder, deploy-engineer, code-reviewer: final documentation, incident and release records, Phase 14 live-window and cleanup evidence
+Author: Nathan Tueres, the human and sole Git author. Commit date: 2026-11-30 17:02:27 -0600.
+Parent: a51883b2acb37ae7a82009784fcd64ba13aee22d (phase-14 infra-engineer, service-engineer, test-engineer: SSM loader and live runtime validation).
+Contents (git show --stat): 63 files changed, 9084 insertions(+), 3296 deletions(-); 57 added, 6 modified.
+No Co-Authored-By or other AI attribution trailer in the commit message (orchestrator check: 0 matches).
+Remote: origin/main equals b7e10bd952759f8d77ff9b6dfc5befe97b2edc18 (orchestrator read-only git ls-remote, 2026-11-30 17:03 CST).
+Working tree after the commit: only docs/autograder-repair-backlog.md is untracked (kept untracked by the human's decision).
+
+Validation covering this commit:
+- fresh-clone sbt -batch clean check of a51883b: exit 0, 4,585 Scala tests (0 failed), 387 Python tests OK (verification/fresh-clone-check.md).
+- working-tree sbt -batch check of the commit C content: exit 0, same totals, inputs-sha256 f7d4cf2131b2584d8391128f945552fa75a003705fe5a6ce14802b7cb0c25b7e over 803 files (verification/final-tree-check.md).
+- Commit C changed no relevant file (section 8.1), so no rerun.
+
+Pre-commit staged review (read-only, orchestrator, 2026-11-30, before the 17:02 commit; the exact time was not recorded): PASS. Details are in human-gate.md.
+
+Commit D (this record and human-gate.md) and the final tag are recorded by the human after sign-off. They are not part of commit C.

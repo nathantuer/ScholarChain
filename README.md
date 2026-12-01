@@ -8,11 +8,11 @@ byte-identical copy of this file as it stood at commit `a51883b` (SHA-256
 | | |
 |---|---|
 | Student | Nathan Tueres (Git author of every commit) |
-| University email | **HUMAN TODO:** `<university email: to be filled in by the human before submission>` |
+| University email | `ntuer2@uic.edu` |
 | Course | CS441 course project (assignment :1) |
-| Final tag | **HUMAN TODO:** none at the time of writing (`git tag` printed nothing on 2026-11-30) |
+| Final tag | `v1.0-final` — annotated tag created by the human on the final submission commit (the commit that adds this line), so the hash is not recorded in the tree; `git ls-remote origin 'refs/tags/v1.0-final^{}'` gives it |
 | Final report | [`reports/final-report.md`](reports/final-report.md) |
-| Demonstration video | **HUMAN TODO:** not recorded at the time of writing; script for a recording with the environment destroyed: [`docs/demo-script.md`](docs/demo-script.md) |
+| Demonstration video | <https://youtu.be/rnr-Bo1Cr6Y> (Unlisted, 6 min 32 s, narrated; recorded after the environment was destroyed, following [`docs/demo-script.md`](docs/demo-script.md); the human confirmed on 2026-11-30 that it plays, F17-31). Its content was not reviewed by any agent. |
 | Deployed application | **None running.** A live deployment was attempted on 2026-11-29/30; the ECS tasks never started (exit code 2), and the environment was destroyed afterwards ([`cleanup-evidence.md`](docs/agent-runs/phase-14/cleanup-evidence.md)) |
 | Archived experiment results | **None.** Phase 15 was not executed; `experiments/` and `load-tests/` hold only `.gitkeep` (F17-8 in [`phase-17/decision-register.md`](docs/agent-runs/phase-17/decision-register.md)) |
 
@@ -180,9 +180,9 @@ to no agent), `aws-api` (read-only), `terraform` (registry only), `aws-docs`.
 These steps follow assignment :820-834 in project-specific form. Nothing below is a claim that this
 documentation run replayed them; the archived evidence for each step is cited.
 
-1. **Clone and check out.** `git clone <private repository URL> ScholarChain && cd ScholarChain`, then
-   `git checkout <final tag>`. No tag exists yet at `a51883b`; until the human tags the final commit,
-   check out the commit SHA given in the submission.
+1. **Clone and check out.** `git clone <repository URL> ScholarChain && cd ScholarChain`, then
+   `git checkout v1.0-final` (the human's annotated tag on the final submission commit), or the commit
+   SHA given in the submission.
 2. **Install the toolchain.** Claude Code (the version recorded in Phase 1 is `2.1.316`; the version
    used in later phases is not recorded, [`tool-versions.md`](docs/agent-runs/phase-01/tool-versions.md)),
    JDK 17 (Temurin 17.0.17 recorded), the sbt launcher (2.0.11 recorded), Python 3.11 or later with the
@@ -581,7 +581,7 @@ author's own rating. Requirement text: assignment :2763-2784.
 
 | ID | Deliverable | F17-A status | Evidence |
 |---|---|---|---|
-| D01 | Private Git repository | PARTIAL | History `git log` (Phases 0-14); **no tag at the time of writing (HUMAN TODO)**; instructor and TA access not evidenced in the repository (human) |
+| D01 | Private Git repository | PARTIAL | History `git log` (Phases 0-14); final tag `v1.0-final` (human, on the submission commit); repository public on the professor's instruction and URL submitted through Teams (human statement, F17-30; not evidenced in the repository) |
 | D02 | Agentic constitution | COMPLETE | `CLAUDE.md`, [`docs/agents.md`](docs/agents.md), `.claude/agents/` (18), `.claude/hooks/` (5), `.claude/commands/` (5), `.claude/settings.json`, `.mcp.json`; tool-version record is Phase 1 only ([`tool-versions.md`](docs/agent-runs/phase-01/tool-versions.md)) |
 | D03 | Agent run evidence | PARTIAL | [`docs/agent-runs/`](docs/agent-runs/README.md); gaps in [`evidence-index.md`](docs/agent-runs/evidence-index.md) |
 | D04 | Deterministic build | COMPLETE | `build.sbt`, `project/`, `.scalafmt.conf`; [`full-check-4.md`](docs/agent-runs/phase-14/verification/full-check-4.md) EXIT=0; fresh-clone `sbt -batch clean check` of `a51883b` exit 0, 4,585 tests, 0 failed ([`fresh-clone-check.md`](docs/agent-runs/phase-17/verification/fresh-clone-check.md)) |
@@ -599,7 +599,7 @@ author's own rating. Requirement text: assignment :2763-2784.
 | D16 | Evaluation package | PARTIAL | [`docs/evaluation.md`](docs/evaluation.md): offline evaluations and the Phase 14 live data-plane results; no performance, live answer or elasticity evaluation |
 | D17 | Documentation package | PARTIAL | this README and the files in the [documentation map](#documentation-map) |
 | D18 | Final report | PARTIAL | [`reports/final-report.md`](reports/final-report.md) (25 sections) |
-| D19 | Demonstration video | INCOMPLETE | not recorded at the time of writing (HUMAN TODO); script: [`docs/demo-script.md`](docs/demo-script.md) |
+| D19 | Demonstration video | INCOMPLETE at F17-A; video recorded afterwards (not re-audited) | [narrated video](https://youtu.be/rnr-Bo1Cr6Y) (6 min 32 s, Unlisted; human-confirmed playable, F17-31); script [`docs/demo-script.md`](docs/demo-script.md); shows local and archived evidence only — no live deployment existed to show |
 | D20 | Cleanup evidence | PARTIAL | [`cleanup-evidence.md`](docs/agent-runs/phase-14/cleanup-evidence.md): inventory before (01:46) and after (03:03), retained `base` explained, cost provisional; [`docs/runbook.md`](docs/runbook.md) §5 |
 
 The F17-A statuses were set at about 13:55 CST on 2026-11-30, before this documentation revision and

@@ -1,12 +1,14 @@
 # ScholarChain final report
 
-- **Author:** Nathan Tueres, **HUMAN TODO:** `<university email: to be filled in by the human before
-  submission>`. Individual project; no team contribution table is needed unless the instructor declares
+- **Author:** Nathan Tueres, ntuer2@uic.edu. Individual project; no team contribution table is needed unless the instructor declares
   the project team-based (assignment :2949, [`docs/assignment.md`](../docs/assignment.md)).
 - **Repository state described:** source at commit `a51883b` (Phase 14 commit B), plus the Phase 14
   live window (2026-11-29 21:35 CST to 2026-11-30 03:03 CST) and the Phase 17 records. First drafted
   under work order D14-1; revised by documentation-engineer under work order DOC-F on 2026-11-30, after
   the environment was destroyed.
+- **Demonstration video:** https://youtu.be/rnr-Bo1Cr6Y (narrated, 6 min 32 s, Unlisted; recorded after
+  the environment was destroyed; human-confirmed playable, F17-31). **Final tag:** `v1.0-final` on the
+  submission commit.
 - **Convention.** Every number cites its source path under `docs/agent-runs/` or the repository.
   `H14-NN` is a row of [`phase-14/decision-register.md`](../docs/agent-runs/phase-14/decision-register.md);
   `F17-N` is a row of [`phase-17/decision-register.md`](../docs/agent-runs/phase-17/decision-register.md).
@@ -482,7 +484,8 @@ acceptance criteria, 5 (Neptune) and 6 (DynamoDB) are met; 7 is stored but never
 (deployed graph-plus-vector RAG) and 12 (elasticity) are not met; 9 and 11 only partly. ER v2 is not
 done; the deployed services exit with code 2; the marker gap and the dead `bedrock.max-tokens` key
 are open; R-P14-2 mi1-mi4 are open, and mi2 forbids a live smoke test with real credentials. The
-independent F17-A audit rates D14, D15 and D19 INCOMPLETE and 11 deliverables PARTIAL (F17-5).
+independent F17-A audit rates D14, D15 and D19 INCOMPLETE and 11 deliverables PARTIAL (F17-5). The D19 video was recorded after that audit (F17-31) and has not
+been re-audited.
 
 ## 24. Lessons learned
 
